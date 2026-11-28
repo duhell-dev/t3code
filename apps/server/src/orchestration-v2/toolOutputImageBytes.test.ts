@@ -7,7 +7,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
+import {
+  stripUnservedToolOutputImageBytes,
+  toolOutputImageFilePath,
+} from "./toolOutputImageBytes.ts";
 
 const PNG_BYTES = 3_000;
 const PNG_BASE64 = Buffer.alloc(PNG_BYTES, 7).toString("base64");
@@ -120,6 +123,62 @@ describe("stripUnservedToolOutputImageBytes", () => {
       { mimeType: "image/jpeg", data: PADDED_BASE64 },
     ]);
   });
+
+  it("strips a read image file's served bytes, leaving its path, type and size", () => {
+    // Claude's Read of an image: the raw tool_result block beside its structured result.
+    const item: OrchestrationV2TurnItem = {
+      ...itemBase,
+      type: "dynamic_tool",
+      toolName: "Read",
+      viewedImagePath: "/work/frame.png",
+      input: { file_path: "/work/frame.png" },
+      output: {
+        content: [
+          { type: "image", source: { type: "base64", data: PNG_BASE64, media_type: "image/png" } },
+        ],
+        structuredContent: { type: "image", file: { type: "image/png", originalSize: PNG_BYTES } },
+      },
+    };
+
+    const stripped = stripUnservedToolOutputImageBytes(item);
+
+    expect(JSON.stringify(stripped)).not.toContain(PNG_BASE64);
+    expect(stripped).toMatchObject({ viewedImagePath: "/work/frame.png" });
+    expect(outputOf(stripped)).toEqual({
+      content: [
+        {
+          type: "image",
+          source: { type: "base64", media_type: "image/png", sizeBytes: PNG_BYTES },
+        },
+      ],
+      structuredContent: { type: "image", file: { type: "image/png", originalSize: PNG_BYTES } },
+    });
+    // The asset still finds the image and serves it from the path.
+    expect(toolOutputImages(outputOf(stripped))).toEqual([{ mimeType: "image/png" }]);
+    expect(toolOutputImageFilePath(stripped)).toBe("/work/frame.png");
+  });
+
+  it.each(["frame.png", "//share/frame.png", "\\\\share\\frame.png"])(
+    "keeps served bytes when the read path %s cannot be served from disk",
+    (viewedImagePath) => {
+      const item: OrchestrationV2TurnItem = {
+        ...itemBase,
+        type: "dynamic_tool",
+        toolName: "Read",
+        viewedImagePath,
+        input: {},
+        output: {
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
+            },
+          ],
+        },
+      };
+      expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
+    },
+  );
 
   it("strips only the images past the last one an asset can serve", () => {
     const images = Array.from({ length: MAX_TOOL_OUTPUT_IMAGES + 2 }, () => ({

@@ -1743,6 +1743,96 @@ layer("ProviderEventIngestorV2", (it) => {
     }),
   );
 
+  it.effect("stores no bytes of an image file a tool read, in its event or projection", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const eventStore = yield* EventStore.EventStoreV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadEvent = yield* threadCreatedEvent(now);
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId: threadEvent.threadId,
+      });
+      const imageBase64 = Buffer.alloc(200_000, 7).toString("base64");
+      const read: OrchestrationV2TurnItem = {
+        id: TurnItemId.make("turn-item:read-file"),
+        threadId: threadEvent.threadId,
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "completed",
+        title: "Read",
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+        type: "dynamic_tool",
+        toolName: "Read",
+        viewedImagePath: "/work/frame.png",
+        input: { file_path: "/work/frame.png" },
+        output: {
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", data: imageBase64, media_type: "image/png" },
+            },
+          ],
+        },
+      };
+
+      yield* eventSink.write({ events: [threadEvent] });
+      yield* ingestor.ingestNormalized({
+        providerSessionId,
+        providerInstanceId: modelSelection.instanceId,
+        threadId: threadEvent.threadId,
+        event: { type: "turn_item.updated", driver: CODEX_DRIVER, turnItem: read },
+      });
+
+      const storedEvents = yield* eventStore
+        .read({ threadId: threadEvent.threadId, eventType: "turn-item.updated" })
+        .pipe(Stream.runCollect);
+      const storedEventJson = JSON.stringify(Array.from(storedEvents, (stored) => stored.event));
+      const projectionRows = yield* sql<{ readonly payloadJson: string }>`
+        SELECT payload_json AS "payloadJson"
+        FROM orchestration_v2_projection_turn_items
+        WHERE turn_item_id = ${read.id}
+      `;
+      const projected = yield* projectionStore.getTurnItem({
+        threadId: threadEvent.threadId,
+        itemId: read.id,
+      });
+
+      assert.equal(storedEvents.length, 1);
+      assert.equal(storedEventJson.includes(imageBase64), false);
+      assert.equal(projectionRows.length, 1);
+      assert.equal(projectionRows[0]!.payloadJson.includes(imageBase64), false);
+      assert.isBelow(projectionRows[0]!.payloadJson.length, 2_000);
+      assert.deepEqual(
+        projected?.type === "dynamic_tool"
+          ? { path: projected.viewedImagePath, output: projected.output }
+          : null,
+        {
+          path: "/work/frame.png",
+          output: {
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: "image/png", sizeBytes: 200_000 },
+              },
+            ],
+          },
+        },
+      );
+    }),
+  );
+
   it.effect("keeps a steered message pending until the provider reports it read", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;

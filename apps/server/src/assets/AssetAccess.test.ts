@@ -10,6 +10,7 @@ import {
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   TurnItemId,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
 import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
@@ -104,6 +105,9 @@ const oversizedScreenshotItem = {
   },
 };
 
+// Items whose output points at a file a test writes first.
+const fileBackedItems = new Map<string, OrchestrationV2TurnItem>();
+
 const layerTest = Layer.mergeAll(
   NodeHttpPlatform.layer,
   Layer.mock(Orchestrator.OrchestratorV2)({
@@ -113,7 +117,7 @@ const layerTest = Layer.mergeAll(
           ? screenshotItem
           : itemId === oversizedScreenshotItem.id
             ? oversizedScreenshotItem
-            : null,
+            : (fileBackedItems.get(itemId) ?? null),
       ),
   }),
   layerConfig,
@@ -215,6 +219,56 @@ describe("AssetAccess", () => {
       }).pipe(Effect.flip);
       expect(oversized._tag).toBe("AssetWorkspaceAssetNotFoundError");
     }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("serves a read image file whose bytes were not stored from its path", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-read-image-" });
+      const imagePath = path.join(directory, "frame.png");
+      yield* fs.writeFile(imagePath, screenshotPng);
+      const item = {
+        ...screenshotItem,
+        id: TurnItemId.make("tool-read-image"),
+        toolName: "Read",
+        input: { file_path: imagePath },
+        viewedImagePath: imagePath,
+        // What ingestion stores: the block keeps its type and size but not its bytes.
+        output: {
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", media_type: "image/png", sizeBytes: screenshotPng.length },
+            },
+          ],
+        },
+      };
+      fileBackedItems.set(item.id, item);
+      const resource = {
+        _tag: "tool-output-image" as const,
+        threadId: item.threadId,
+        itemId: item.id,
+        index: 0,
+      };
+      const result = yield* issueAssetUrl({ resource });
+      expect(result.imageDimensions).toEqual({ width: 390, height: 844 });
+      const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+      const separator = suffix.indexOf("/");
+      const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+      expect(asset).toMatchObject({ kind: "file", path: yield* fs.realPath(imagePath) });
+
+      const relative = {
+        ...item,
+        id: TurnItemId.make("tool-read-relative"),
+        viewedImagePath: "frame.png",
+      };
+      fileBackedItems.set(relative.id, relative);
+      const missing = yield* issueAssetUrl({ resource: { ...resource, itemId: relative.id } }).pipe(
+        Effect.flip,
+      );
+      expect(missing._tag).toBe("AssetWorkspaceAssetNotFoundError");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.effect("serves the background image published beside an environment theme", () =>
