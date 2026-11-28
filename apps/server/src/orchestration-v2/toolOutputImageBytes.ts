@@ -4,6 +4,7 @@ import {
   readToolOutputImage,
   toolOutputImageBlocks,
 } from "@t3tools/shared/toolOutput";
+import { isNetworkPath, isWindowsDrivePath } from "@t3tools/shared/path";
 
 const IMAGE_MIME_KEYS = ["mimeType", "mime_type", "media_type", "type"] as const;
 const IMAGE_BODY_KEYS = new Set(["data", "blob", "base64"]);
@@ -44,10 +45,12 @@ function base64DecodedLength(encoded: string): number {
 
 interface StripContext {
   readonly output: unknown;
+  readonly servedFromFile: boolean;
   served: ReadonlyArray<unknown> | undefined;
 }
 
 function isServed(context: StripContext, record: UnknownRecord): boolean {
+  if (context.servedFromFile) return false;
   context.served ??= toolOutputImageBlocks(context.output);
   if (!context.served.includes(record)) return false;
   const data = readToolOutputImage(record)?.data;
@@ -101,14 +104,28 @@ function strip(
   return next ?? record;
 }
 
-/** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served.
- * Read-file previews use viewedImagePath, and context handoffs skip tools. */
+/** The local file a tool read as an image, which the tool-output-image asset serves instead of bytes. */
+export function toolOutputImageFilePath(item: OrchestrationV2TurnItem): string | undefined {
+  if (item.type !== "dynamic_tool" || item.viewedImagePath === undefined) return undefined;
+  const filePath = item.viewedImagePath;
+  return (filePath.startsWith("/") || isWindowsDrivePath(filePath)) && !isNetworkPath(filePath)
+    ? filePath
+    : undefined;
+}
+
+/** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served,
+ * and none for an image file read from disk. Context handoffs skip tools. */
 export function stripUnservedToolOutputImageBytes(
   item: OrchestrationV2TurnItem,
 ): OrchestrationV2TurnItem {
   if (item.type !== "dynamic_tool" || typeof item.output !== "object" || item.output === null) {
     return item;
   }
-  const output = strip(item.output, undefined, { output: item.output, served: undefined }, 0);
+  const context: StripContext = {
+    output: item.output,
+    servedFromFile: toolOutputImageFilePath(item) !== undefined,
+    served: undefined,
+  };
+  const output = strip(item.output, undefined, context, 0);
   return output === item.output ? item : { ...item, output };
 }
