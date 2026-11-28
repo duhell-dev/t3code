@@ -104,26 +104,34 @@ function strip(
   return next ?? record;
 }
 
-/** The local file a tool read as an image, which the tool-output-image asset serves instead of bytes. */
-export function toolOutputImageFilePath(item: OrchestrationV2TurnItem): string | undefined {
+/** The one image file a tool read, which the tool-output-image asset serves instead of bytes. */
+export function toolOutputImageFilePath(
+  item: OrchestrationV2TurnItem,
+  platform: NodeJS.Platform,
+): string | undefined {
   if (item.type !== "dynamic_tool" || item.viewedImagePath === undefined) return undefined;
   const filePath = item.viewedImagePath;
-  return (filePath.startsWith("/") || isWindowsDrivePath(filePath)) && !isNetworkPath(filePath)
-    ? filePath
-    : undefined;
+  if (isNetworkPath(filePath) || toolOutputImageBlocks(item.output).length > 1) return undefined;
+  // Only paths this host opens as written; a WSL server keeps bytes for a Windows path.
+  const servable =
+    platform === "win32"
+      ? isWindowsDrivePath(filePath) || /^\/[a-zA-Z]\//.test(filePath)
+      : filePath.startsWith("/");
+  return servable ? filePath : undefined;
 }
 
 /** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served,
  * and none for an image file read from disk. Context handoffs skip tools. */
 export function stripUnservedToolOutputImageBytes(
   item: OrchestrationV2TurnItem,
+  platform: NodeJS.Platform,
 ): OrchestrationV2TurnItem {
   if (item.type !== "dynamic_tool" || typeof item.output !== "object" || item.output === null) {
     return item;
   }
   const context: StripContext = {
     output: item.output,
-    servedFromFile: toolOutputImageFilePath(item) !== undefined,
+    servedFromFile: toolOutputImageFilePath(item, platform) !== undefined,
     served: undefined,
   };
   const output = strip(item.output, undefined, context, 0);

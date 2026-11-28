@@ -19,6 +19,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
@@ -234,6 +235,8 @@ describe("AssetAccess", () => {
         toolName: "Read",
         input: { file_path: imagePath },
         viewedImagePath: imagePath,
+        // Completed once the read finished, at the file's last write.
+        updatedAt: DateTime.makeUnsafe(Option.getOrThrow((yield* fs.stat(imagePath)).mtime)),
         // What ingestion stores: the block keeps its type and size but not its bytes.
         output: {
           content: [
@@ -268,6 +271,18 @@ describe("AssetAccess", () => {
         Effect.flip,
       );
       expect(missing._tag).toBe("AssetWorkspaceAssetNotFoundError");
+
+      // Rewritten after the read: the file no longer shows what the agent read.
+      const stale = {
+        ...item,
+        id: TurnItemId.make("tool-read-stale"),
+        updatedAt: DateTime.makeUnsafe("2026-10-05T00:00:01.000Z"),
+      };
+      fileBackedItems.set(stale.id, stale);
+      const rewritten = yield* issueAssetUrl({ resource: { ...resource, itemId: stale.id } }).pipe(
+        Effect.flip,
+      );
+      expect(rewritten._tag).toBe("AssetWorkspaceAssetNotFoundError");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

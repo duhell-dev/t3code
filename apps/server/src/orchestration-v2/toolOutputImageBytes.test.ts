@@ -61,7 +61,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
       type: "image",
       file: {
         type: "image/png",
@@ -81,7 +81,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
       rawOutput: {
         type: "ReadFile",
         ImageContent: { mime_type: "image/png", sizeBytes: PNG_BYTES },
@@ -99,7 +99,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       content: [{ text: { text: "captured" } }, { image: { data: PNG_BASE64 } }],
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
       content: [{ text: { text: "captured" } }, { image: { sizeBytes: PNG_BYTES } }],
     });
   });
@@ -115,7 +115,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       "mcp__t3-code__device_screenshot",
     );
 
-    const stripped = stripUnservedToolOutputImageBytes(item);
+    const stripped = stripUnservedToolOutputImageBytes(item, "linux");
 
     expect(stripped).toBe(item);
     expect(toolOutputImages(outputOf(stripped))).toEqual([
@@ -140,7 +140,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     };
 
-    const stripped = stripUnservedToolOutputImageBytes(item);
+    const stripped = stripUnservedToolOutputImageBytes(item, "linux");
 
     expect(JSON.stringify(stripped)).not.toContain(PNG_BASE64);
     expect(stripped).toMatchObject({ viewedImagePath: "/work/frame.png" });
@@ -155,11 +155,40 @@ describe("stripUnservedToolOutputImageBytes", () => {
     });
     // The asset still finds the image and serves it from the path.
     expect(toolOutputImages(outputOf(stripped))).toEqual([{ mimeType: "image/png" }]);
-    expect(toolOutputImageFilePath(stripped)).toBe("/work/frame.png");
+    expect(toolOutputImageFilePath(stripped, "linux")).toBe("/work/frame.png");
   });
 
-  it.each(["frame.png", "//share/frame.png", "\\\\share\\frame.png"])(
-    "keeps served bytes when the read path %s cannot be served from disk",
+  it.each([
+    { viewedImagePath: "frame.png", platform: "linux" },
+    { viewedImagePath: "//share/frame.png", platform: "linux" },
+    { viewedImagePath: "\\\\share\\frame.png", platform: "win32" },
+    // A WSL server cannot open a Windows path as written.
+    { viewedImagePath: "C:\\work\\frame.png", platform: "linux" },
+    { viewedImagePath: "/work/frame.png", platform: "win32" },
+  ] as const)(
+    "keeps served bytes when the read path $viewedImagePath cannot be served on $platform",
+    ({ viewedImagePath, platform }) => {
+      const item: OrchestrationV2TurnItem = {
+        ...itemBase,
+        type: "dynamic_tool",
+        toolName: "Read",
+        viewedImagePath,
+        input: {},
+        output: {
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
+            },
+          ],
+        },
+      };
+      expect(stripUnservedToolOutputImageBytes(item, platform)).toBe(item);
+    },
+  );
+
+  it.each(["C:\\work\\frame.png", "/c/work/frame.png"])(
+    "strips a read image file at %s on Windows",
     (viewedImagePath) => {
       const item: OrchestrationV2TurnItem = {
         ...itemBase,
@@ -176,9 +205,27 @@ describe("stripUnservedToolOutputImageBytes", () => {
           ],
         },
       };
-      expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
+      expect(JSON.stringify(stripUnservedToolOutputImageBytes(item, "win32"))).not.toContain(
+        PNG_BASE64,
+      );
     },
   );
+
+  it("keeps served bytes when a read returned several images for one path", () => {
+    const image = {
+      type: "image",
+      source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
+    };
+    const item: OrchestrationV2TurnItem = {
+      ...itemBase,
+      type: "dynamic_tool",
+      toolName: "read",
+      viewedImagePath: "/work/frames.png",
+      input: {},
+      output: { content: [image, { ...image }] },
+    };
+    expect(stripUnservedToolOutputImageBytes(item, "linux")).toBe(item);
+  });
 
   it("strips only the images past the last one an asset can serve", () => {
     const images = Array.from({ length: MAX_TOOL_OUTPUT_IMAGES + 2 }, () => ({
@@ -187,7 +234,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       mimeType: "image/png",
     }));
 
-    const output = outputOf(stripUnservedToolOutputImageBytes(toolItem(images)));
+    const output = outputOf(stripUnservedToolOutputImageBytes(toolItem(images), "linux"));
 
     expect(Array.isArray(output) ? output.slice(0, MAX_TOOL_OUTPUT_IMAGES) : null).toEqual(
       images.slice(0, MAX_TOOL_OUTPUT_IMAGES),
@@ -208,7 +255,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       ],
     });
 
-    const output = outputOf(stripUnservedToolOutputImageBytes(item)) as {
+    const output = outputOf(stripUnservedToolOutputImageBytes(item, "linux")) as {
       content: ReadonlyArray<unknown>;
     };
 
@@ -241,7 +288,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
+    expect(stripUnservedToolOutputImageBytes(item, "linux")).toBe(item);
   });
 
   // regression: #16652 stop storing tool image bytes no client reads
@@ -251,7 +298,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       file: { base64: PNG_BASE64, type: "image/png", sizeBytes: 0 },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
       type: "image",
       file: { type: "image/png", sizeBytes: PNG_BYTES },
     });
@@ -266,7 +313,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
     const item = toolItem(output);
     const snapshot = structuredClone(output);
 
-    const stripped = outputOf(stripUnservedToolOutputImageBytes(item)) as typeof output;
+    const stripped = outputOf(stripUnservedToolOutputImageBytes(item, "linux")) as typeof output;
 
     expect(outputOf(item)).toEqual(snapshot);
     expect(stripped.result[0]).toBe(untouched);
