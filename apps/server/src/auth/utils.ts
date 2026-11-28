@@ -7,6 +7,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Digest is effectful; the cookie name stays a plain function.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import { normalizeHostname } from "@t3tools/shared/hostClassification";
 import * as Mac from "effect/crypto/Mac";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -177,6 +178,30 @@ function resolveClientIpAddress(request: HttpServerRequest.HttpServerRequest): s
   }
   const forwarded = normalizeIpAddress(request.headers["x-forwarded-for"]?.split(",").at(-1));
   return forwarded && NodeNet.isIP(forwarded) !== 0 ? forwarded : peer;
+}
+
+export const machineInterfaceAddresses = (): ReadonlySet<string> =>
+  new Set(
+    Object.values(NodeOS.networkInterfaces()).flatMap(
+      (entries) => entries?.map((entry) => entry.address) ?? [],
+    ),
+  );
+
+/**
+ * Whether a browser on this machine sent the request: a peer at one of its own non-loopback
+ * addresses, or a loopback proxy (Tailscale Serve) that appended one. A loopback peer
+ * without that entry may be an SSH or relay tunnel from another machine, so it does not count.
+ */
+export function isRequestFromThisMachine(
+  request: HttpServerRequest.HttpServerRequest,
+  ownAddresses: ReadonlySet<string>,
+): boolean {
+  const peer = readRemoteAddressFromSource(request.source);
+  if (!peer) return false;
+  const forwarded = normalizeIpAddress(request.headers["x-forwarded-for"]?.split(",").at(-1));
+  const isOwn = (address: string) => !isLoopbackIpAddress(address) && ownAddresses.has(address);
+  if (isLoopbackIpAddress(peer)) return forwarded !== undefined && isOwn(forwarded);
+  return isOwn(peer) && (forwarded === undefined || isOwn(forwarded));
 }
 
 export function deriveAuthClientMetadata(input: {

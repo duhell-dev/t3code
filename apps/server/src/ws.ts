@@ -3,6 +3,7 @@ import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/con
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { discoverSshHosts } from "@t3tools/ssh/config";
 import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -290,6 +291,7 @@ import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { failEnvironmentAuthInvalid, failEnvironmentInternal } from "./auth/http.ts";
+import { isRequestFromThisMachine, machineInterfaceAddresses } from "./auth/utils.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as RelayClient from "@t3tools/shared/relayClient";
@@ -1461,6 +1463,7 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: ServerSettings.SettingsClient,
+  clientOnHost = false,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1911,6 +1914,18 @@ export const layerWsRpc = (
             ? directEndpoints.resolveAvailable()
             : directEndpoints.resolve(),
         });
+        // An operator can already read the SSH config through a terminal or an agent.
+        const sshAliases =
+          clientOnHost && currentSession.scopes.includes(AuthOrchestrationOperateScope)
+            ? yield* discoverSshHosts({}).pipe(
+                Effect.map((hosts) =>
+                  hosts.flatMap(({ alias, hostname, source }) =>
+                    source === "ssh-config" ? [{ alias, hostname }] : [],
+                  ),
+                ),
+                Effect.orElseSucceed(() => []),
+              )
+            : [];
 
         return {
           environment,
@@ -1922,6 +1937,8 @@ export const layerWsRpc = (
           issues: keybindingsConfig.issues,
           providers,
           ...discovery,
+          ...(clientOnHost ? { clientOnHost } : {}),
+          ...(sshAliases.length > 0 ? { sshAliases } : {}),
           observability: {
             logsDirectoryPath: config.logsDir,
             localTracingEnabled: true,
@@ -3922,6 +3939,7 @@ export const layer = Layer.unwrap(
               serverBrowser,
               reportProfiles,
               readSettingsClient(url.value),
+              isRequestFromThisMachine(request, machineInterfaceAddresses()),
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.

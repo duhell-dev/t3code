@@ -24,10 +24,12 @@ export function isClientHostEnvironment(
 export const clientHostEnvironmentAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get) => {
     if (environmentId === null) return false;
+    const presentation = get(environmentPresentations.presentationAtom(environmentId));
+    if (presentation?.serverConfig?.clientOnHost === true) return true;
     return isClientHostEnvironment(
       environmentId,
       get(hostEnvironmentIdAtom),
-      get(environmentPresentations.presentationAtom(environmentId))?.entry.target ?? null,
+      presentation?.entry.target ?? null,
       window.desktopBridge !== undefined,
     );
   }),

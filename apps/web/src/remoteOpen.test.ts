@@ -10,7 +10,11 @@ import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
-import { remoteFallbackEditors, resolveRemoteOpenState } from "./remoteOpen";
+import {
+  environmentMachineNames,
+  remoteFallbackEditors,
+  resolveRemoteOpenState,
+} from "./remoteOpen";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -230,6 +234,126 @@ describe("resolveRemoteOpenState", () => {
     expect(
       buildRemoteOpenUrl({ editor: "zed", ...state.host, absolutePath: "/work/project" }),
     ).toBe("zed://ssh/sol-alias/work/project");
+  });
+});
+
+describe("resolveRemoteOpenState on the server's own machine", () => {
+  const relayTarget = new RelayConnectionTarget({ environmentId, label: "sol" });
+  const ALIASES = [
+    { alias: "10.0.0.5", hostname: "10.0.0.5" },
+    { alias: "work", hostname: "build.example.com" },
+    { alias: "sol", hostname: "192.168.1.20" },
+  ];
+
+  it("execs locally when the server saw the browser connect from its own machine", () => {
+    // A browser on this machine opening the tailnet Serve URL is not loopback by hostname.
+    expect(
+      resolveRemoteOpenState({
+        target: primaryTarget("https://sol.tail1234.ts.net"),
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        clientOnHost: true,
+      }),
+    ).toEqual({ mode: "local-exec" });
+  });
+
+  it("keeps deep links when the server saw another machine", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: primaryTarget("https://sol.tail1234.ts.net"),
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        clientOnHost: false,
+      }),
+    ).toEqual({
+      mode: "remote-links",
+      host: { kind: "tailscale", host: "sol.tail1234.ts.net" },
+    });
+  });
+
+  it("prefers the browser machine's SSH alias for the host over its tailnet name", () => {
+    const state = resolveRemoteOpenState({
+      target: relayTarget,
+      routes: [],
+      isDesktopRenderer: false,
+      remoteOpenTargets: [
+        { kind: "tailscale", host: "sol.tail1234.ts.net", username: "server-user" },
+      ],
+      hostEnvironmentId: null,
+      localSshAliases: ALIASES,
+      machineNames: environmentMachineNames({ hostname: "sol" }),
+    });
+    expect(state).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } });
+    if (state.mode !== "remote-links") throw new Error("Expected a remote link");
+    expect(
+      buildRemoteOpenUrl({ editor: "vscode", ...state.host, absolutePath: "/work/project" }),
+    ).toBe("vscode://vscode-remote/ssh-remote+sol/work/project?windowId=_blank");
+  });
+
+  it("matches an alias by the HostName of one of the host's addresses", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: relayTarget,
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        localSshAliases: [{ alias: "lab", hostname: "10.0.0.7" }],
+        machineNames: environmentMachineNames({
+          hostname: "sol.example.lan",
+          directEndpoints: [{ kind: "lan", httpBaseUrl: "http://10.0.0.7:3773" }],
+        }),
+      }),
+    ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "lab" } });
+  });
+
+  it("keeps the saved SSH route ahead of a matching alias", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: new SshConnectionTarget({ environmentId, label: "sol", connectionId: "ssh-1" }),
+        routes: [sshRoute({ alias: "sol-saved", username: null })],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        localSshAliases: ALIASES,
+        machineNames: ["sol"],
+      }),
+    ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol-saved" } });
+  });
+
+  it("falls back to the advertised tailnet name when no alias names the host", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: relayTarget,
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        localSshAliases: ALIASES,
+        machineNames: ["other"],
+      }),
+    ).toEqual({
+      mode: "remote-links",
+      host: { kind: "tailscale", host: "sol.tail1234.ts.net" },
+    });
+  });
+
+  it("reports unavailable without an alias or advertised route", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: relayTarget,
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: [],
+        hostEnvironmentId: null,
+        localSshAliases: ALIASES,
+        machineNames: ["other"],
+      }),
+    ).toEqual({ mode: "remote-unavailable" });
   });
 });
 

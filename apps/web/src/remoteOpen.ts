@@ -8,6 +8,8 @@ import {
   type EditorId,
   type EnvironmentId,
   type RemoteOpenTarget,
+  type ServerConfig,
+  type ServerSshAlias,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -19,7 +21,7 @@ import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { environmentPresentations } from "~/state/presentation";
-import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 export interface RemoteOpenHost {
   readonly kind: "ssh-alias" | RemoteOpenTarget["kind"];
@@ -64,6 +66,34 @@ function firstSshTarget(routes: ReadonlyArray<ConnectionRoute>) {
   return null;
 }
 
+/** The environment machine's own names: its hostname (and first label) and direct endpoint hosts. */
+export function environmentMachineNames(
+  config: Pick<ServerConfig, "hostname" | "directEndpoints"> | null | undefined,
+): ReadonlyArray<string> {
+  const names: Array<string> = [];
+  if (config?.hostname) {
+    names.push(config.hostname);
+    names.push(config.hostname.split(".")[0] ?? "");
+  }
+  for (const endpoint of config?.directEndpoints ?? []) {
+    const hostname = parseHostname(endpoint.httpBaseUrl);
+    if (hostname !== null) names.push(hostname.replace(/^\[(.*)\]$/u, "$1"));
+  }
+  return names.filter((name) => name.length > 0);
+}
+
+function matchingSshAlias(
+  aliases: ReadonlyArray<ServerSshAlias>,
+  names: ReadonlyArray<string>,
+): ServerSshAlias | null {
+  const known = new Set(names.map((name) => name.toLowerCase()));
+  return (
+    aliases.find(({ alias }) => known.has(alias.toLowerCase())) ??
+    aliases.find(({ hostname }) => known.has(hostname.toLowerCase())) ??
+    null
+  );
+}
+
 export function resolveRemoteOpenState(input: {
   readonly target: ConnectionTarget | null;
   /** The environment's saved routes, preferred route first. */
@@ -71,9 +101,18 @@ export function resolveRemoteOpenState(input: {
   readonly remoteOpenTargets: ReadonlyArray<RemoteOpenTarget> | undefined;
   readonly isDesktopRenderer: boolean;
   readonly hostEnvironmentId: string | null;
+  /** The environment's server saw this connection come from its own machine. */
+  readonly clientOnHost?: boolean;
+  /** SSH config aliases on the browser's machine, as its own server reported them. */
+  readonly localSshAliases?: ReadonlyArray<ServerSshAlias>;
+  /** The environment machine's own names, matched against `localSshAliases`. */
+  readonly machineNames?: ReadonlyArray<string>;
 }): RemoteOpenState {
   const { target } = input;
   if (target === null || target.environmentId === input.hostEnvironmentId) {
+    return LOCAL_EXEC;
+  }
+  if (input.clientOnHost === true) {
     return LOCAL_EXEC;
   }
   if (target._tag === "PrimaryConnectionTarget") {
@@ -105,6 +144,14 @@ export function resolveRemoteOpenState(input: {
       },
     };
   }
+  // The browser machine's own alias reaches the host the way its user set up (often the LAN).
+  const sshAlias = matchingSshAlias(input.localSshAliases ?? [], [
+    ...(input.machineNames ?? []),
+    ...(input.remoteOpenTargets ?? []).map(({ host }) => host),
+  ]);
+  if (sshAlias !== null) {
+    return { mode: "remote-links", host: { kind: "ssh-alias", host: sshAlias.alias } };
+  }
   const advertised = input.remoteOpenTargets?.[0];
   if (advertised !== undefined) {
     return { mode: "remote-links", host: advertised };
@@ -130,13 +177,22 @@ const remoteOpenResolutionAtom = Atom.family((environmentId: EnvironmentId) =>
     if (entry === null) {
       return UNRESOLVED_REMOTE_OPEN;
     }
+    const config = presentation?.serverConfig;
+    const primaryEnvironmentId = get(primaryEnvironmentIdAtom);
+    const primaryConfig =
+      primaryEnvironmentId === null
+        ? undefined
+        : get(environmentPresentations.presentationAtom(primaryEnvironmentId))?.serverConfig;
     const next: RemoteOpenResolution = {
       state: resolveRemoteOpenState({
         target: entry.target,
         routes: connectionRoutes(entry),
-        remoteOpenTargets: presentation?.serverConfig?.remoteOpenTargets,
+        remoteOpenTargets: config?.remoteOpenTargets,
         isDesktopRenderer: window.desktopBridge !== undefined,
         hostEnvironmentId: get(hostEnvironmentIdAtom),
+        clientOnHost: config?.clientOnHost === true,
+        localSshAliases: primaryConfig?.sshAliases ?? [],
+        machineNames: environmentMachineNames(config),
       }),
       isResolved: true,
     };

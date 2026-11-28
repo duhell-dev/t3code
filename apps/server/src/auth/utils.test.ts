@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveAuthClientMetadata, resolveSessionCookieName } from "./utils.ts";
+import {
+  deriveAuthClientMetadata,
+  isRequestFromThisMachine,
+  resolveSessionCookieName,
+} from "./utils.ts";
 
 describe("deriveAuthClientMetadata", () => {
   it("labels Electron user agents as Electron instead of Chrome", () => {
@@ -172,5 +176,49 @@ describe("session cookie isolation", () => {
     });
 
     expect(first).toBe(second);
+  });
+});
+
+describe("isRequestFromThisMachine", () => {
+  const own = new Set(["127.0.0.1", "::1", "192.168.1.10", "100.64.0.1"]);
+  const request = (remoteAddress: string, forwardedFor?: string) =>
+    ({
+      headers: forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor },
+      source: { remoteAddress },
+    }) as never;
+
+  it("counts a Tailscale Serve request whose client is this machine's tailnet address", () => {
+    expect(isRequestFromThisMachine(request("127.0.0.1", "100.64.0.1"), own)).toBe(true);
+    expect(isRequestFromThisMachine(request("::ffff:127.0.0.1", "100.64.0.1"), own)).toBe(true);
+  });
+
+  it("rejects a Tailscale Serve request from another device", () => {
+    expect(isRequestFromThisMachine(request("127.0.0.1", "100.64.0.2"), own)).toBe(false);
+  });
+
+  it("trusts only the entry the local proxy appended", () => {
+    expect(isRequestFromThisMachine(request("127.0.0.1", "100.64.0.1, 100.64.0.2"), own)).toBe(
+      false,
+    );
+  });
+
+  it("does not count a loopback peer without a forwarded address", () => {
+    // An SSH or relay tunnel from another machine arrives exactly like this.
+    expect(isRequestFromThisMachine(request("127.0.0.1"), own)).toBe(false);
+    expect(isRequestFromThisMachine(request("127.0.0.1", "127.0.0.1"), own)).toBe(false);
+  });
+
+  it("counts a direct peer at one of this machine's own addresses", () => {
+    expect(isRequestFromThisMachine(request("192.168.1.10"), own)).toBe(true);
+    expect(isRequestFromThisMachine(request("::ffff:192.168.1.10"), own)).toBe(true);
+  });
+
+  it("rejects a direct peer elsewhere, whatever it forwards", () => {
+    expect(isRequestFromThisMachine(request("192.168.1.20"), own)).toBe(false);
+    expect(isRequestFromThisMachine(request("192.168.1.20", "100.64.0.1"), own)).toBe(false);
+  });
+
+  it("rejects a local proxy on an own address that forwards another client", () => {
+    expect(isRequestFromThisMachine(request("192.168.1.10", "192.168.1.20"), own)).toBe(false);
   });
 });

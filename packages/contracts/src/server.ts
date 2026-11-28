@@ -720,6 +720,13 @@ export const ServerDirectEndpoint = Schema.Struct({
 });
 export type ServerDirectEndpoint = typeof ServerDirectEndpoint.Type;
 
+/** A `Host` alias from the SSH config of the server's machine. */
+export const ServerSshAlias = Schema.Struct({
+  alias: Schema.String,
+  hostname: Schema.String,
+});
+export type ServerSshAlias = typeof ServerSshAlias.Type;
+
 /**
  * A stretch where the server's event loop could not run, so it answered
  * nothing and clients may have dropped the connection.
@@ -754,6 +761,10 @@ export const ServerConfig = Schema.Struct({
   remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
   /** Hints only; verify each address answers as this environment. */
   directEndpoints: Schema.optionalKey(ForwardCompatibleArray(ServerDirectEndpoint)),
+  /** The connection this config arrived on comes from a browser on the server's machine. */
+  clientOnHost: Schema.optionalKey(Schema.Boolean),
+  /** Sent only with `clientOnHost` to an operator: this machine's aliases address other machines from the browser too. */
+  sshAliases: Schema.optionalKey(ForwardCompatibleArray(ServerSshAlias)),
   observability: ServerObservability,
   settings: ServerSettings,
   /** Present when an administrator's policy file manages this environment. */

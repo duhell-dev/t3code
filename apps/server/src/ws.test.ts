@@ -56,6 +56,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -1280,6 +1281,127 @@ it.effect.each([
       }
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
       if (direct) yield* Deferred.await(directStopped);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(layerConfigSources),
+          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+          Layer.mock(ServerBrowser.ServerBrowser)({}),
+        ),
+      ),
+    ),
+);
+
+it.effect.each([
+  { clientOnHost: true, operator: true },
+  { clientOnHost: true, operator: false },
+  { clientOnHost: false, operator: true },
+])(
+  "server config carries SSH aliases only for an operator's browser on this machine (%o)",
+  ({ clientOnHost, operator }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ws-ssh-aliases-" });
+      yield* fs.makeDirectory(path.join(home, ".ssh"));
+      yield* fs.writeFileString(
+        path.join(home, ".ssh", "config"),
+        "Host lab\n  HostName 10.0.0.7\n  User builder\n",
+      );
+      const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
+      const server = yield* RpcServer.makeNoSerialization(
+        RpcGroup.make(WsSubscribeServerConfigRpc),
+        {
+          ...WS_RPC_SERVER_OPTIONS,
+          onFromServer: (response) =>
+            response._tag === "Chunk"
+              ? Effect.forEach(response.values, (event) => Queue.offer(responses, event), {
+                  discard: true,
+                })
+              : Effect.void,
+        },
+      ).pipe(
+        Effect.provide(
+          layerWsRpc(
+            {
+              sessionId: AuthSessionId.make("config-test"),
+              subject: "config-test",
+              method: "browser-session-cookie",
+              scopes: operator ? [AuthOrchestrationOperateScope] : [],
+            },
+            {},
+            yield* ServerBrowser.ServerBrowser,
+            () => Effect.void,
+            { secretReferences: true },
+            clientOnHost,
+          ).pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                layerUnusedConfigRpcServices,
+                Layer.mock(ExternalLauncher.ExternalLauncher)({
+                  resolveAvailableEditors: () => Effect.succeed([]),
+                  resolveFileManagerRevealKind: () => Effect.undefined,
+                }),
+                Layer.mock(ProviderRegistry.ProviderRegistry)({
+                  getProviders: Effect.succeed([]),
+                  streamChanges: Stream.never,
+                }),
+                Layer.mock(UsageLimitSources.UsageLimitSources)({ streamChanges: Stream.make([]) }),
+                Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
+                  resolveTargets: () => Effect.succeed([]),
+                }),
+                Layer.mock(DirectEndpoints.DirectEndpoints)({
+                  resolveAvailable: () => Effect.succeed([]),
+                  resolve: () => Effect.succeed([]),
+                }),
+                Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+                  scratchRoot: Effect.succeedNone,
+                  namedProjectsRoot: process.cwd(),
+                }),
+                Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+                Layer.mock(ServerEnvironment.ServerEnvironment)({
+                  getDescriptor: Effect.succeed({
+                    environmentId: EnvironmentId.make("config-test"),
+                    label: "Config test",
+                    platform: { os: "linux", arch: "x64" },
+                    serverVersion: "0.0.0",
+                    capabilities: { repositoryIdentity: false },
+                  }),
+                }),
+                Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+                  getDescriptor: () =>
+                    Effect.succeed({
+                      policy: "loopback-browser",
+                      bootstrapMethods: [],
+                      sessionMethods: ["browser-session-cookie"],
+                      sessionCookieName: "config-test-session",
+                    }),
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+      const requestId = RpcMessage.RequestId("config");
+      yield* server
+        .write(0, {
+          _tag: "Request",
+          id: requestId,
+          tag: WS_METHODS.subscribeServerConfig,
+          payload: {},
+          headers: Headers.empty,
+        })
+        .pipe(
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home } }))),
+        );
+      const snapshot = yield* Queue.take(responses);
+      if (snapshot.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
+      assert.equal(snapshot.config.clientOnHost, clientOnHost ? true : undefined);
+      assert.deepEqual(
+        snapshot.config.sshAliases,
+        clientOnHost && operator ? [{ alias: "lab", hostname: "10.0.0.7" }] : undefined,
+      );
+      yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
