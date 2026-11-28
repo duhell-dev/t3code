@@ -150,6 +150,7 @@ import {
 import { isElectron } from "../env";
 import { readLocalApi } from "../localApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { environmentPresentations } from "../state/presentation";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { cn } from "../lib/utils";
 import { resolveRemoteOpenState, useRemoteOpenResolution } from "../remoteOpen";
@@ -716,6 +717,9 @@ function useChatMarkdownState(
               remoteOpenTargets: undefined,
               isDesktopRenderer: window.desktopBridge !== undefined,
               hostEnvironmentId: appAtomRegistry.get(hostEnvironmentIdAtom),
+              clientOnHost:
+                appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId))
+                  ?.serverConfig?.clientOnHost === true,
             }).mode !== "local-exec"
           ) {
             description = gt("The file was not found on {machine} at {path}.", {

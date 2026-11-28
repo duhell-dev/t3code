@@ -311,6 +311,38 @@ describe("resolveRemoteOpenState on the server's own machine", () => {
     ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "lab" } });
   });
 
+  it("prefers an alias for the host's address over one sharing only its name", () => {
+    expect(
+      resolveRemoteOpenState({
+        target: relayTarget,
+        routes: [],
+        isDesktopRenderer: false,
+        remoteOpenTargets: TAILSCALE_TARGETS,
+        hostEnvironmentId: null,
+        localSshAliases: [
+          { alias: "sol", hostname: "10.9.9.9" },
+          { alias: "lab", hostname: "10.0.0.7" },
+        ],
+        machineNames: environmentMachineNames({
+          hostname: "sol",
+          directEndpoints: [{ kind: "lan", httpBaseUrl: "http://10.0.0.7:3773" }],
+        }),
+      }),
+    ).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "lab" } });
+  });
+
+  it("never matches an alias through a loopback name", () => {
+    expect(
+      environmentMachineNames({
+        hostname: "localhost",
+        directEndpoints: [
+          { kind: "lan", httpBaseUrl: "http://127.0.0.1:3773" },
+          { kind: "lan", httpBaseUrl: "http://[::1]:3773" },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
   it("keeps the saved SSH route ahead of a matching alias", () => {
     expect(
       resolveRemoteOpenState({

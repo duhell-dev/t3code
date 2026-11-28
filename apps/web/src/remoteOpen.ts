@@ -79,7 +79,7 @@ export function environmentMachineNames(
     const hostname = parseHostname(endpoint.httpBaseUrl);
     if (hostname !== null) names.push(hostname.replace(/^\[(.*)\]$/u, "$1"));
   }
-  return names.filter((name) => name.length > 0);
+  return names.filter((name) => name.length > 0 && !isLoopbackHostname(name));
 }
 
 function matchingSshAlias(
@@ -87,9 +87,10 @@ function matchingSshAlias(
   names: ReadonlyArray<string>,
 ): ServerSshAlias | null {
   const known = new Set(names.map((name) => name.toLowerCase()));
+  // An alias for one of the host's addresses beats one that only shares its name.
   return (
-    aliases.find(({ alias }) => known.has(alias.toLowerCase())) ??
     aliases.find(({ hostname }) => known.has(hostname.toLowerCase())) ??
+    aliases.find(({ alias }) => known.has(alias.toLowerCase())) ??
     null
   );
 }
