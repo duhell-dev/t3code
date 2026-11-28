@@ -43,6 +43,7 @@ import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
+import * as DateTime from "effect/DateTime";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -282,8 +283,18 @@ const readToolOutputImage = Effect.fn("AssetAccess.readToolOutputImage")(functio
   const image = toolOutputImages(item.output)[input.index];
   if (image?.data === undefined) {
     // Bytes of an image file read from disk are not stored; serve the file itself.
-    const filePath = image === undefined ? undefined : toolOutputImageFilePath(item);
-    return filePath === undefined ? null : { filePath };
+    const filePath =
+      image === undefined ? undefined : toolOutputImageFilePath(item, yield* HostProcess.Platform);
+    if (filePath === undefined) return null;
+    const hostPath = yield* toHostDrivePath(filePath);
+    const fileSystem = yield* FileSystem.FileSystem;
+    const info = yield* fileSystem.stat(hostPath).pipe(Effect.option);
+    const modifiedAt = Option.flatMap(info, (stat) => stat.mtime);
+    // A file rewritten after the read no longer shows what the agent saw.
+    return Option.isSome(modifiedAt) &&
+      modifiedAt.value.getTime() > DateTime.toEpochMillis(item.updatedAt)
+      ? null
+      : { filePath: hostPath };
   }
   return image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
     ? null
