@@ -8,6 +8,7 @@ import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Clock from "effect/Clock";
@@ -338,7 +339,8 @@ describe("ssh tunnel scripts", () => {
           assert.include(result.stderr, "download attempt");
           // A bare curl error does not tell the user that t3 itself could not be downloaded.
           assert.include(result.stderr, ARCHIVE.archiveVersion);
-          assert.include(result.stderr, "https://github.com/pingdotgg/t3code/releases/download");
+          // duhell: the release repository differs per fork.
+          assert.include(result.stderr, cliReleaseDownloadBaseUrl(ARCHIVE.archiveVersion));
         } else {
           assert.notInclude(result.stderr, "download attempt");
           assert.include(result.stderr, "has no t3 release archive.");
@@ -964,6 +966,86 @@ describe("ssh tunnel scripts", () => {
         assert.deepStrictEqual(tunnelPorts, ["53791", "53812"]);
       }).pipe(Effect.provide(layer), Effect.scoped);
     }),
+  );
+
+  it.effect.each([
+    {
+      name: "a different explicit port",
+      secondPort: 2222,
+      retainSecond: false,
+      killed: [2222],
+      resolves: 2,
+    },
+    {
+      name: "a concurrent add on the configured port",
+      secondPort: 22,
+      retainSecond: true,
+      killed: [],
+      resolves: 2,
+    },
+    {
+      name: "an alias changed during the save",
+      secondPort: undefined,
+      retainSecond: false,
+      killed: [22],
+      resolves: 1,
+    },
+  ])(
+    "releases the failed add's tunnel with $name",
+    ({ secondPort, retainSecond, killed, resolves }) =>
+      Effect.gen(function* () {
+        let configPort = 22;
+        let resolutions = 0;
+        const killedPorts: number[] = [];
+        const spawner = ChildProcessSpawner.make((command) => {
+          const args = commandArgs(command);
+          if (args.includes("-G")) {
+            resolutions++;
+            return Effect.succeed(
+              makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport ${configPort}\n`),
+            );
+          }
+          if (args.includes("-N")) {
+            const port = Number(args[args.indexOf("-p") + 1]);
+            return Effect.succeed(makeRunningProcess(() => killedPorts.push(port)));
+          }
+          return Effect.succeed(makeSuccessfulProcess('{"remotePort":3773}\n'));
+        });
+        const layer = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Layer.succeed(HttpClient.HttpClient, testHttpClient),
+          Layer.succeed(NetService.NetService, testNetService),
+          SshAuth.SshPasswordPrompt.disabledLayer,
+          SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        );
+        yield* Effect.gen(function* () {
+          const manager = yield* SshTunnel.SshEnvironmentManager;
+          const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
+          const first = yield* manager.ensureEnvironment(target, { claimTunnel: true });
+          assert(first.tunnelClaim !== undefined);
+          if (secondPort === undefined) {
+            configPort = 2222;
+            yield* manager.finishTunnelClaim(first.tunnelClaim, false);
+          } else {
+            if (!retainSecond) yield* manager.finishTunnelClaim(first.tunnelClaim, true);
+            const second = yield* manager.ensureEnvironment(
+              { ...target, port: secondPort },
+              { claimTunnel: true },
+            );
+            assert(second.tunnelClaim !== undefined);
+            if (retainSecond) {
+              assert.strictEqual(second.httpBaseUrl, first.httpBaseUrl);
+              yield* manager.finishTunnelClaim(first.tunnelClaim, false);
+              assert.deepStrictEqual(killedPorts, []);
+            }
+            yield* manager.finishTunnelClaim(second.tunnelClaim, retainSecond);
+          }
+          assert.deepStrictEqual(killedPorts, killed);
+          assert.strictEqual(resolutions, resolves);
+        }).pipe(Effect.provide(layer), Effect.scoped);
+      }),
   );
 
   it.effect("fails with a readiness error when ssh never connects", () =>
