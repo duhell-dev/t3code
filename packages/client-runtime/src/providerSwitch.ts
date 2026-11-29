@@ -168,6 +168,14 @@ const FAILURE_SUMMARIES: ReadonlyArray<
     "API spend limit reached",
   ],
   [(failure) => failure.class === "usage_limit", "Usage limit reached"],
+  // Servers before the billing code reported it as api_error_403; the text names it either way.
+  [
+    (failure) =>
+      /can.t use your Claude subscription, usually because a payment is past due/i.test(
+        failure.message,
+      ),
+    "Subscription payment past due",
+  ],
   [
     (failure) =>
       failure.code === "billing_error" || /credit balance is too low/i.test(failure.message),

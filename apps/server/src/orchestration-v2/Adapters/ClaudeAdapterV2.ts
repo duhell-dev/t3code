@@ -13,6 +13,7 @@ import {
 } from "@t3tools/shared/toolActivity";
 import { field, text } from "../unknownField.ts";
 import {
+  CLAUDE_SUBSCRIPTION_PAST_DUE,
   PROVIDER_FAILURE_CODE_AUTHENTICATION,
   PROVIDER_FAILURE_CODE_BILLING,
   PROVIDER_FAILURE_CODE_SPEND_LIMIT,
@@ -3022,6 +3023,15 @@ function textFromClaudeContent(content: SDKAssistantMessage["message"]["content"
   return content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 }
 
+// CLI 2.1.332 sends oauth_org_not_allowed for every 403 oauth_not_allowed_for_organization. Only
+// its Pro/Max wording means a blocked subscription, not an organization policy or Console sign-in.
+function isClaudeSubscriptionPastDue(message: SDKAssistantMessage): boolean {
+  return (
+    message.error === "oauth_org_not_allowed" &&
+    CLAUDE_SUBSCRIPTION_PAST_DUE.test(textFromClaudeContent(message.message.content))
+  );
+}
+
 // Claude 5.1+ emits pre-tool text as thinking; treat a second thinking block as text (the first may be empty in default display).
 function claudeWritesUpdatesAsThinking(model: string): boolean {
   const match = /claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?!\d)/u.exec(model);
@@ -5779,7 +5789,7 @@ interface ActiveClaudeTurnContext {
   readonly ignoredTaskIds: Set<string>;
   readonly announcedUsageLimits: Set<string>;
   authenticationFailureMessage: string | undefined;
-  /** The CLI reported "Credit balance is too low" (assistant error billing_error). */
+  /** The CLI reported "Credit balance is too low" (billing_error) or a past-due subscription. */
   billingFailure: boolean;
   readonly rejectedRateLimitTypes: Set<string>;
   readonly rateLimitResetTimes: Map<string, string | null>;
@@ -12190,7 +12200,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   };
                 }
               }
-              if (message.error === "billing_error") {
+              if (message.error === "billing_error" || isClaudeSubscriptionPastDue(message)) {
                 context.billingFailure = true;
               }
               if (message.error === "authentication_failed") {

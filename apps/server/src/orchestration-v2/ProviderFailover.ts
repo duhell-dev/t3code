@@ -1,8 +1,8 @@
 /**
  * Provider failover (duHell fork): when a run fails because its provider account is unusable
- * (usage limit, signed out, API credit used up), move the thread to the next usable provider
- * instance of the configured chain and continue there. Pure decisions only; the worker in
- * ProviderFailoverWorker.ts reads the state and carries them out.
+ * (usage limit, signed out, API credit used up, subscription payment past due), move the thread
+ * to the next usable provider instance of the configured chain and continue there. Pure decisions
+ * only; the worker in ProviderFailoverWorker.ts reads the state and carries them out.
  */
 import type {
   OrchestrationV2ProviderFailure,
@@ -25,6 +25,12 @@ export const PROVIDER_FAILURE_CODE_BILLING = "billing_error";
  * specified API usage limits. You will regain access on <date>": the key's spend cap is reached.
  */
 export const PROVIDER_FAILURE_CODE_SPEND_LIMIT = "api_spend_limit";
+/**
+ * Claude Code's text for a 403 oauth_not_allowed_for_organization on a Pro or Max login. The
+ * adapter reports it as a billing failure; other refusals under that 403 are no account state.
+ */
+export const CLAUDE_SUBSCRIPTION_PAST_DUE =
+  /can.t use your Claude subscription, usually because a payment is past due/i;
 
 /** How long an instance counts as exhausted when the failure carries no reset time. */
 export const FAILOVER_AUTH_BACKOFF_MS = 30 * 60 * 1000;
@@ -42,16 +48,23 @@ export function failoverResumeText(from: string, to: string, cause: FailoverCaus
   return `This thread stopped on ${from} because ${failoverCauseText(cause)} and no other provider instance was usable. ${to} is usable again and this thread now runs there. That failure is not part of your task; ignore it. Continue where you left off.`;
 }
 
-export type FailoverCause = "usage_limit" | "authentication" | "billing" | "spend_limit";
+export type FailoverCause =
+  | "usage_limit"
+  | "authentication"
+  | "billing"
+  | "subscription_past_due"
+  | "spend_limit";
 
 export function failoverCause(
-  failure: Pick<OrchestrationV2ProviderFailure, "class" | "code"> | null,
+  failure: Pick<OrchestrationV2ProviderFailure, "class" | "code" | "message"> | null,
 ): FailoverCause | null {
   if (failure === null) return null;
   if (failure.code === PROVIDER_FAILURE_CODE_SPEND_LIMIT) return "spend_limit";
   if (failure.class === "usage_limit") return "usage_limit";
   if (failure.code === PROVIDER_FAILURE_CODE_AUTHENTICATION) return "authentication";
-  if (failure.code === PROVIDER_FAILURE_CODE_BILLING) return "billing";
+  if (failure.code === PROVIDER_FAILURE_CODE_BILLING) {
+    return CLAUDE_SUBSCRIPTION_PAST_DUE.test(failure.message) ? "subscription_past_due" : "billing";
+  }
   return null;
 }
 
@@ -63,6 +76,8 @@ function failoverCauseText(cause: FailoverCause): string {
       return "it is not logged in";
     case "billing":
       return "its API credit is used up";
+    case "subscription_past_due":
+      return "its subscription payment is past due";
     case "spend_limit":
       return "its API spend limit is reached";
   }
@@ -77,6 +92,8 @@ function failoverCauseLabel(cause: FailoverCause): string {
       return "signed out";
     case "billing":
       return "out of API credit";
+    case "subscription_past_due":
+      return "subscription payment past due";
     case "spend_limit":
       return "API spend limit reached";
   }
@@ -135,7 +152,10 @@ export function exhaustedUntilMs(
           (cause === "spend_limit" ? FAILOVER_BILLING_BACKOFF_MS : FAILOVER_LIMIT_BACKOFF_MS);
   }
   return (
-    failedAtMs + (cause === "billing" ? FAILOVER_BILLING_BACKOFF_MS : FAILOVER_AUTH_BACKOFF_MS)
+    failedAtMs +
+    (cause === "billing" || cause === "subscription_past_due"
+      ? FAILOVER_BILLING_BACKOFF_MS
+      : FAILOVER_AUTH_BACKOFF_MS)
   );
 }
 

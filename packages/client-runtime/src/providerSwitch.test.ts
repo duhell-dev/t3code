@@ -30,6 +30,8 @@ const creditFailure: OrchestrationV2ProviderFailure = {
   code: "billing_error",
   retryable: false,
 };
+const subscriptionPastDue =
+  "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly), or use an Anthropic API key instead";
 const ids = (rows: ReadonlyArray<{ readonly item: OrchestrationV2TurnItem }>) =>
   rows.map(({ item }) => item.id);
 
@@ -129,6 +131,22 @@ describe("providerFailureSummary", () => {
   it.each([
     [failure({ code: "billing_error", message: "Credit balance is too low" }), "Out of API credit"],
     [failure({ message: "API Error: 400 Credit balance is too low" }), "Out of API credit"],
+    [
+      failure({ code: "billing_error", message: subscriptionPastDue }),
+      "Subscription payment past due",
+    ],
+    [
+      failure({ code: "api_error_403", message: subscriptionPastDue }),
+      "Subscription payment past due",
+    ],
+    [
+      failure({
+        code: "api_error_403",
+        message:
+          "Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access",
+      }),
+      null,
+    ],
     [
       failure({
         class: "usage_limit",

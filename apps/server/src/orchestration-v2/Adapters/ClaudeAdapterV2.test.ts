@@ -3933,6 +3933,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly error:
       | "authentication_failed"
       | "billing_error"
+      | "oauth_org_not_allowed"
       | "invalid_request"
       | "rate_limit"
       | "server_error"
@@ -10348,6 +10349,65 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       if (terminal.status !== "failed") return;
       assert.equal(terminal.failure.class, "provider_error");
       assert.equal(terminal.failure.code, "billing_error");
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect.each([
+    {
+      case: "a subscription blocked for a past-due payment counts as a billing failure",
+      text: "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly), or use an Anthropic API key instead",
+      code: "billing_error",
+    },
+    {
+      case: "an organization that disabled subscription access stays a plain 403",
+      text: "Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access",
+      code: "api_error_403",
+    },
+  ])("$case", ({ text, code }) =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarness;
+      const now = yield* DateTime.now;
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("attempt-claude-oauth-org-not-allowed"),
+          text: "Continue.",
+          attachments: [],
+        }),
+      );
+      // Claude CLI 2.1.332 frames for a 403 oauth_not_allowed_for_organization.
+      yield* Queue.offerAll(harness.sdkMessages, [
+        makeAssistantErrorFrame({
+          uuid: "00000000-0000-4000-8000-000000000626",
+          error: "oauth_org_not_allowed",
+          text,
+        }),
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000000627",
+          result: text,
+          isError: true,
+          apiErrorStatus: 403,
+          terminalReason: "api_error",
+        }),
+      ]);
+
+      const terminal = yield* Queue.take(harness.terminalReceipts);
+      assert.equal(terminal.status, "failed");
+      if (terminal.status !== "failed") return;
+      assert.equal(terminal.failure.class, "provider_error");
+      assert.equal(terminal.failure.message, text);
+      assert.equal(terminal.failure.code, code);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

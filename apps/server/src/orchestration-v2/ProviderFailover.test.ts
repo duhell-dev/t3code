@@ -50,6 +50,14 @@ const noCredit: OrchestrationV2ProviderFailure = {
   code: "billing_error",
   retryable: null,
 };
+// Claude Code's text for a Pro/Max login blocked with 403 oauth_not_allowed_for_organization.
+const pastDue: OrchestrationV2ProviderFailure = {
+  class: "provider_error",
+  message:
+    "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly), or use an Anthropic API key instead",
+  code: "billing_error",
+  retryable: null,
+};
 const spendCap: OrchestrationV2ProviderFailure = {
   class: "usage_limit",
   message:
@@ -106,13 +114,18 @@ function input(overrides: Partial<FailoverInput>): FailoverInput {
 }
 
 describe("failoverCause", () => {
-  it("classifies the four account failures and nothing else", () => {
+  it("classifies the five account failures and nothing else", () => {
     assert.equal(failoverCause(limit), "usage_limit");
     assert.equal(failoverCause(spendCap), "spend_limit");
     assert.equal(failoverCause(signedOut), "authentication");
     assert.equal(failoverCause(noCredit), "billing");
+    assert.equal(failoverCause(pastDue), "subscription_past_due");
     assert.equal(failoverCause(otherError), null);
     assert.equal(failoverCause(null), null);
+  });
+
+  it("does not count a 403 the adapter left without the billing code", () => {
+    assert.equal(failoverCause({ ...pastDue, code: "api_error_403" }), null);
   });
 });
 
@@ -130,6 +143,15 @@ describe("failoverNoticeText", () => {
     assert.equal(
       failoverNoticeText({ type: "stop", from: "API key", cause: "billing" }),
       "Failover stopped: out of API credit on API key, and no other account is usable",
+    );
+    assert.equal(
+      failoverNoticeText({
+        type: "switch",
+        from: "Main plan",
+        to: "Backup plan",
+        cause: "subscription_past_due",
+      }),
+      "Switched to Backup plan: subscription payment past due on Main plan",
     );
     assert.equal(failoverNoticeText({ type: "return", to: "Main plan" }), "Back on Main plan");
     assert.equal(
@@ -149,6 +171,10 @@ describe("exhaustedUntilMs", () => {
     assert.equal(exhaustedUntilMs("spend_limit", spendCap, nowMs), Date.parse(spendCap.resetAt!));
     assert.equal(
       exhaustedUntilMs("authentication", { resetAt: null }, nowMs),
+      nowMs + FAILOVER_AUTH_BACKOFF_MS,
+    );
+    assert.equal(
+      exhaustedUntilMs("subscription_past_due", { resetAt: null }, nowMs),
       nowMs + FAILOVER_AUTH_BACKOFF_MS,
     );
   });
@@ -246,8 +272,8 @@ describe("providerFailoverDecision", () => {
     assert.equal(providerFailoverDecision(input({ runs, chain: ["claudeAgent"] })), null);
   });
 
-  it("moves to the next chain instance for each of the four causes", () => {
-    for (const failure of [limit, spendCap, signedOut, noCredit]) {
+  it("moves to the next chain instance for each of the five causes", () => {
+    for (const failure of [limit, spendCap, signedOut, noCredit, pastDue]) {
       const decision = providerFailoverDecision(
         input({ runs: [run(1, "claudeAgent", "failed", { failure })] }),
       );
