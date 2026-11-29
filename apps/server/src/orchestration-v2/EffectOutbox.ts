@@ -375,16 +375,20 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
                 }
               )
             )
+            -- Titles and delegated-task stops each have their own lane, so a slow one never
+            -- holds up the thread's turns, and a turn never holds up a Stop of its tasks.
             AND (
-              (
-                candidate.effect_type = 'thread-title.generate'
-                AND active.effect_type = 'thread-title.generate'
-              )
-              OR
-              (
-                candidate.effect_type != 'thread-title.generate'
-                AND active.effect_type != 'thread-title.generate'
-              )
+              CASE
+                WHEN candidate.effect_type IN ('thread-title.generate', 'delegated-tasks.stop')
+                THEN candidate.effect_type
+                ELSE 'thread'
+              END
+            ) = (
+              CASE
+                WHEN active.effect_type IN ('thread-title.generate', 'delegated-tasks.stop')
+                THEN active.effect_type
+                ELSE 'thread'
+              END
             )
         )
         AND ${

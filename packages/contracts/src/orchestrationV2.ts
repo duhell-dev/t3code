@@ -3360,8 +3360,10 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     reason: Schema.optional(Schema.String),
     /**
-     * False when the caller stops the thread's delegated tasks itself, as the server's tree walks
-     * do under their caller's dispatch limit. Otherwise Stop also stops every task under the thread.
+     * Omitted, Stop ends only the thread's own turn: its delegated tasks keep running and still
+     * wake it when they finish. True also stops every task under the thread and drops the wakes
+     * they owe. False drops those wakes and leaves the stopping to the caller, as the server's
+     * tree walks do under their caller's dispatch limit.
      */
     stopDelegatedTasks: Schema.optional(Schema.Boolean),
   }),

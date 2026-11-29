@@ -3976,6 +3976,7 @@ const make = Effect.gen(function* () {
             type: "thread.stop",
             commandId,
             threadId: input.threadId,
+            stopDelegatedTasks: false,
             reason,
           })
           .pipe(Effect.catch(stopFailed));

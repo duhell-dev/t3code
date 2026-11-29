@@ -2116,7 +2116,7 @@ it.effect("stopping the parent stops its task there", () =>
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("the parent's Stop queues stopping a task that runs only there", () =>
+it.effect("a Stop of the parent's tasks queues stopping a task that runs only there", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const thread = yield* makeBoxThread;
@@ -2134,6 +2134,7 @@ it.effect("the parent's Stop queues stopping a task that runs only there", () =>
         type: "thread.stop",
         commandId: CommandId.make("command:thread-stop:remote-only"),
         threadId: parentThreadId,
+        stopDelegatedTasks: true,
         reason: "User stopped",
       });
       const sql = Context.get(database, SqlClient.SqlClient);

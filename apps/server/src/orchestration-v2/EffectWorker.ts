@@ -768,8 +768,8 @@ export const layerExecutor: Layer.Layer<
   }),
 );
 
-// A running effect blocks later work on its thread and its lease is never reclaimed in-process,
-// so a stop that hangs must give up and fall through to the normal retry/fail path.
+// A running effect blocks later work in its thread's lane and its lease is never reclaimed
+// in-process, so a stop that hangs must give up and fall through to the normal retry/fail path.
 const DELEGATED_TASKS_STOP_TIMEOUT = Duration.seconds(30);
 
 const boundExecution =

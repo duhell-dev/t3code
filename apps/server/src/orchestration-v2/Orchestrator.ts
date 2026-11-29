@@ -8360,6 +8360,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.createdBy === "agent" &&
         command.creationSource === "provider" &&
         !(yield* stopReachedRun(command, command.threadId, activeRun.id));
+      // Stop leaves delegated tasks running, so their results still wake the thread past the
+      // queue it held for the user. A failure, limit or busy session re-holds it at start.
+      const completionSkipsHold = !worktreeSetupUnresolved && delegatedCompletion !== undefined;
       let steerFollowUpQueuePosition: number | undefined;
       if (command.steerFollowUpAfterRunOrdinal !== undefined) {
         const afterRunOrdinal = command.steerFollowUpAfterRunOrdinal;
@@ -8405,6 +8408,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (heldRunsToRelease.length === 0 &&
           queueIsHeld &&
           !wakeSkipsHold &&
+          !completionSkipsHold &&
           queuedRunStop?.skipsHeldQueue !== true)
           ? { queueHeld: true }
           : {}),
@@ -11004,8 +11008,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   ) {
+    // A Stop sends this once per finished remote task, so it reads only the one row.
     const { subagents } = yield* projectionStore
-      .getThreadRecords(command.parentThreadId, ["subagents"])
+      .getThreadRecords(command.parentThreadId, ["subagents"], { subagentIds: [command.taskId] })
       .pipe(
         Effect.mapError(
           (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
@@ -13376,6 +13381,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     })) {
       const itemRunOrdinal = item.runId === null ? undefined : runOrdinals.get(item.runId);
       if (itemRunOrdinal !== undefined && itemRunOrdinal > input.throughRunOrdinal) continue;
+      // A delegated task runs in its own thread, past the turn that started it; it ends its item.
+      if (item.type === "subagent" && item.origin === "app_owned") continue;
       const providerThreadId = item.providerThreadId ?? null;
       if (
         providerThreadId !== null &&
@@ -13729,6 +13736,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly events: Ref.Ref<Array<OrchestrationV2DomainEvent>>;
     readonly projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "subagents">;
     readonly cohortRunIds: ReadonlyArray<RunId>;
+    /** Only a Stop that also stops the delegated tasks drops the wakes they still owe. */
+    readonly dropDelegatedWakes: boolean;
     readonly now: DateTime.Utc;
   }) {
     const emitEvent = emit(input.events, input.command);
@@ -13791,6 +13800,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const bufferedMessageIds = new Set(
       queuedMessages.filter(isBufferedProviderNotification).map((message) => message.id),
     );
+    // Tasks that keep running deliver their results as usual, so their queued wakes stay live.
+    const liveWakeMessageIds = new Set(
+      input.dropDelegatedWakes
+        ? []
+        : queuedMessages
+            .filter((message) => message.delegatedCompletion !== undefined)
+            .map((message) => message.id),
+    );
     for (const run of runs) {
       // A resumed queue can have a lower ordinal than a pending continuation source.
       // Stop must reach those sources even when interrupting the resumed run succeeds.
@@ -13814,7 +13831,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         continue;
       }
-      if (run.queueHeld === true) continue;
+      if (run.queueHeld === true || liveWakeMessageIds.has(run.userMessageId)) continue;
       yield* emitEvent({
         type: "run.updated",
         threadId: thread.id,
@@ -13838,10 +13855,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     const cohortRunIds = new Set(input.cohortRunIds);
-    for (const run of runs) {
+    for (const run of input.dropDelegatedWakes ? runs : []) {
       if (run.delegatedCompletion?.delivery != null) cohortRunIds.add(run.id);
     }
-    for (const task of subagents) {
+    for (const task of input.dropDelegatedWakes ? subagents : []) {
       const delivery = task.completionDelivery?.state;
       if (
         task.origin === "app_owned" &&
@@ -14182,6 +14199,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<OrchestrationV2Command, { readonly type: "run.interrupt" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+    options?: { readonly dropDelegatedWakes?: boolean },
   ) {
     const projection = yield* loadProjectionForCommand(
       command,
@@ -14254,29 +14272,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (candidate) => candidate.id === run.userMessageId,
     );
     const completionCohortRunId = completionMessage?.delegatedCompletion?.parentRunId ?? run.id;
+    const dropDelegatedWakes = options?.dropDelegatedWakes === true;
+    const disposeCohort = Effect.fnUntraced(function* (parentRunId: RunId) {
+      yield* disposeDelegatedCompletionCohort({
+        command,
+        events,
+        projection: yield* getProjectionWithPendingEvents(command.threadId, events),
+        parentRunId,
+        disposition: "stopped",
+        now,
+        ...(parentRunId !== run.id && completionMessage?.delegatedCompletion !== undefined
+          ? { interruptedWakeTaskIds: completionMessage.delegatedCompletion.taskIds }
+          : {}),
+      });
+    });
+    // A Stop that leaves the delegated tasks running drops only the results an interrupted
+    // wake carried, so later results still wake the thread.
     const stopRemainingWork = () =>
       command.holdQueue === true
         ? holdStoppedThread({
             command,
             events,
             projection,
-            cohortRunIds: [completionCohortRunId],
+            cohortRunIds: dropDelegatedWakes ? [completionCohortRunId] : [],
+            dropDelegatedWakes,
             now,
-          })
-        : Effect.gen(function* () {
-            for (const parentRunId of new Set([completionCohortRunId, run.id])) {
-              yield* disposeDelegatedCompletionCohort({
-                command,
-                events,
-                projection: yield* getProjectionWithPendingEvents(command.threadId, events),
-                parentRunId,
-                disposition: "stopped",
-                now,
-                ...(parentRunId !== run.id && completionMessage?.delegatedCompletion !== undefined
-                  ? { interruptedWakeTaskIds: completionMessage.delegatedCompletion.taskIds }
-                  : {}),
-              });
-            }
+          }).pipe(
+            Effect.andThen(
+              dropDelegatedWakes || completionCohortRunId === run.id
+                ? Effect.void
+                : disposeCohort(completionCohortRunId),
+            ),
+          )
+        : Effect.forEach(new Set([completionCohortRunId, run.id]), disposeCohort, {
+            discard: true,
           });
 
     const emitEvent = emit(events, command);
@@ -14817,9 +14846,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
     if (projection.thread.deletedAt !== null) return undefined;
-    // Queued after the interrupt, since a thread's effects run in order.
+    const dropDelegatedWakes = command.stopDelegatedTasks !== undefined;
     const stopDelegatedTasks =
-      command.stopDelegatedTasks === false ||
+      command.stopDelegatedTasks !== true ||
       !projection.subagents.some(
         (task) =>
           task.origin === "app_owned" &&
@@ -14857,6 +14886,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
           interruptEvents,
           interruptEffects,
+          { dropDelegatedWakes },
         ),
       );
       // A failed interrupt may have written part of its events, so they are kept apart.
@@ -14915,7 +14945,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         now,
       });
     }
-    yield* holdStoppedThread({ command, events, projection, cohortRunIds: [], now });
+    yield* holdStoppedThread({
+      command,
+      events,
+      projection,
+      cohortRunIds: [],
+      dropDelegatedWakes,
+      now,
+    });
     yield* cancelIdleOrphans({ command, events, projection });
     yield* stopDelegatedTasks;
     return undefined;
@@ -16462,10 +16499,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               threadId: command.threadId,
               cause: repaired.cause,
             });
-          yield* Ref.update(effects, (existing) => [
-            ...existing,
-            delegatedTasksStopEffect(command),
-          ]);
         }
         break;
       case "thread.stop":

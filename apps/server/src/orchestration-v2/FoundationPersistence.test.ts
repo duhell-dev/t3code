@@ -3486,8 +3486,48 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
     }),
   );
 
+  it.effect("claims a thread's turn past its delegated-task stops, which run one at a time", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const key = "foundation-delegated-stop-lane";
+      const threadId = ThreadId.make(`thread:${key}`);
+      yield* outbox.enqueue([
+        ...["first", "second"].map((name) => ({
+          id: `effect:${key}:stop:${name}`,
+          commandId: CommandId.make(`command:${key}:stop:${name}`),
+          threadId,
+          request: { type: "delegated-tasks.stop" as const },
+        })),
+        {
+          id: `effect:${key}:turn`,
+          commandId: CommandId.make(`command:${key}:turn`),
+          threadId,
+          request: { type: "provider-turn.start", runId: RunId.make(`run:${key}`) },
+        },
+      ]);
+      const claim = outbox
+        .claimNext({ workerId: key })
+        .pipe(Effect.map(Option.map((effect) => effect.id)));
+      yield* Effect.gen(function* () {
+        assert.deepEqual(yield* claim, Option.some(`effect:${key}:stop:first`));
+        assert.deepEqual(yield* claim, Option.some(`effect:${key}:turn`));
+        assert.deepEqual(yield* claim, Option.none());
+      }).pipe(
+        Effect.ensuring(
+          outbox
+            .cancelUnsettled({
+              threadId,
+              effectTypes: ["delegated-tasks.stop", "provider-turn.start"],
+              reason: "fixture complete",
+            })
+            .pipe(Effect.orDie),
+        ),
+      );
+    }),
+  );
+
   it.effect.each([{ replayed: false }, { replayed: true }] as const)(
-    "starts later thread work behind a delegated-task stop that never returns (replayed: $replayed)",
+    "starts later thread work while a delegated-task stop never returns (replayed: $replayed)",
     ({ replayed }) =>
       Effect.gen(function* () {
         const outbox = yield* EffectOutbox.EffectOutboxV2;
@@ -3539,15 +3579,13 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
           ]);
           yield* outbox.notifyAvailable();
 
-          const turn = yield* Deferred.await(turnStarted).pipe(
-            Effect.timeoutOption("1 hour"),
-            Effect.forkChild,
-          );
+          // No time passes, so the stop is still running when the turn starts.
+          yield* Deferred.await(turnStarted);
+          assert.equal(Option.getOrUndefined(yield* outbox.get(stopEffectId))?.status, "running");
+
+          const settled = yield* outbox.awaitSettled(stopEffectId).pipe(Effect.forkChild);
           yield* TestClock.adjust("1 hour");
-          assert.isTrue(
-            Option.isSome(yield* Fiber.join(turn)),
-            "provider-turn.start never ran behind the hung delegated-tasks.stop",
-          );
+          yield* Fiber.join(settled);
           const stop = yield* outbox.get(stopEffectId);
           assert.isTrue(Option.isSome(stop));
           if (Option.isSome(stop)) {

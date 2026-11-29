@@ -1672,19 +1672,21 @@ const queueCompletionWakeBesideRunningSibling = (key: string) =>
 
 it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
   it.effect.each([
-    { name: "an interrupt keeps", holdQueue: false, siblingFinishesFirst: false },
-    { name: "Stop disposes", holdQueue: true, siblingFinishesFirst: false },
-    { name: "an interrupt reserves", holdQueue: false, siblingFinishesFirst: true },
-  ])("$name a completion wake's other siblings", ({ holdQueue, siblingFinishesFirst }) =>
+    { name: "an interrupt keeps", stop: "interrupt", siblingFinishesFirst: false },
+    { name: "Stop keeps", stop: "stop", siblingFinishesFirst: false },
+    { name: "Stop of its tasks disposes", stop: "stop-tasks", siblingFinishesFirst: false },
+    { name: "an interrupt reserves", stop: "interrupt", siblingFinishesFirst: true },
+  ] as const)("$name a completion wake's other siblings", ({ stop, siblingFinishesFirst }) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const sink = yield* EventSink.EventSinkV2;
       const now = yield* DateTime.now;
-      const key = holdQueue
-        ? "sibling-stop"
-        : siblingFinishesFirst
-          ? "sibling-finished-interrupt"
-          : "sibling-interrupt";
+      const key =
+        stop !== "interrupt"
+          ? `sibling-${stop}`
+          : siblingFinishesFirst
+            ? "sibling-finished-interrupt"
+            : "sibling-interrupt";
       const threadId = ThreadId.make(`${key}-parent`);
       const originRunId = RunId.make(`${key}-origin`);
       const incomingTaskId = NodeId.make(`${key}-incoming`);
@@ -1815,13 +1817,22 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
         );
       }
       const beforeInterrupt = yield* sink.latestSequence();
-      const interrupted = yield* orchestrator.dispatch({
-        type: "run.interrupt",
-        commandId: CommandId.make(`${key}-interrupt`),
-        threadId,
-        runId: wake.id,
-        ...(holdQueue ? { holdQueue } : {}),
-      });
+      const interrupted = yield* orchestrator.dispatch(
+        stop === "stop-tasks"
+          ? {
+              type: "thread.stop",
+              commandId: CommandId.make(`${key}-interrupt`),
+              threadId,
+              stopDelegatedTasks: true,
+            }
+          : {
+              type: "run.interrupt",
+              commandId: CommandId.make(`${key}-interrupt`),
+              threadId,
+              runId: wake.id,
+              ...(stop === "stop" ? { holdQueue: true } : {}),
+            },
+      );
       // The wake's terminal may claim the sibling right after commit, so read what the interrupt
       // itself wrote rather than a later projection.
       const interruptDelivery = new Map(
@@ -1837,8 +1848,8 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
           : [],
       );
       assert.equal(interruptDelivery.get(incomingTaskId), "disposed");
-      assert.equal(interruptCohort.at(-1)?.disposition, holdQueue ? "stopped" : "open");
-      if (holdQueue) {
+      assert.equal(interruptCohort.at(-1)?.disposition, stop === "stop-tasks" ? "stopped" : "open");
+      if (stop === "stop-tasks") {
         assert.equal(interruptDelivery.get(sibling.id), "disposed");
         return;
       }
@@ -4148,6 +4159,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
               type: "thread.stop",
               threadId: parentThreadId,
               commandId: CommandId.make(`command:followup-stop-${outcome}`),
+              stopDelegatedTasks: true,
             });
           }
           if (outcome === "cancelled") {

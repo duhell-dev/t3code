@@ -356,7 +356,7 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
     }),
   );
 
-  it.effect("is stopped with its parent when it is the parent's only delegated task", () =>
+  it.effect("is stopped with its parent's tasks when it is the parent's only delegated task", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const sql = yield* SqlClient.SqlClient;
@@ -373,10 +373,17 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
         remoteChild,
         completionWake: "always",
       });
+      // A plain Stop ends only the parent's turn; the task keeps running there.
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make("command:stop-turn:stopped-with-parent"),
+        threadId: parent.threadId,
+      });
       yield* orchestrator.dispatch({
         type: "thread.stop",
         commandId: CommandId.make("command:stop:stopped-with-parent"),
         threadId: parent.threadId,
+        stopDelegatedTasks: true,
       });
       const walks = yield* sql<{ readonly command_id: string }>`
         SELECT command_id FROM orchestration_v2_effect_outbox
