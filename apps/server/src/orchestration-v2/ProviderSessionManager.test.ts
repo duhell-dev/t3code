@@ -8,6 +8,7 @@ import {
   EnvironmentId,
   MessageId,
   type ModelSelection,
+  NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2PromptSuggestion,
@@ -2894,11 +2895,17 @@ it.effect(
 );
 
 it.effect.each([
-  { relationshipToParent: null, subagent: false },
-  { relationshipToParent: "subagent", subagent: true },
+  { relationshipToParent: null, forkedFrom: null, subagent: false },
+  {
+    relationshipToParent: "subagent",
+    forkedFrom: { type: "node", nodeId: NodeId.make("node-delegated-task") },
+    subagent: true,
+  },
+  // A scheduled run under the thread that scheduled it reports to no run of that thread.
+  { relationshipToParent: "subagent", forkedFrom: null, subagent: false },
 ] as const)(
-  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent)",
-  ({ relationshipToParent, subagent }) =>
+  "ProviderSessionManagerV2 marks MCP credentials of delegated children ($relationshipToParent, $forkedFrom)",
+  ({ relationshipToParent, forkedFrom, subagent }) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const mcpConfigs = yield* Ref.make<
@@ -2927,6 +2934,7 @@ it.effect.each([
                   relationshipToParent === null
                     ? created.payload.lineage
                     : { parentThreadId, relationshipToParent, rootThreadId: parentThreadId },
+                forkedFrom,
               },
             },
           ],

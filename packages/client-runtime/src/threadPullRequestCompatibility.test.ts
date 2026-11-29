@@ -1,5 +1,5 @@
 import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts";
-import { ThreadId } from "@t3tools/contracts";
+import { NodeId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import {
   canStartThreadPullRequestWatch,
@@ -65,6 +65,7 @@ describe("thread pull request capability negotiation", () => {
       settledAt: null,
       settledOverride: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: input.threadId },
+      forkedFrom: null,
     } as const;
     expect(canStartThreadPullRequestWatch(active)).toBe(true);
     expect(canStartThreadPullRequestWatch({ ...active, settledOverride: "active" })).toBe(true);
@@ -75,11 +76,15 @@ describe("thread pull request capability negotiation", () => {
     expect(canStartThreadPullRequestWatch({ ...active, archivedAt: "2026-01-01T00:00:00Z" })).toBe(
       false,
     );
+    const child = { ...active.lineage, relationshipToParent: "subagent" } as const;
     expect(
       canStartThreadPullRequestWatch({
         ...active,
-        lineage: { ...active.lineage, relationshipToParent: "subagent" },
+        lineage: child,
+        forkedFrom: { type: "node", nodeId: NodeId.make("task") },
       }),
     ).toBe(false);
+    // A scheduled run under its parent reports to no run there, so it watches its own.
+    expect(canStartThreadPullRequestWatch({ ...active, lineage: child })).toBe(true);
   });
 });

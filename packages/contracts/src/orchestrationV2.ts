@@ -617,6 +617,15 @@ export const isDelegatedAppThread = (
   // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
   thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
 
+/**
+ * A subagent that reports to a run of its parent, which then owns work such as pull request
+ * watches. A scheduled run shown under the thread that scheduled it has no such run.
+ */
+export const reportsToParentRun = (
+  thread: Pick<OrchestrationV2AppThread, "lineage" | "forkedFrom">,
+): boolean =>
+  thread.lineage.relationshipToParent === "subagent" && thread.forkedFrom?.type === "node";
+
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
 export function isProviderNativeSubagentThread(
   thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">,
@@ -3401,6 +3410,8 @@ export const OrchestrationV2Command = Schema.Union([
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+    /** Only the server sets this, for a scheduled run: the thread shows under it as a subagent. */
+    parentThreadId: Schema.optional(ThreadId),
     importedNativeThread: Schema.optional(
       Schema.Struct({
         ref: Schema.Struct({

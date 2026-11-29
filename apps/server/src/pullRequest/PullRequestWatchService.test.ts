@@ -1,4 +1,5 @@
 import {
+  NodeId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -297,21 +298,26 @@ describe("PullRequestWatchService", () => {
 
   it.effect("refuses a watch from a subagent thread, whose parent owns the pull request", () =>
     Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        thread: {
-          ...makeThread([makeLink(1, { headBranch: "feature" })]),
-          lineage: {
-            rootThreadId: ThreadId.make("parent"),
-            parentThreadId: ThreadId.make("parent"),
-            relationshipToParent: "subagent",
-          },
+      const child = {
+        ...makeThread([makeLink(1, { headBranch: "feature" })]),
+        lineage: {
+          rootThreadId: ThreadId.make("parent"),
+          parentThreadId: ThreadId.make("parent"),
+          relationshipToParent: "subagent" as const,
         },
+      };
+      const harness = yield* makeHarness({
+        thread: { ...child, forkedFrom: { type: "node", nodeId: NodeId.make("task") } },
       });
       const error = yield* harness
         .setWatching(true, { repository: "t3tools/t3code", number: 1 })
         .pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "PullRequestWatchFromSubagentError" });
       expect(yield* Ref.get(harness.commands)).toEqual([]);
+      // A scheduled run shown under its parent reports to no run there, so it watches its own.
+      const scheduled = yield* makeHarness({ thread: { ...child, forkedFrom: null } });
+      yield* scheduled.setWatching(true, { repository: "t3tools/t3code", number: 1 });
+      expect(yield* Ref.get(scheduled.commands)).not.toEqual([]);
     }),
   );
 });

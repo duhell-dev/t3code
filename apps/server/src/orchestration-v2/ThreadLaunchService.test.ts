@@ -533,7 +533,7 @@ it.effect(
   },
 );
 
-it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
+it.effect("keeps delegated, workflow and scheduled threads off the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
     const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -563,6 +563,18 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
         step: "agent",
       },
     });
+    // A scheduled run under the thread that scheduled it joins that thread's lineage.
+    const scheduledRun = yield* launches.launch({
+      ...launchInput({ command: "command:scheduled-run", thread: "thread:scheduled-run" }),
+      createdBy: "agent",
+      creationSource: "mcp",
+      parentThreadId: ThreadId.make("thread:top-level"),
+    });
+    assert.deepEqual((yield* threads.getThreadShell(scheduledRun.threadId))?.lineage, {
+      parentThreadId: ThreadId.make("thread:top-level"),
+      relationshipToParent: "subagent",
+      rootThreadId: ThreadId.make("thread:top-level"),
+    });
     const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
     assert.deepEqual(
       listed.map((thread) => thread.id),
@@ -571,8 +583,16 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
     const all = yield* threads.listProjectThreads({ projectId, includeSubagents: true });
     assert.includeMembers(
       all.map((thread) => thread.id),
-      [delegated.threadId, workflowStep.threadId],
+      [delegated.threadId, workflowStep.threadId, scheduledRun.threadId],
     );
+    const orphan = yield* launches
+      .launch({
+        ...launchInput({ command: "command:orphan-run", thread: "thread:orphan-run" }),
+        parentThreadId: ThreadId.make("thread:never-created"),
+      })
+      .pipe(Effect.flip);
+    assert.deepInclude(orphan, { _tag: "ThreadLaunchError", operation: "create-thread" });
+    assert.isNull(yield* threads.getThreadShell(ThreadId.make("thread:orphan-run")));
   }).pipe(Effect.provide(harness.layer));
 });
 

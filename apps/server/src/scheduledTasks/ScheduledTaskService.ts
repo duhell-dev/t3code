@@ -1,8 +1,10 @@
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2ThreadShell,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
+  type RunId,
   ScheduledTask,
   ScheduledTaskError,
   ScheduledTaskId,
@@ -61,6 +63,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
+import { reportLabel } from "@t3tools/provider-core/server/notification";
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -248,6 +251,8 @@ interface ScheduledTaskRow {
   readonly run_count: number;
   readonly webhook_token: string | null;
   readonly webhook_secret: string | null;
+  /** Absent from queries that do not read the parent table. */
+  readonly parent_thread_id?: string | null;
 }
 
 interface WebhookDeliveryRow {
@@ -424,6 +429,7 @@ const decodeRow = Effect.fnUntraced(
       projectId: row.project_id,
       threadId: row.thread_id,
       threadMode: row.thread_mode,
+      parentThreadId: row.parent_thread_id ?? null,
       workspaceStrategy,
       modelSelection,
       runtimeMode: row.runtime_mode,
@@ -489,6 +495,14 @@ export const layer = Layer.effect(
   ScheduledTaskService,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    // Kept out of the migrator: migration ids belong to upstream, and a fork that took one
+    // would make databases skip upstream's next migration of the same id.
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS scheduled_task_parent_threads (
+        task_id TEXT PRIMARY KEY REFERENCES scheduled_tasks (task_id) ON DELETE CASCADE,
+        parent_thread_id TEXT NOT NULL
+      )
+    `.pipe(Effect.orDie);
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     const mac = yield* Mac.Mac;
@@ -527,6 +541,16 @@ export const layer = Layer.effect(
       ReadonlyMap<ScheduledTaskId, ReadonlyArray<number>>
     >(new Map());
     const activeRuns = yield* Ref.make<ReadonlySet<ScheduledTaskId>>(new Set());
+    // Tasks whose parent heard of a failure since their last completed run. A restart forgets
+    // them, so a task still failing then reports once more.
+    const reportedFailures = yield* Ref.make<ReadonlySet<ScheduledTaskId>>(new Set());
+    const forgetReportedFailure = (id: ScheduledTaskId) =>
+      Ref.update(reportedFailures, (reported) => {
+        if (!reported.has(id)) return reported;
+        const next = new Set(reported);
+        next.delete(id);
+        return next;
+      });
     // Notifications re-emit the full list; slow subscribers need only the newest dirty signal.
     const changesPubSub = yield* PubSub.sliding<void>(1);
     const dueTasks = DueHint.make();
@@ -562,7 +586,11 @@ export const layer = Layer.effect(
         last_run_error,
         run_count,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        (
+          SELECT parent_thread_id FROM scheduled_task_parent_threads parent
+          WHERE parent.task_id = scheduled_tasks.task_id
+        ) AS parent_thread_id
       FROM scheduled_tasks
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
@@ -604,7 +632,11 @@ export const layer = Layer.effect(
         last_run_error,
         run_count,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        (
+          SELECT parent_thread_id FROM scheduled_task_parent_threads parent
+          WHERE parent.task_id = scheduled_tasks.task_id
+        ) AS parent_thread_id
       FROM scheduled_tasks
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
@@ -764,6 +796,26 @@ export const layer = Layer.effect(
             ? Effect.void
             : taskError("Schedule task not found.", { taskId: task.id }),
         ),
+        Effect.andThen(
+          (task.parentThreadId == null
+            ? sql`DELETE FROM scheduled_task_parent_threads WHERE task_id = ${task.id}`
+            : sql`
+                INSERT INTO scheduled_task_parent_threads (task_id, parent_thread_id)
+                VALUES (${task.id}, ${task.parentThreadId})
+                ON CONFLICT (task_id) DO UPDATE SET parent_thread_id = excluded.parent_thread_id
+              `
+          ).pipe(
+            Effect.mapError((cause) =>
+              taskError("Could not save schedule task.", { taskId: task.id, cause }),
+            ),
+          ),
+        ),
+        sql.withTransaction,
+        Effect.mapError((cause) =>
+          isScheduledTaskError(cause)
+            ? cause
+            : taskError("Could not save schedule task.", { taskId: task.id, cause }),
+        ),
       );
 
     const deleteRow = (id: ScheduledTaskId) =>
@@ -908,6 +960,52 @@ export const layer = Layer.effect(
       ),
     );
 
+    // A thread shown under its parent has no row of its own to show a failure, so its parent
+    // hears of it as of a failed delegated task: once, until a run of the task completes.
+    const reportFailureToParent = Effect.fn("ScheduledTaskService.reportFailureToParent")(
+      function* (input: {
+        readonly child: OrchestrationV2ThreadShell;
+        readonly taskId: ScheduledTaskId;
+        readonly title: string;
+        readonly runId: RunId;
+        readonly error: string;
+      }) {
+        const parentId =
+          input.child.lineage.relationshipToParent === "subagent"
+            ? input.child.lineage.parentThreadId
+            : null;
+        if (parentId === null) return;
+        const parent = yield* threadManagement.getThreadShell(parentId);
+        if (parent === null || parent.deletedAt !== null || parent.archivedAt !== null) return;
+        const claimed = yield* Ref.modify(reportedFailures, (reported) =>
+          reported.has(input.taskId)
+            ? [false, reported]
+            : [true, new Set(reported).add(input.taskId)],
+        );
+        if (!claimed) return;
+        const key = `${input.taskId}:${input.runId}`;
+        const label = reportLabel(input.title);
+        yield* threadManagement
+          .dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make(`server:scheduled-task-failure:${key}`),
+            threadId: parentId,
+            messageId: MessageId.make(`message:scheduled-task-failure:${key}`),
+            text: `Scheduled task ${input.taskId} failed its run in thread ${input.child.id}, which shows under this thread: ${input.error} Read that thread with t3_thread_read for details. Further failures stay quiet until a run succeeds.`,
+            notification: {
+              source: { kind: "subagent", childThreadId: input.child.id },
+              outcome: "failed",
+              summary: `Scheduled task${label === undefined ? "" : ` "${label}"`} failed`,
+            },
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+            createdBy: "agent",
+            creationSource: "server",
+          })
+          .pipe(Effect.tapCause(() => forgetReportedFailure(input.taskId)));
+      },
+    );
+
     // A dispatch is recorded once the message is accepted; the provider can still
     // reject the turn after that, so follow the run and record its failure. A one-time
     // task whose turn completed at or after its runAt is spent, so it is removed; its
@@ -917,6 +1015,7 @@ export const layer = Layer.effect(
       startedAtIso: string,
       threadId: ThreadId,
       messageId: MessageId,
+      title: string,
     ) {
       const shell = yield* threadManagement.getThreadShell(threadId);
       if (shell === null) return;
@@ -931,6 +1030,7 @@ export const layer = Layer.effect(
       });
       if (run === null || !ThreadManagementService.isTerminalRunStatus(run.status)) return;
       if (run.status === "completed") {
+        yield* forgetReportedFailure(taskId);
         const removed = yield* sql`
           DELETE FROM scheduled_tasks
           WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
@@ -971,6 +1071,15 @@ export const layer = Layer.effect(
         RETURNING task_id
       `;
       if (updated.length > 0) yield* notifyChanged;
+      if (updated.length > 0 && run.status === "failed") {
+        yield* reportFailureToParent({
+          child: shell,
+          taskId,
+          title,
+          runId: run.id,
+          error,
+        });
+      }
     });
 
     const runTask = Effect.fn("ScheduledTaskService.runTask")(function* (
@@ -1120,6 +1229,18 @@ export const layer = Layer.effect(
               }),
             );
 
+        // An archived or deleted parent would hide the thread, so it gets its own row instead.
+        const parentThreadId =
+          active.threadId !== null || active.parentThreadId == null
+            ? undefined
+            : yield* threadManagement.getThreadShell(active.parentThreadId).pipe(
+                Effect.map((shell) =>
+                  shell === null || shell.deletedAt !== null || shell.archivedAt !== null
+                    ? undefined
+                    : (active.parentThreadId ?? undefined),
+                ),
+                Effect.orElseSucceed(() => undefined),
+              );
         // Capture defects and interrupts too so dispatch failures still reach markCompleted.
         const result =
           active.threadId === null
@@ -1142,6 +1263,7 @@ export const layer = Layer.effect(
                     },
                     createdBy: active.createdBy,
                     creationSource: active.creationSource,
+                    ...(parentThreadId === undefined ? {} : { parentThreadId }),
                   })
                   .pipe(
                     Effect.map((launched) => launched.threadId),
@@ -1229,7 +1351,7 @@ export const layer = Layer.effect(
           );
         if (written) yield* notifyChanged;
         if (written && threadId !== null) {
-          yield* recordRunOutcome(active.id, startedAtIso, threadId, messageId).pipe(
+          yield* recordRunOutcome(active.id, startedAtIso, threadId, messageId, active.title).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Could not record scheduled run outcome", {
                 taskId: active.id,
@@ -1609,6 +1731,10 @@ export const layer = Layer.effect(
         projectId: input.projectId,
         threadId,
         threadMode,
+        parentThreadId:
+          input.parentThreadId === undefined
+            ? (existingTask?.parentThreadId ?? null)
+            : input.parentThreadId,
         workspaceStrategy,
         modelSelection: input.modelSelection,
         runtimeMode: input.runtimeMode,
@@ -1625,6 +1751,10 @@ export const layer = Layer.effect(
         lastRunError: existingTask?.lastRunError ?? null,
         runCount: existingTask?.runCount ?? 0,
       };
+      // A new parent has not heard of a failure the old one was told about.
+      if ((existingTask?.parentThreadId ?? null) !== task.parentThreadId) {
+        yield* forgetReportedFailure(id);
+      }
       yield* saveTask(
         task,
         input.requireExisting === true,
@@ -1720,6 +1850,7 @@ export const layer = Layer.effect(
     const deleteTask: ScheduledTaskService["Service"]["delete"] = (input) =>
       deleteRow(input.id).pipe(
         Effect.andThen(forgetWebhookTask(input.id)),
+        Effect.andThen(forgetReportedFailure(input.id)),
         Effect.andThen(notifyChanged),
         Effect.as({ id: input.id }),
       );
@@ -1746,9 +1877,12 @@ export const layer = Layer.effect(
             taskError("Could not delete thread's schedule tasks.", { cause }),
           ),
         );
-      yield* Effect.forEach(removed, ({ task_id }) => forgetWebhookTask(task_id), {
-        discard: true,
-      });
+      yield* Effect.forEach(
+        removed,
+        ({ task_id }) =>
+          forgetWebhookTask(task_id).pipe(Effect.andThen(forgetReportedFailure(task_id))),
+        { discard: true },
+      );
       if (removed.length > 0) yield* notifyChanged;
     });
 

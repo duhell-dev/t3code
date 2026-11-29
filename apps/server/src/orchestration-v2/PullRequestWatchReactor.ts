@@ -8,6 +8,7 @@ import {
   type PullRequestDetail,
   type PullRequestRef,
   type PullRequestThreadCommentsResult,
+  reportsToParentRun,
   type ThreadPullRequestLink,
   type ThreadId,
   type ThreadPullRequestWatch,
@@ -581,7 +582,7 @@ export const make = Effect.gen(function* () {
   const endsWithoutRead = ({ thread }: WatchTarget): WatchEndReason | undefined =>
     thread.settledOverride === "settled" || thread.settledAt !== null
       ? "settled"
-      : thread.lineage.relationshipToParent === "subagent"
+      : reportsToParentRun(thread)
         ? "subagent"
         : undefined;
 

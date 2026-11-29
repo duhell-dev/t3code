@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  NodeId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -15,6 +16,7 @@ import {
   type PullRequestRef,
   type PullRequestReviewGuideResult,
   type ThreadPullRequestLink,
+  type OrchestrationV2ThreadShell,
   type RuntimeMode,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
@@ -306,20 +308,28 @@ describe("pull request toolkit handlers", () => {
 
   it.effect("asks a subagent thread to end with its PR report after it links", () =>
     Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        thread: {
-          ...makeThread([]),
-          lineage: {
-            rootThreadId: ThreadId.make("parent"),
-            parentThreadId: ThreadId.make("parent"),
-            relationshipToParent: "subagent",
-          },
+      const child = {
+        ...makeThread([]),
+        lineage: {
+          rootThreadId: ThreadId.make("parent"),
+          parentThreadId: ThreadId.make("parent"),
+          relationshipToParent: "subagent" as const,
         },
+      };
+      const link = (forkedFrom: OrchestrationV2ThreadShell["forkedFrom"]) =>
+        makeHarness({ thread: { ...child, forkedFrom } }).pipe(
+          Effect.flatMap((harness) =>
+            harness.call("link_pull_request", {
+              url: "https://github.com/t3tools/t3code/pull/124",
+            }),
+          ),
+        );
+      expect(yield* link({ type: "node", nodeId: NodeId.make("task") })).toMatchObject({
+        number: 124,
+        next: CHILD_PULL_REQUEST_REPORT_NEXT,
       });
-      const result = yield* harness.call("link_pull_request", {
-        url: "https://github.com/t3tools/t3code/pull/124",
-      });
-      expect(result).toMatchObject({ number: 124, next: CHILD_PULL_REQUEST_REPORT_NEXT });
+      // A scheduled run under its parent reports to no run there.
+      expect(yield* link(null)).not.toHaveProperty("next");
     }),
   );
 

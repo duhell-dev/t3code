@@ -22,6 +22,7 @@ import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Deferred from "effect/Deferred";
 import * as Ref from "effect/Ref";
@@ -1276,6 +1277,197 @@ it.effect("a run interrupted right after it reserves the task does not block the
       const second = yield* service.runNow({ id: task.id });
       assert.equal(second.threadId, ThreadId.make("thread:launched"));
       assert.equal(yield* Ref.get(launches), 1);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+const taskServices = (services: {
+  readonly launch: ThreadLaunchService.ThreadLaunchService["Service"]["launch"];
+  readonly threads: Partial<ThreadManagementService.ThreadManagementService["Service"]>;
+}) =>
+  ScheduledTaskService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ManagedPolicy.layerTest(),
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)({ launch: services.launch }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)(services.threads),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+          namedProjectsRoot: "/projects",
+          isScratchProject: () => Effect.succeed(false),
+        }),
+        NodeCrypto.layer,
+        Layer.succeed(Scheduler.Scheduler, { register: () => Effect.void }),
+      ),
+    ),
+  );
+
+const agentTask = {
+  id: ScheduledTaskId.make("task:under-parent"),
+  title: "Nightly triage",
+  prompt: "Triage new issues",
+  enabled: true,
+  schedule: { type: "interval", everyMs: 60_000 },
+  projectId: ProjectId.make("project:test"),
+  workspaceStrategy: { type: "root" },
+  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  threadMode: "new_thread",
+} as const;
+
+it.effect("an agent's task starts its threads under the agent's thread while it is listed", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const parent = ThreadId.make("thread:scheduler");
+    const parents = yield* Ref.make<ReadonlyArray<ThreadId | undefined>>([]);
+    const archived = yield* Ref.make(false);
+    const layer = taskServices({
+      launch: (input) =>
+        Ref.update(parents, (all) => [...all, input.parentThreadId]).pipe(
+          Effect.as({ threadId: ThreadId.make("thread:scheduled-run"), resumed: false } as never),
+        ),
+      threads: {
+        getThreadShell: () =>
+          Effect.map(Ref.get(archived), (isArchived) =>
+            threadShell(agentTask.projectId, {
+              archivedAt: isArchived ? "2026-11-01T00:00:00.000Z" : null,
+            }),
+          ),
+      },
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { task } = yield* service.upsert({
+        ...agentTask,
+        parentThreadId: parent,
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      assert.equal(task.parentThreadId, parent);
+      // A form that predates parents saves none, and the parent stays.
+      assert.equal((yield* service.upsert(agentTask)).task.parentThreadId, parent);
+      yield* service.runNow({ id: agentTask.id });
+      // Under an archived parent the thread would not show anywhere.
+      yield* Ref.set(archived, true);
+      yield* TestClock.adjust("1 minute");
+      yield* service.runNow({ id: agentTask.id });
+      yield* Ref.set(archived, false);
+      assert.isNull(
+        (yield* service.upsert({ ...agentTask, parentThreadId: null })).task.parentThreadId,
+      );
+      yield* TestClock.adjust("1 minute");
+      yield* service.runNow({ id: agentTask.id });
+      assert.deepEqual(yield* Ref.get(parents), [parent, undefined, undefined]);
+
+      yield* service.upsert({ ...agentTask, parentThreadId: parent });
+      yield* service.delete({ id: agentTask.id });
+      assert.lengthOf(yield* sql`SELECT task_id FROM scheduled_task_parent_threads`, 0);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("a failed run under a parent tells the parent once until a run succeeds", () =>
+  Effect.gen(function* () {
+    const parent = ThreadId.make("thread:scheduler");
+    const child = ThreadId.make("thread:scheduled-run");
+    const statuses = ["failed", "failed", "completed", "failed"] as const;
+    const launches = yield* Ref.make(0);
+    const lastMessage = yield* Ref.make("");
+    const reports = yield* Queue.unbounded<{
+      readonly commandId: string;
+      readonly threadId: ThreadId;
+      readonly childThreadId: ThreadId | undefined;
+      readonly outcome: string | undefined;
+    }>();
+    const runFor = (n: number) => ({ id: `run:${n}`, status: statuses[n - 1] });
+    const completedWaits = yield* Queue.unbounded<number>();
+    const layer = taskServices({
+      launch: (input) =>
+        Ref.set(lastMessage, input.initialMessage?.messageId ?? "").pipe(
+          Effect.andThen(Ref.update(launches, (n) => n + 1)),
+          Effect.as({ threadId: child, resumed: false } as never),
+        ),
+      threads: {
+        getThreadShell: (threadId) =>
+          Effect.succeed(
+            threadId === child
+              ? ({
+                  ...(threadShell(agentTask.projectId) as object),
+                  id: child,
+                  lineage: {
+                    parentThreadId: parent,
+                    relationshipToParent: "subagent",
+                    rootThreadId: parent,
+                  },
+                } as never)
+              : threadShell(agentTask.projectId),
+          ),
+        getProjectThreadRecords: (_thread, fields: ReadonlyArray<string>) =>
+          fields.includes("runs")
+            ? Effect.all([Ref.get(launches), Ref.get(lastMessage)]).pipe(
+                Effect.map(
+                  ([n, userMessageId]) => ({ runs: [{ ...runFor(n), userMessageId }] }) as never,
+                ),
+              )
+            : Effect.succeed({ turnItems: [], messages: [] } as never),
+        waitForThread: () =>
+          Ref.get(launches).pipe(
+            Effect.tap((n) =>
+              statuses[n - 1] === "completed" ? Queue.offer(completedWaits, n) : Effect.void,
+            ),
+            Effect.map((n) => ({ threadId: child, run: runFor(n), timedOut: false }) as never),
+          ),
+        dispatch: (command) =>
+          command.type === "message.dispatch"
+            ? Queue.offer(reports, {
+                commandId: command.commandId,
+                threadId: command.threadId,
+                childThreadId:
+                  command.notification?.source.kind === "subagent"
+                    ? command.notification.source.childThreadId
+                    : undefined,
+                outcome: command.notification?.outcome,
+              }).pipe(Effect.as({} as never))
+            : Effect.die(`unexpected ${command.type}`),
+      },
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* service.upsert({ ...agentTask, parentThreadId: parent });
+      const recorded = (status: "failed" | "succeeded", lastRunAt: string | null) =>
+        service.subscribeList().pipe(
+          Stream.filter(({ tasks }) =>
+            tasks.some(
+              (task) =>
+                task.id === agentTask.id &&
+                task.lastRunAt === lastRunAt &&
+                task.lastRunStatus === status,
+            ),
+          ),
+          Stream.runHead,
+        );
+      const runOnce = Effect.gen(function* () {
+        yield* TestClock.adjust("1 minute");
+        return (yield* service.runNow({ id: agentTask.id })).task.lastRunAt;
+      });
+      const report = (run: string) => ({
+        commandId: `server:scheduled-task-failure:${agentTask.id}:${run}`,
+        threadId: parent,
+        childThreadId: child,
+        outcome: "failed",
+      });
+
+      yield* runOnce;
+      assert.deepEqual(yield* Queue.take(reports), report("run:1"));
+      // The same task failing again stays quiet: its parent already knows.
+      yield* recorded("failed", yield* runOnce);
+      yield* runOnce;
+      // The completed run's outcome clears the report before the next run fails.
+      assert.equal(yield* Queue.take(completedWaits), 3);
+      yield* runOnce;
+      assert.deepEqual(yield* Queue.take(reports), report("run:4"));
+      assert.equal(yield* Queue.size(reports), 0);
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

@@ -142,7 +142,12 @@ import {
   runtimeModeRank,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
-import { assertTargetWithinLimits, isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
+import {
+  assertTargetWithinLimits,
+  type CallerLimits,
+  isLiveCallerShell,
+  threadNotFound,
+} from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
@@ -301,6 +306,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     enabled: task.enabled,
     projectId: task.projectId,
     boundThreadId: task.threadId,
+    parentThreadId: task.parentThreadId ?? null,
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
@@ -2461,6 +2467,44 @@ const make = Effect.gen(function* () {
   });
 
   /**
+   * A thread a scheduled task's new threads can show under: one that exists, is not archived,
+   * and that the caller could send to, since a failed run reports there.
+   */
+  const requireScheduledTaskParent = Effect.fn("OrchestratorMcpService.requireScheduledTaskParent")(
+    function* (
+      scope: McpInvocationScope,
+      caller: {
+        readonly parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined;
+        readonly limits: CallerLimits;
+      },
+      threadId: ThreadId,
+    ) {
+      const shell = yield* threadManagement
+        .getThreadShell(threadId)
+        .pipe(Effect.mapError(threadManagementFailure));
+      if (shell === null || shell.deletedAt !== null) {
+        return yield* threadNotFound(
+          threadManagement,
+          scope,
+          threadId,
+          `Thread ${threadId} was not found.`,
+        );
+      }
+      if (shell.archivedAt !== null) {
+        return yield* failure(
+          "invalid_request",
+          `Thread ${threadId} is archived, so threads under it would not show.`,
+        );
+      }
+      if (caller.parent !== undefined && caller.parent.thread.id !== threadId) {
+        yield* assertLiveCaller(scope, caller.parent);
+      }
+      yield* assertTargetWithinLimits(caller.limits, shell);
+      return threadId;
+    },
+  );
+
+  /**
    * A scheduled task the caller may change: one whose runs execute at modes no
    * broader than the caller's own, so editing its prompt cannot run work above
    * the caller's limits.
@@ -2504,6 +2548,12 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
+      const parentThreadId =
+        input.parentThreadId === undefined
+          ? (parent?.thread.id ?? null)
+          : input.parentThreadId === null
+            ? null
+            : yield* requireScheduledTaskParent(scope, { parent, limits }, input.parentThreadId);
       const modelSelection =
         parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
       // Never end on a lone high surrogate, which renders as a broken character.
@@ -2534,6 +2584,7 @@ const make = Effect.gen(function* () {
           : bindToCurrentThread
             ? "continue"
             : "new_thread",
+        parentThreadId,
         workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
         modelSelection,
         runtimeMode: limits.runtimeMode,
@@ -2615,12 +2666,28 @@ const make = Effect.gen(function* () {
             "To move this task to a new thread with fresh sessions, first unbind it with bindToCurrentThread: false, then set freshSession: true in a second call.",
           );
         }
-        const threadId =
+        const parentThreadId =
+          input.parentThreadId == null
+            ? input.parentThreadId
+            : yield* requireScheduledTaskParent(scope, { parent, limits }, input.parentThreadId);
+        const boundThreadId =
           input.bindToCurrentThread === undefined
             ? existing.threadId
             : input.bindToCurrentThread && parent !== undefined
               ? parent.thread.id
               : null;
+        // A thread's lineage never changes, so a fresh-session task moved to another parent
+        // leaves the thread it started and starts the next run in a new one there.
+        const leavesThread =
+          parentThreadId !== undefined &&
+          parentThreadId !== (existing.parentThreadId ?? null) &&
+          input.bindToCurrentThread === undefined &&
+          input.freshSession !== false &&
+          scheduledTaskThreadMode(existing) === "fresh_session" &&
+          existing.threadId !== null &&
+          existing.threadId !== existing.parentThreadId &&
+          existing.threadId !== parentThreadId;
+        const threadId = leavesThread ? null : boundThreadId;
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
         const workspaceStrategy =
           (threadId === null) === (existing.threadId === null)
@@ -2635,6 +2702,8 @@ const make = Effect.gen(function* () {
           schedule: input.schedule ?? existing.schedule,
           projectId: existing.projectId,
           threadId,
+          ...(leavesThread ? { unbindThread: true } : {}),
+          ...(parentThreadId === undefined ? {} : { parentThreadId }),
           threadMode:
             input.freshSession === undefined && input.bindToCurrentThread === undefined
               ? scheduledTaskThreadMode(existing)

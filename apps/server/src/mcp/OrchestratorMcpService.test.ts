@@ -4508,6 +4508,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         readonly project: ScheduledTask["modelSelection"] | null;
         readonly environment?: ScheduledTask["modelSelection"];
       } = { project: existing.modelSelection },
+      threads: ReadonlyArray<OrchestrationV2ThreadShell> = [],
     ) =>
       OrchestratorMcpService.layer.pipe(
         Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
@@ -4517,7 +4518,14 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeServices.layer,
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
-              getThreadShell: () => Effect.succeed(null),
+              getThreadShell: (threadId) =>
+                Effect.succeed(threads.find((thread) => thread.id === threadId) ?? null),
+              getThreadRecords: (threadId) => {
+                const thread = threads.find((candidate) => candidate.id === threadId);
+                return thread === undefined
+                  ? Effect.die(`unexpected thread ${threadId}`)
+                  : Effect.succeed(idleThreadProjection(thread) as never);
+              },
             }),
             ServerSettings.layerTest(
               defaults.environment === undefined
@@ -4663,6 +4671,115 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.deepEqual(
           (yield* Ref.get(inputs)).map((input) => input.title),
           ["Review merge"],
+        );
+      }),
+    );
+
+    it.effect("an agent's task with its own threads shows them under the agent's thread", () =>
+      Effect.gen(function* () {
+        const agent = { ...liveThreadShell(ThreadId.make("thread:agent")), projectId };
+        const caller: McpInvocationScope = {
+          ...client,
+          client: undefined,
+          thread: {
+            threadId: agent.id,
+            providerSessionId: "provider-session:agent",
+            providerInstanceId: agent.providerInstanceId,
+          },
+        };
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              existing,
+              inputs,
+              undefined,
+              [agent],
+            ),
+          ),
+        );
+        const create = { prompt: "Check the build", schedule, bindToCurrentThread: false };
+        yield* mcp.scheduleTask(caller, create);
+        // The user asked for a row of its own.
+        yield* mcp.scheduleTask(caller, { ...create, parentThreadId: null });
+        // A client outside any thread has no thread to put them under.
+        yield* mcp.scheduleTask(client, { ...create, projectId });
+        assert.deepEqual(
+          (yield* Ref.get(inputs)).map((input) => input.parentThreadId),
+          [agent.id, null, null],
+        );
+      }),
+    );
+
+    it.effect("moving a fresh-session task under a thread starts its next run there", () =>
+      Effect.gen(function* () {
+        // The client runs at approval-required, so it may name only threads at or below that.
+        const supervised = { runtimeMode: "approval-required" } as const;
+        const owner = {
+          ...liveThreadShell(ThreadId.make("thread:owner"), supervised),
+          projectId,
+        };
+        const shelved = {
+          ...liveThreadShell(ThreadId.make("thread:shelved"), supervised),
+          projectId,
+          archivedAt: DateTime.makeUnsafe("2026-11-01T00:00:00.000Z"),
+        };
+        const unsupervised = {
+          ...liveThreadShell(ThreadId.make("thread:unsupervised")),
+          projectId,
+        };
+        const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
+        const mcp = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.provide(
+            service(
+              masterRepository,
+              yield* Ref.make<ReadonlyArray<ScheduledTask["workspaceStrategy"]>>([]),
+              {
+                ...existing,
+                threadId: ThreadId.make("thread:top-level-run"),
+                threadMode: "fresh_session",
+              },
+              inputs,
+              undefined,
+              [owner, shelved, unsupervised],
+            ),
+          ),
+        );
+        yield* mcp.updateScheduledTask(client, {
+          scheduledTaskId: existing.id,
+          parentThreadId: owner.id,
+        });
+        const refused = yield* mcp
+          .updateScheduledTask(client, { scheduledTaskId: existing.id, parentThreadId: shelved.id })
+          .pipe(Effect.flip);
+        assert.include(refused.message, "archived");
+        // A failed run reports to its parent, so the parent must be a thread the caller may send to.
+        const escalated = yield* mcp
+          .updateScheduledTask(client, {
+            scheduledTaskId: existing.id,
+            parentThreadId: unsupervised.id,
+          })
+          .pipe(Effect.flip);
+        assert.equal(escalated.code, "runtime_mode_escalation_denied");
+        assert.deepEqual(
+          (yield* Ref.get(inputs)).map(
+            ({ threadId, unbindThread, threadMode, parentThreadId }) => ({
+              threadId,
+              unbindThread,
+              threadMode,
+              parentThreadId,
+            }),
+          ),
+          [
+            {
+              threadId: null,
+              unbindThread: true,
+              threadMode: "fresh_session",
+              parentThreadId: owner.id,
+            },
+          ],
         );
       }),
     );

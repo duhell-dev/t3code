@@ -33,6 +33,7 @@ import {
   isProviderNativeSubagentThread,
   MessageId,
   type NodeId,
+  reportsToParentRun,
   type ModelSelection,
   OrchestrationV2Command,
   type OrchestrationV2InternalCommand,
@@ -4187,6 +4188,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
 
+    const parent =
+      command.parentThreadId === undefined ? null : yield* findThread(command.parentThreadId);
+    if (command.parentThreadId !== undefined && (parent === null || parent.deletedAt !== null)) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Parent thread ${command.parentThreadId} does not exist.`,
+      });
+    }
+
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     const thread: OrchestrationV2AppThread = {
@@ -4212,9 +4223,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : { delegatedFrom: command.delegatedFrom }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
       lineage: {
-        parentThreadId: null,
-        relationshipToParent: null,
-        rootThreadId: command.threadId,
+        parentThreadId: parent?.id ?? null,
+        relationshipToParent: parent === null ? null : "subagent",
+        rootThreadId: parent?.lineage.rootThreadId ?? command.threadId,
         ...(command.workflowRun === undefined ? {} : { workflowStep: true }),
       },
       forkedFrom: null,
@@ -4614,7 +4625,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&
-      thread.lineage.relationshipToParent === "subagent"
+      reportsToParentRun(thread)
     ) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
