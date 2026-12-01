@@ -3345,15 +3345,7 @@
   "3390f0b2396998c0": "Zacytuj zaznaczenie w kompozytorze",
   "e5dc8d61a6d178ed": "Skróć zaznaczenie",
   "a5b06aaaba1d742f": "Zacytuj",
-  "b1d8a5a24bd684e3": "subagent",
-  "5a805b37d8940816": "polecenie",
-  "da2da87e78bd6b11": "monitor",
-  "b034f8434dd8479d": "zadanie w tle",
-  "519dd506361059c9": "Polecenie",
-  "b851b1f4c772dea4": "Oczekiwanie",
-  "83915f0968cde2cc": "Uruchomione",
   "b90e87f4b7125237": "Szczegóły",
-  "16dc67f5429d8bae": "Praca w tle",
   "2188eee8f81b0f51": "Otwórz subagenta",
   "ec9e0be8ec693302": "Zwiń wszystkie foldery",
   "b791dd86f7991cc0": "Rozwiń wszystkie foldery",
@@ -3426,15 +3418,6 @@
       "k": "_gt_value_1",
       "v": "v"
     }
-  ],
-  "1c983a010570cdbb": [
-    "Rozpoczęty przez agenta na ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " przez powiązane środowisko."
   ],
   "601807baf4e25b94": "Podgląd {name}",
   "922a18febd2c86d7": "Podgląd obrazu",
@@ -4200,7 +4183,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Zatrzymywanie...",
-  "4bf9327818b58241": "Zatrzymaj",
   "8fe132a05b04a8dc": [
     "Ten wątek ostatnio działał na ",
     {
@@ -9223,7 +9205,6 @@
   "1a58c587c585a39e": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "4f2a1d5aef3f73a5": "Resetuj automatyczny pull do wyłączenia",
   "0c8037e10e1354fa": "Domyślny automatyczny pull",
-  "553f7007fe9693e2": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "f90a903847ac4a4d": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "edf48fd6b2e8f9df": "Zachowuj wkład agentów",
   "efb65f53a2382026": "Usuń wkład agentów przy scalaniu",
