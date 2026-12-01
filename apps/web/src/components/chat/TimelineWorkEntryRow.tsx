@@ -420,7 +420,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? `${formatUpcomingTimestamp(resetAt, timestampFormat, undefined, timeZone, m)} (${timeZone})`
       : null;
     // A known account or provider state reads as one line; its raw text opens on click.
-    const summary = warning ? null : providerFailureSummary(failureItem.failure);
+    const summary = warning ? null : providerFailureSummary(item.failure);
     const label = warning
       ? resetTime
         ? gt("Usage limit reached. Retry after {resetTime}.", { resetTime })
