@@ -459,6 +459,10 @@ jobs:
           shopt -s nullglob
           files=(release-assets/t3-*.tar.gz release-assets/t3-*.zip release-assets/SHA256SUMS
                  release-assets/*.exe release-assets/*.blockmap release-assets/nightly.yml)
+          # Ohne Windows-Installer fehlt nightly.yml; feste Namen ueberlebt nullglob, darum nur vorhandene nehmen.
+          vorhanden=()
+          for f in "${files[@]}"; do if [[ -e "$f" ]]; then vorhanden+=("$f"); fi; done
+          files=("${vorhanden[@]}")
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # Wiederholter Lauf derselben Nummer: Dateien ersetzen.
             gh release upload "$tag" "${files[@]}" --clobber -R "$GITHUB_REPOSITORY"
