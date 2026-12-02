@@ -21,6 +21,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -162,6 +163,7 @@ export const ChatHeader = memo(function ChatHeader({
     isRenamingTitle,
   ]);
   const renameCommittedRef = useRef(false);
+  const titleButtonRef = useRef<HTMLButtonElement>(null);
   const startRename = () => {
     if (
       !isServerThread ||
@@ -248,7 +250,8 @@ export const ChatHeader = memo(function ChatHeader({
     } else if (event.key === "Escape") {
       event.preventDefault();
       renameCommittedRef.current = true;
-      setRenaming(null);
+      flushSync(() => setRenaming(null));
+      titleButtonRef.current?.focus({ preventScroll: true });
     }
   };
   return (
@@ -356,6 +359,7 @@ export const ChatHeader = memo(function ChatHeader({
             <SharedTooltipTrigger
               render={
                 <button
+                  ref={titleButtonRef}
                   type="button"
                   aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
                   aria-haspopup="menu"
