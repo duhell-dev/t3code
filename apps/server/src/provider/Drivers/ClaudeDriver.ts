@@ -14,7 +14,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
-import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
+import {
+  makeUnavailableUsageLimits,
+  makeUsageReadThrottle,
+} from "@t3tools/provider-core/server/usageLimits";
 
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
@@ -78,6 +81,28 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
   const result = { ...capabilities };
   delete result.usage;
   return result;
+};
+
+/** A usage answer with the account it belongs to; an unread rate limit (e.g. a 429) is none. */
+interface ClaudeUsageReading {
+  readonly usage: NonNullable<ClaudeCapabilitiesProbe["usage"]>;
+  readonly usageCheckedAt: string | undefined;
+  readonly email: string | undefined;
+  readonly workspaceId: string | undefined;
+}
+
+const claudeUsageReading = (
+  capabilities: ClaudeCapabilitiesProbe,
+  workspaceId: string | undefined,
+): ClaudeUsageReading | undefined => {
+  const { usage } = capabilities;
+  if (!usage || (usage.rate_limits_available && !usage.rate_limits)) return undefined;
+  return {
+    usage,
+    usageCheckedAt: capabilities.usageCheckedAt,
+    email: capabilities.email?.toLowerCase(),
+    workspaceId,
+  };
 };
 
 export type ClaudeDriverEnv =
@@ -231,9 +256,53 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
     const lastGoodCapabilities = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
+    // Anthropic's usage endpoint answers 429 when asked too often, so every probe shares one
+    // throttled read per instance; `fresh` is undefined when the read was skipped.
+    const usageReads = yield* makeUsageReadThrottle<ClaudeUsageReading>();
+    const probeWithUsage = Effect.fn("ClaudeDriver.probeWithUsage")(function* (
+      includeStatus: true | "usageOnly",
+    ) {
+      const fresh = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
+      const reading = yield* usageReads.read(
+        probeClaudeCapabilities(effectiveConfig, processEnv, stateDir, includeStatus).pipe(
+          Effect.tap((capabilities) => Ref.set(fresh, capabilities)),
+          Effect.flatMap((capabilities) =>
+            readOrganizationId.pipe(
+              Effect.map((workspaceId) => claudeUsageReading(capabilities, workspaceId)),
+            ),
+          ),
+        ),
+      );
+      return { fresh: yield* Ref.get(fresh), reading };
+    });
+    // Between reads a status probe skips get_usage and lends the same account's last reading,
+    // which keeps its own checkedAt.
+    const probeStatus = Effect.gen(function* () {
+      const { fresh, reading } = yield* probeWithUsage(true);
+      if (fresh) return fresh;
+      const capabilities = yield* probeClaudeCapabilities(
+        effectiveConfig,
+        processEnv,
+        stateDir,
+        "withoutUsage",
+      );
+      if (reading === undefined) return capabilities;
+      if (
+        reading.email !== capabilities.email?.toLowerCase() ||
+        reading.workspaceId !== (yield* readOrganizationId)
+      ) {
+        yield* usageReads.reset;
+        return (yield* probeWithUsage(true)).fresh ?? capabilities;
+      }
+      return {
+        ...capabilities,
+        usage: reading.usage,
+        ...(reading.usageCheckedAt ? { usageCheckedAt: reading.usageCheckedAt } : {}),
+      } satisfies ClaudeCapabilitiesProbe;
+    });
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
-        probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
+        probeStatus.pipe(
           Effect.flatMap((capabilities) =>
             readOrganizationId.pipe(
               Effect.map((workspaceId) => ({
@@ -273,7 +342,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       {
         capacity: 1,
         timeToLive: (exit) =>
-          // Only fresh usage earns the TTL; failures, fallbacks and usage-less probes retry.
+          // Only a usage reading earns the TTL; failures, fallbacks and usage-less probes retry.
           Exit.isSuccess(exit) &&
           exit.value._tag === "fresh" &&
           exit.value.capabilities.usage !== undefined
@@ -321,7 +390,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ),
           Effect.tap((provider) =>
             provider.auth.status === "unauthenticated"
-              ? Cache.invalidateAll(capabilitiesProbeCache)
+              ? Cache.invalidateAll(capabilitiesProbeCache).pipe(Effect.andThen(usageReads.reset))
               : Effect.void,
           ),
           Effect.map(stampIdentity),
@@ -340,16 +409,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       const current = yield* readCurrentSnapshot;
       const version = current?.version ?? undefined;
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
-      const probed = yield* probeClaudeCapabilities(
-        effectiveConfig,
-        processEnv,
-        stateDir,
-        "usageOnly",
-      ).pipe(Effect.result);
+      const probed = yield* probeWithUsage("usageOnly").pipe(Effect.result);
       if (probed._tag === "Failure") {
         return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
       }
-      const capabilities = probed.success;
+      const capabilities = probed.success.fresh;
+      // Skipped within the interval or a failure's backoff; the published limits stand.
+      if (capabilities === undefined) return undefined;
       const usesSavedOAuth =
         Boolean(capabilities.subscriptionType) &&
         !capabilities.apiKeySource &&
@@ -493,7 +559,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         ResetCreditCoordinator.refreshAfterRedemption({
           outcome,
           getSnapshot: snapshot.getSnapshot,
+          // A redeemed reset changes the limits, so its confirmation reads past the throttle.
           refresh: Cache.invalidateAll(capabilitiesProbeCache).pipe(
+            Effect.andThen(usageReads.allowNextRead),
             Effect.andThen(snapshot.refresh),
           ),
         }).pipe(

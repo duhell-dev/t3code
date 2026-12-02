@@ -936,6 +936,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     const fixtures = yield* makeTildeProviderFixtures();
     const recovered = path.join(fixtures.claudeHomePath, "recovered");
     const probeLog = path.join(fixtures.claudeHomePath, "probes.log");
+    const usageLog = path.join(fixtures.claudeHomePath, "usage.log");
     const instanceId = ProviderInstanceId.make("claude_cache");
     const { registry } = yield* makeProviderInstanceRegistry({
       drivers: [ClaudeDriver],
@@ -945,6 +946,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           enabled: true,
           environment: [
             { name: "T3_CLAUDE_PROBE_LOG", value: probeLog, sensitive: false },
+            { name: "T3_CLAUDE_USAGE_LOG", value: usageLog, sensitive: false },
             ...(state === "ready"
               ? []
               : [
@@ -970,16 +972,38 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     expect(instance).toBeDefined();
     return {
       refresh: instance!.snapshot.refresh,
+      refreshUsage: instance!.snapshot.refreshUsage!,
       recover: fs.writeFileString(recovered, ""),
       probeLog: fs.readFileString(probeLog),
+      usageReads: fs.readFileString(usageLog).pipe(
+        Effect.map((log) => log.split("\n").filter(Boolean).length),
+        Effect.orElseSucceed(() => 0),
+      ),
     };
   });
+
+  it.effect.skipIf(windowsHost)("reads Claude usage once per interval however often asked", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeClaudeCacheFixture("ready");
+      const first = yield* fixture.refresh;
+      yield* fixture.refreshUsage;
+      yield* fixture.refreshUsage;
+      const second = yield* fixture.refresh;
+      expect(second.usageLimits?.windows.map((window) => window.id)).toEqual(["five_hour"]);
+      expect(second.usageLimits?.checkedAt).toBe(first.usageLimits?.checkedAt);
+      expect(yield* fixture.usageReads).toBe(1);
+
+      yield* TestClock.adjust("150 seconds");
+      yield* fixture.refreshUsage;
+      expect(yield* fixture.usageReads).toBe(2);
+    }).pipe(Effect.provide(layerTest)),
+  );
 
   for (const state of ["signed-out", "usage-failed"] as const) {
     it.effect.skipIf(windowsHost)(
       state === "signed-out"
         ? "shows Claude usage on the first refresh after signing back in"
-        : "retries Claude usage on the first refresh after a failed usage read",
+        : "retries Claude usage once the backoff after a failed usage read is over",
       () =>
         Effect.gen(function* () {
           const fixture = yield* makeClaudeCacheFixture(state);
@@ -993,6 +1017,15 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           }
 
           yield* fixture.recover;
+          if (state === "usage-failed") {
+            // A refused read is not retried for five minutes, however often clients ask.
+            yield* TestClock.adjust("4 minutes");
+            yield* fixture.refreshUsage;
+            const waiting = yield* fixture.refresh;
+            expect(waiting.usageLimits?.unavailable?.reason).toBe("probeFailed");
+            expect(yield* fixture.usageReads).toBe(1);
+            yield* TestClock.adjust("1 minute");
+          }
           const after = yield* fixture.refresh;
           expect(after.auth.status).toBe("authenticated");
           expect(after.usageLimits?.unavailable).toBeUndefined();

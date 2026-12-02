@@ -18,6 +18,8 @@ const lines = NodeReadline.createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   const message = JSON.parse(line);
   if (message.type !== "control_request") return;
+  if (message.request?.subtype === "get_usage" && process.env.T3_CLAUDE_USAGE_LOG)
+    NodeFS.appendFileSync(process.env.T3_CLAUDE_USAGE_LOG, "usage\n");
   if (message.request?.subtype === "get_usage" && signedOut) {
     process.stdout.write(
       JSON.stringify({
