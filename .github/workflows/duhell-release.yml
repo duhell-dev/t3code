@@ -142,6 +142,8 @@ jobs:
             apps/server/dist
             apps/desktop/dist-electron
           if-no-files-found: error
+          # client/.vite/manifest.json liegt in einem versteckten Ordner; ohne das fehlt es im CLI-Archiv
+          include-hidden-files: true
           retention-days: 1
 
   cli:
