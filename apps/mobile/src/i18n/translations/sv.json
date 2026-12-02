@@ -9837,7 +9837,6 @@
   "f10b70ce3d236ea6": "Låt agenter använda förhandsvisningswebbläsaren i appen.",
   "b6bcd5a674924f68": "Pull requests",
   "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
-  "a3fb8ed4e97fd182": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "35aeafc51ae40ad1": "Standardgren",
   "5dd232f61ab522d2": "Pulla automatiskt",
   "6c4bb78722352f63": "Håll standardgrenen aktuell när det inte finns några lokala ändringar.",
@@ -12667,5 +12666,5 @@
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "c1c38dd17b0e7b52": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Nya commits och pull requests från Claude-sessioner får inte heller någon agentmedförfattare."
+  "645f370925fc8527": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Nya commits och pull requests från Claude-sessioner får inte heller någon agentmedförfattare."
 }

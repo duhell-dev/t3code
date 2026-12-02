@@ -5773,6 +5773,7 @@
       }
     ]
   ],
+  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "16c4ec04bb4ced1f": [
     [
       "attempt",
@@ -6228,6 +6229,20 @@
   "8199deb7ae65312b": "Parent thread",
   "0e6e50ef4a7327bf": "Step of the workflow run",
   "dbd3febb5f3e109a": "Open run",
+  "9be627089785219b": ["Delegated from ", ["environment"]],
+  "1212fc3349d38d6e": [
+    "An agent in “",
+    ["thread"],
+    "” on ",
+    ["environment"],
+    " started this thread."
+  ],
+  "4a22f12595156949": ["From ", ["environment"]],
+  "e3b83b8c67dbca9d": [
+    "Started by an agent on ",
+    ["environment"],
+    " through a linked environment."
+  ],
   "687716a9a272fdbc": ["Could not download ", ["name"]],
   "42c2b330d1501e1d": "The attachment is unavailable.",
   "e4213495c52a2956": "Failed to interrupt the current turn.",
@@ -7298,6 +7313,27 @@
   ],
   "cdf3e0b86fa4f6c9": ["Hold ", ["shortcut"], " or press twice to quit"],
   "d71dae2d1974f886": ["Press ", ["shortcut"], " again to quit"],
+  "18752a81bbcff834": "Show fewer",
+  "4010967c17708b27": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Show all ", ["count"], " highlight"],
+        "other": ["Show all ", ["count"], " highlights"]
+      }
+    ]
+  ],
+  "c6e565ab619be8d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["and ", ["count"], " more highlight"],
+        "other": ["and ", ["count"], " more highlights"]
+      }
+    ]
+  ],
   "95edd468c7119d8f": "Could not reopen view",
   "158a785cabe10dda": "Workspace panel",
   "bd64f274f3a7c225": "Browser previews are only available in the T3 Code desktop app.",
@@ -7449,6 +7485,20 @@
   "0f653542ff9c0cae": [["action"], " for ", ["serverLabel"]],
   "f8725d62bc72896d": "Switch tracks in About → Update track",
   "048a22fa4de22f96": "Update the desktop app on that machine to update this server.",
+  "b3839a69a7d451b1": [
+    "Server already runs ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f5633064cdca15d0": [
+    "What's new in ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "8df5e79b235d946a": ["Regenerating… (", ["count"], ")"],
   "d5c00487eb087c4c": ["Regenerate titles (", ["count"], ")"],
   "b94750dcbef2bb4d": ["Unpin (", ["count"], ")"],
@@ -8892,6 +8942,7 @@
   "62c756d18cdfaa1a": "Pairing failed",
   "d3d17822e1244e3f": "Add this backend?",
   "a27785e04cae4305": "Pairing backend",
+  "722a5b544ef91e8b": "Sign in with Tailscale",
   "8049e9ba2e8b4867": "Pairing token",
   "4f7aa9206a014532": [
     "Host:",
@@ -8954,16 +9005,8 @@
   "9e1e62e0dcb6c4a6": "Cite selection in composer",
   "3f14c9a413fb5094": "Shorten selection",
   "66181bbbc33b88fc": "Cite",
-  "b4e94c16db1d9373": "subagent",
-  "a296bc3c238859b9": "command",
-  "b6ef047cb7b6c0dd": "monitor",
-  "c3395b0598ed5d35": "background task",
-  "87d9fff2bd603dde": "Command",
-  "014fa4b777e09303": "Waiting",
-  "d3287679a6193a80": "Running",
-  "2188eee8f81b0f51": "Open subagent",
-  "b90e87f4b7125237": "Details",
-  "16dc67f5429d8bae": "Background work",
+  "a3a757da09429992": "Background work",
+  "613a5378d40c04c3": "Open",
   "3a630343c380cc91": "Terminal output can't be added to a question answer.",
   "f18898795b277134": "Answer or dismiss the question first, then add it to chat.",
   "8178a60ae9696668": "Update this server to send files with question answers",
@@ -9039,14 +9082,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Started by an agent on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " through a linked environment."
   ],
   "01b498bc46bc79d1": ["Preview ", ["name"]],
   "8efcc803cb1c777c": "Preview image",
@@ -9954,6 +9989,8 @@
   "aae1e87a3919b642": "It may be short on memory. Force stop kills its processes.",
   "e9d48e7c2bae2f68": "Force stopping...",
   "b9a547b1936fb658": "Force stop",
+  "58ac05b9fbce58ce": "Stopping...",
+  "ebc642a4042f2fb0": "Stop all",
   "3ec95125ff90f5aa": [
     "Waiting · ",
     {
@@ -9968,8 +10005,7 @@
       "v": "v"
     }
   ],
-  "58ac05b9fbce58ce": "Stopping...",
-  "4bf9327818b58241": "Stop",
+  "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
   "b39e709c216e32ce": [
     "This thread last ran on ",
     {
@@ -10023,6 +10059,40 @@
       "v": "v"
     }
   ],
+  "967d876cbee56209": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["More than ", ["count"], " new message since ", ["time"]],
+        "other": ["More than ", ["count"], " new messages since ", ["time"]]
+      }
+    ]
+  ],
+  "6c3d54a71beffcb4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " new message since ", ["time"]],
+        "other": [["count"], " new messages since ", ["time"]]
+      }
+    ]
+  ],
+  "50a664642a844a12": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "new message",
+        "other": "new messages"
+      }
+    ]
+  ],
+  "a944ddb34f59f7c4": "Stop loading",
+  "9ff0955d45371838": "Jump to new",
+  "70130c3d39a795b0": "Mark as read",
+  "6af892f9b9a36347": ["New · since ", ["time"]],
   "6cfcdea92cfd773f": "Version Control",
   "913eaa8bec3d6292": "To pick up a block, press Space or Enter. Use the arrow keys to move it, Space or Enter to drop it, and Escape to cancel.",
   "aef65e1ba59f67a4": ["Picked up ", ["item"], "."],
@@ -10573,6 +10643,7 @@
   ],
   "91aadfc843c600de": "Verify Google account",
   "a2aaca7ff8310186": "Open chat",
+  "2188eee8f81b0f51": "Open subagent",
   "3a02a2fef4bc8115": "Activity",
   "2e3883e61e916493": "image",
   "ba2e438fdf4bed98": "Tool calls",
@@ -10677,6 +10748,8 @@
   "d62145682f19ece0": "Open source conversation",
   "576dfa37e05731fb": "Open fork",
   "1e18736c5a0b0c8f": ["on ", ["environment"]],
+  "88520f583bd9918c": "Hide details",
+  "97040363f1f62ee7": "Show details",
   "173bb3a942561a0e": "New session",
   "e068ab7312d3a55a": "Context handoff pending",
   "50f167ba2a9765f4": "Context handoff",
@@ -10688,6 +10761,28 @@
     }
   ],
   "0832a03c4dc5eac4": "Created thread",
+  "c6544041742d6b08": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Provider error: "
+    },
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "736c337820b033d5": [
+    {
+      "t": "span",
+      "i": 1,
+      "c": "Sent to the agent: "
+    },
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "34a2e814d1437969": "Mic blocked",
   "fd863349018b1913": "Draft unavailable",
   "d5bb0dc2473a1317": "Already recording",
@@ -10763,6 +10858,7 @@
   "6769d95831ddd2d2": "Base",
   "8a26eab2f53bfc4e": "Path",
   "dc60a55261658ce6": "Setup",
+  "b90e87f4b7125237": "Details",
   "23b8c1f7de1c0d65": "Open terminal",
   "d493907255bf9f03": "Work locally",
   "ca5397d714dca11e": [["name"], ", zoomable image"],
@@ -12816,7 +12912,6 @@
   "08f60905277199d4": "Preview is only available in the T3 Code desktop app.",
   "4c3c081c81a78125": "Pair this client again with preview access to control browser previews.",
   "62b5ae473fdf126c": ["Remove ", ["url"], " from history"],
-  "88520f583bd9918c": "Hide details",
   "8321ff20c739dafb": "This file can’t be shown here",
   "b354ab9a5479dd58": [
     {
@@ -17188,7 +17283,7 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
+  "d6d521a87b2dcb88": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. New commits and pull requests from Claude sessions get no agent credit either.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
@@ -20591,6 +20686,16 @@
   "4845d80ee1fe19a3": "Until it clears",
   "8ecce321b138f497": "For 1 hour",
   "ade891d044b9530c": "Until tomorrow",
+  "e777d2ead82c76d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " new message"],
+        "other": [["count"], " new messages"]
+      }
+    ]
+  ],
   "7737f15cc36390b8": ", needs you",
   "47b0ec14afc8d78e": ", failed",
   "d65c42826207b5ea": ", done",
@@ -20779,6 +20884,10 @@
       "v": "v"
     }
   ],
+  "f3dda4dd61f93d0b": "Dismiss what's new",
+  "f7d06ec2e0bd689e": "What's new in T3 Code",
+  "00f100cab165a2df": "What's new",
+  "a28dff6e4d10f8e1": "Got it",
   "bd552766bcbbe3b3": "Desktop app",
   "d34613bf880c6c24": "Nothing to update",
   "9f1635a2f4fa4dad": [
@@ -20802,6 +20911,7 @@
     ]
   ],
   "531d6135bd5925a8": "Checking for more…",
+  "3921cceee05d5540": "What's new",
   "5f1892b54fb11d35": [
     [
       "count",
@@ -21122,7 +21232,6 @@
   "f1e337dc6545b197": "Clipboard API is unavailable while copying error-message.",
   "5405ebf5286bcdb1": "Failed to copy error-message to the clipboard.",
   "413f7381578f8980": "Copied error",
-  "97040363f1f62ee7": "Show details",
   "69c48a5d233ba2e0": "Notifications",
   "d714369829c86fd6": "Dismiss notification",
   "4e3651869ea68676": "Setup progress",
@@ -21917,72 +22026,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "73459bd2b5bdfe05": "{summary} after {progress} retries",
-  "1edfb31fecfa5862": "Delegated from {environment}",
-  "23870d8ce4a4d70c": "An agent in “{thread}” on {environment} started this thread.",
-  "7f0abaf1ea336b0b": "From {environment}",
-  "bb961a3c36fe3ef1": "Started by an agent on {environment} through a linked environment.",
-  "ec82041b98853760": "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
-  "4f30f0a1207d3706": "{count, plural, one {Show all {count} highlight} other {Show all {count} highlights}}",
-  "052e13e3cd98d073": "Show fewer",
-  "abb7545be0190d7a": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "c94e9794354fd047": [
-    "What's new in ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "722a5b544ef91e8b": "Sign in with Tailscale",
-  "668e353261860b41": "Background work",
-  "613a5378d40c04c3": "Open",
-  "ebc642a4042f2fb0": "Stop all",
-  "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "1e43a908eec86da2": "{count, plural, one {More than {count} new message since {time}} other {More than {count} new messages since {time}}}",
-  "f9b15c6f09930dfa": "{count, plural, one {{count} new message since {time}} other {{count} new messages since {time}}}",
-  "59b94f4256f284b8": "{count, plural, one {new message} other {new messages}}",
-  "56eb0aaf0376fae3": "Stop loading",
-  "6160a489c4bfb7e4": "Jump to new",
-  "b8736743b1ab48f3": "Mark as read",
-  "46a0f0c938cbe0a0": "New · since {time}",
-  "b61e4031558f0ac2": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Provider error: "
-    },
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    }
-  ],
-  "6f1343e6e1c73712": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Sent to the agent: "
-    },
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    }
-  ],
-  "04849eaacb194977": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits. New commits and pull requests from Claude sessions get no agent credit either.",
-  "d02477ea433e3ae5": "{count, plural, one {{count} new message} other {{count} new messages}}",
-  "9497b827d9a3cda7": "Dismiss what's new",
-  "f7d06ec2e0bd689e": "What's new in T3 Code",
-  "00f100cab165a2df": "What's new",
-  "a28dff6e4d10f8e1": "Got it",
-  "bb7486fbaeea9213": "What's new"
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

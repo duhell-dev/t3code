@@ -9159,16 +9159,8 @@
   "9e1e62e0dcb6c4a6": "Citer la sélection dans la zone de saisie",
   "3f14c9a413fb5094": "Raccourcir la sélection",
   "66181bbbc33b88fc": "Citer",
-  "b4e94c16db1d9373": "sous-agent",
-  "a296bc3c238859b9": "commande",
-  "b6ef047cb7b6c0dd": "moniteur",
-  "c3395b0598ed5d35": "tâche en arrière-plan",
-  "87d9fff2bd603dde": "Commande",
-  "014fa4b777e09303": "En attente",
-  "d3287679a6193a80": "En cours",
   "2188eee8f81b0f51": "Ouvrir le sous-agent",
   "b90e87f4b7125237": "Détails",
-  "16dc67f5429d8bae": "Travail en arrière-plan",
   "3a630343c380cc91": "La sortie du terminal ne peut pas être ajoutée à la réponse à une question.",
   "f18898795b277134": "Répondez à la question ou ignorez-la d’abord, puis ajoutez-la à la discussion.",
   "8178a60ae9696668": "Mettez à jour ce serveur pour envoyer des fichiers avec les réponses aux questions",
@@ -9244,14 +9236,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Démarré par un agent sur ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " via un environnement associé."
   ],
   "01b498bc46bc79d1": ["Aperçu de ", ["name"]],
   "8efcc803cb1c777c": "Aperçu de l’image",
@@ -10203,7 +10187,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Arrêt...",
-  "4bf9327818b58241": "Arrêter",
   "b39e709c216e32ce": [
     "Ce fil a tourné pour la dernière fois sur ",
     {
@@ -17488,7 +17471,6 @@
   "f3615838d74a4416": "Réinitialiser le pull automatique par défaut à la valeur par défaut",
   "0cea10482d460bc6": "Désactiver le pull automatique",
   "4151c479194b4590": "Pull automatique par défaut",
-  "afcc7d5b90debb54": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "ad503706e1739f5f": "Réinitialiser la suppression des crédits d’agent à la valeur par défaut",
   "657c5f528413deee": "Garder les crédits d’agent",
   "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
@@ -22317,43 +22299,99 @@
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
   "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-  "73459bd2b5bdfe05": "{summary} after {progress} retries",
-  "1edfb31fecfa5862": "Delegated from {environment}",
-  "23870d8ce4a4d70c": "An agent in “{thread}” on {environment} started this thread.",
-  "7f0abaf1ea336b0b": "From {environment}",
-  "bb961a3c36fe3ef1": "Started by an agent on {environment} through a linked environment.",
-  "ec82041b98853760": "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
-  "4f30f0a1207d3706": "{count, plural, one {Afficher {count} nouveauté} other {Afficher les {count} nouveautés}}",
-  "052e13e3cd98d073": "Afficher moins",
-  "abb7545be0190d7a": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "c94e9794354fd047": [
-    "What's new in ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "722a5b544ef91e8b": "Sign in with Tailscale",
-  "668e353261860b41": "Background work",
   "613a5378d40c04c3": "Open",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "1e43a908eec86da2": "{count, plural, one {Plus de {count} nouveau message depuis {time}} other {Plus de {count} nouveaux messages depuis {time}}}",
-  "f9b15c6f09930dfa": "{count, plural, one {{count} nouveau message depuis {time}} other {{count} nouveaux messages depuis {time}}}",
-  "59b94f4256f284b8": "{count, plural, one {nouveau message} other {nouveaux messages}}",
-  "56eb0aaf0376fae3": "Arrêter le chargement",
-  "6160a489c4bfb7e4": "Aller aux nouveautés",
-  "b8736743b1ab48f3": "Marquer comme lu",
-  "46a0f0c938cbe0a0": "Nouveau · depuis {time}",
-  "b61e4031558f0ac2": [
+  "f7d06ec2e0bd689e": "What's new in T3 Code",
+  "00f100cab165a2df": "What's new",
+  "a28dff6e4d10f8e1": "Got it",
+  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "9be627089785219b": ["Delegated from ", ["environment"]],
+  "1212fc3349d38d6e": [
+    "An agent in “",
+    ["thread"],
+    "” on ",
+    ["environment"],
+    " started this thread."
+  ],
+  "4a22f12595156949": ["From ", ["environment"]],
+  "e3b83b8c67dbca9d": [
+    "Started by an agent on ",
+    ["environment"],
+    " through a linked environment."
+  ],
+  "18752a81bbcff834": "Afficher moins",
+  "4010967c17708b27": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Afficher ", ["count"], " nouveauté"],
+        "other": ["Afficher les ", ["count"], " nouveautés"]
+      }
+    ]
+  ],
+  "c6e565ab619be8d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["and ", ["count"], " more highlight"],
+        "other": ["and ", ["count"], " more highlights"]
+      }
+    ]
+  ],
+  "b3839a69a7d451b1": [
+    "Server already runs ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f5633064cdca15d0": [
+    "What's new in ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a3a757da09429992": "Travail en arrière-plan",
+  "967d876cbee56209": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Plus de ", ["count"], " nouveau message depuis ", ["time"]],
+        "other": ["Plus de ", ["count"], " nouveaux messages depuis ", ["time"]]
+      }
+    ]
+  ],
+  "6c3d54a71beffcb4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nouveau message depuis ", ["time"]],
+        "other": [["count"], " nouveaux messages depuis ", ["time"]]
+      }
+    ]
+  ],
+  "50a664642a844a12": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "nouveau message",
+        "other": "nouveaux messages"
+      }
+    ]
+  ],
+  "a944ddb34f59f7c4": "Arrêter le chargement",
+  "9ff0955d45371838": "Aller aux nouveautés",
+  "70130c3d39a795b0": "Marquer comme lu",
+  "6af892f9b9a36347": ["Nouveau · depuis ", ["time"]],
+  "c6544041742d6b08": [
     {
       "t": "span",
       "i": 1,
@@ -22361,11 +22399,10 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "6f1343e6e1c73712": [
+  "736c337820b033d5": [
     {
       "t": "span",
       "i": 1,
@@ -22373,15 +22410,20 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "04849eaacb194977": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Les nouveaux commits et pull requests des sessions Claude ne reçoivent pas non plus de crédit d’agent.",
-  "d02477ea433e3ae5": "{count, plural, one {{count} nouveau message} other {{count} nouveaux messages}}",
-  "9497b827d9a3cda7": "Dismiss what's new",
-  "f7d06ec2e0bd689e": "What's new in T3 Code",
-  "00f100cab165a2df": "What's new",
-  "a28dff6e4d10f8e1": "Got it",
-  "bb7486fbaeea9213": "What's new"
+  "d6d521a87b2dcb88": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Les nouveaux commits et pull requests des sessions Claude ne reçoivent pas non plus de crédit d’agent.",
+  "e777d2ead82c76d0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " nouveau message"],
+        "other": [["count"], " nouveaux messages"]
+      }
+    ]
+  ],
+  "f3dda4dd61f93d0b": "Dismiss what's new",
+  "3921cceee05d5540": "What's new"
 }

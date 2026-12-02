@@ -1,5 +1,5 @@
 import type { ReleaseHighlight } from "@t3tools/shared/releaseHighlights";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { useState } from "react";
 
 const DEFAULT_LIMIT = 8;
@@ -42,20 +42,24 @@ export function ReleaseHighlightsList({
           onClick={() => setExpanded((value) => !value)}
         >
           {expanded
-            ? gt("Show fewer", { $context: "button, collapses a list of release highlights" })
-            : gt(
-                "{count, plural, one {Show all {count} highlight} other {Show all {count} highlights}}",
+            ? gt({ context: "button, collapses a list of release highlights" })`Show fewer`
+            : gt`${plural(
                 { count: highlights.length },
-              )}
+                {
+                  one: part`Show all ${{ count: highlights.length }} highlight`,
+                  other: part`Show all ${{ count: highlights.length }} highlights`,
+                },
+              )}`}
         </button>
       ) : more > 0 ? (
         <p className="mt-1.5 pl-4 text-muted-foreground text-xs">
-          {gt(
-            "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
+          {gt`${plural(
+            { count: more },
             {
-              count: more,
+              one: part`and ${{ count: more }} more highlight`,
+              other: part`and ${{ count: more }} more highlights`,
             },
-          )}
+          )}`}
         </p>
       ) : null}
     </div>

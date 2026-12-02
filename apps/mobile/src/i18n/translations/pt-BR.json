@@ -9914,7 +9914,6 @@
   "f10b70ce3d236ea6": "Permite que os agentes usem o navegador de pré-visualização do app.",
   "b6bcd5a674924f68": "Pull requests",
   "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
-  "a3fb8ed4e97fd182": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "35aeafc51ae40ad1": "Branch padrão",
   "5dd232f61ab522d2": "Fazer pull automaticamente",
   "6c4bb78722352f63": "Mantém o branch padrão atualizado quando não há alterações locais.",
@@ -12794,5 +12793,5 @@
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "c1c38dd17b0e7b52": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Novos commits e pull requests de sessões do Claude também não recebem créditos de agentes."
+  "645f370925fc8527": "Remove os créditos de agentes reconhecidos das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes. Novos commits e pull requests de sessões do Claude também não recebem créditos de agentes."
 }

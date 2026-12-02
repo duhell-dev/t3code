@@ -10887,7 +10887,6 @@
   "f10b70ce3d236ea6": "Pozwalaj agentom używać przeglądarki podglądu w aplikacji.",
   "b6bcd5a674924f68": "Pull requesty",
   "e2c145d54ad3df58": "Usuwaj informacje o autorstwie agentów przy scalaniu",
-  "a3fb8ed4e97fd182": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów.",
   "35aeafc51ae40ad1": "Domyślna gałąź",
   "5dd232f61ab522d2": "Automatycznie pulluj",
   "6c4bb78722352f63": "Utrzymuj domyślną gałąź na bieżąco, gdy nie ma lokalnych zmian.",
@@ -13838,5 +13837,5 @@
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
   "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "c1c38dd17b0e7b52": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Nowe commity i pull requesty z sesji Claude również nie otrzymują wpisów o autorstwie agenta."
+  "645f370925fc8527": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Nowe commity i pull requesty z sesji Claude również nie otrzymują wpisów o autorstwie agenta."
 }

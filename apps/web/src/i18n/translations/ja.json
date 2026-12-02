@@ -8626,16 +8626,8 @@
   "9e1e62e0dcb6c4a6": "選択範囲を入力欄で引用",
   "3f14c9a413fb5094": "選択範囲を短くしてください",
   "66181bbbc33b88fc": "引用",
-  "b4e94c16db1d9373": "サブエージェント",
-  "a296bc3c238859b9": "コマンド",
-  "b6ef047cb7b6c0dd": "モニター",
-  "c3395b0598ed5d35": "バックグラウンドタスク",
-  "87d9fff2bd603dde": "コマンド",
-  "014fa4b777e09303": "待機中",
-  "d3287679a6193a80": "実行中",
   "2188eee8f81b0f51": "サブエージェントを開く",
   "b90e87f4b7125237": "詳細",
-  "16dc67f5429d8bae": "バックグラウンドの作業",
   "3a630343c380cc91": "質問への回答にターミナルの出力は追加できません。",
   "f18898795b277134": "先に質問に回答するか閉じてから、チャットに追加してください。",
   "8178a60ae9696668": "質問への回答でファイルを送信するには、このサーバーを更新してください",
@@ -8710,14 +8702,6 @@
       "v": "v"
     },
     " で新しいスレッド"
-  ],
-  "618698958b0620de": [
-    "リンクされた環境を通じて ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " 上のエージェントが開始しました。"
   ],
   "01b498bc46bc79d1": [["name"], " をプレビュー"],
   "8efcc803cb1c777c": "画像をプレビュー",
@@ -9637,7 +9621,6 @@
     }
   ],
   "58ac05b9fbce58ce": "停止しています...",
-  "4bf9327818b58241": "停止",
   "b39e709c216e32ce": [
     "このスレッドの前回の実行は ",
     {
@@ -16594,7 +16577,6 @@
   "f3615838d74a4416": "デフォルトの自動プルをデフォルトにリセット",
   "0cea10482d460bc6": "自動プルをオフにリセット",
   "4151c479194b4590": "デフォルトの自動プル",
-  "afcc7d5b90debb54": "対応しているホストでは、マージとスカッシュのメッセージから認識されたエージェントのクレジット行を削除し、人間の共同作成者は残します。自動マージにも適用されます。マージキュー、スタックのマージ、既存のコミットは対象外です。",
   "ad503706e1739f5f": "エージェントのクレジットの削除をデフォルトにリセット",
   "657c5f528413deee": "エージェントのクレジットを残す",
   "e2c145d54ad3df58": "マージ時にエージェントのクレジットを削除",
@@ -21254,43 +21236,95 @@
   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
   "3c0251c48f1b09b1": "ガイドを開く",
   "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
-  "73459bd2b5bdfe05": "{summary} after {progress} retries",
-  "1edfb31fecfa5862": "Delegated from {environment}",
-  "23870d8ce4a4d70c": "An agent in “{thread}” on {environment} started this thread.",
-  "7f0abaf1ea336b0b": "From {environment}",
-  "bb961a3c36fe3ef1": "Started by an agent on {environment} through a linked environment.",
-  "ec82041b98853760": "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
-  "4f30f0a1207d3706": "{count, plural, other {{count} 件のハイライトをすべて表示}}",
-  "052e13e3cd98d073": "表示を減らす",
-  "abb7545be0190d7a": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "c94e9794354fd047": [
-    "What's new in ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "722a5b544ef91e8b": "Sign in with Tailscale",
-  "668e353261860b41": "Background work",
   "613a5378d40c04c3": "Open",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "1e43a908eec86da2": "{count, plural, other {{time} 以降の新着メッセージ {count} 件以上}}",
-  "f9b15c6f09930dfa": "{count, plural, other {{time} 以降の新着メッセージ {count} 件}}",
-  "59b94f4256f284b8": "{count, plural, other {件の新着メッセージ}}",
-  "56eb0aaf0376fae3": "読み込みを停止",
-  "6160a489c4bfb7e4": "新着へ移動",
-  "b8736743b1ab48f3": "既読にする",
-  "46a0f0c938cbe0a0": "新着 · {time} 以降",
-  "b61e4031558f0ac2": [
+  "f7d06ec2e0bd689e": "What's new in T3 Code",
+  "00f100cab165a2df": "What's new",
+  "a28dff6e4d10f8e1": "Got it",
+  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "9be627089785219b": ["Delegated from ", ["environment"]],
+  "1212fc3349d38d6e": [
+    "An agent in “",
+    ["thread"],
+    "” on ",
+    ["environment"],
+    " started this thread."
+  ],
+  "4a22f12595156949": ["From ", ["environment"]],
+  "e3b83b8c67dbca9d": [
+    "Started by an agent on ",
+    ["environment"],
+    " through a linked environment."
+  ],
+  "18752a81bbcff834": "表示を減らす",
+  "4010967c17708b27": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のハイライトをすべて表示"]
+      }
+    ]
+  ],
+  "c6e565ab619be8d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["and ", ["count"], " more highlight"],
+        "other": ["and ", ["count"], " more highlights"]
+      }
+    ]
+  ],
+  "b3839a69a7d451b1": [
+    "Server already runs ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f5633064cdca15d0": [
+    "What's new in ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a3a757da09429992": "バックグラウンドの作業",
+  "967d876cbee56209": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["time"], " 以降の新着メッセージ ", ["count"], " 件以上"]
+      }
+    ]
+  ],
+  "6c3d54a71beffcb4": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["time"], " 以降の新着メッセージ ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "50a664642a844a12": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "件の新着メッセージ"
+      }
+    ]
+  ],
+  "a944ddb34f59f7c4": "読み込みを停止",
+  "9ff0955d45371838": "新着へ移動",
+  "70130c3d39a795b0": "既読にする",
+  "6af892f9b9a36347": ["新着 · ", ["time"], " 以降"],
+  "c6544041742d6b08": [
     {
       "t": "span",
       "i": 1,
@@ -21298,11 +21332,10 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "6f1343e6e1c73712": [
+  "736c337820b033d5": [
     {
       "t": "span",
       "i": 1,
@@ -21310,15 +21343,19 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "04849eaacb194977": "対応しているホストでは、マージとスカッシュのメッセージから認識されたエージェントのクレジット行を削除し、人間の共同作成者は残します。自動マージにも適用されます。マージキュー、スタックのマージ、既存のコミットは対象外です。Claude セッションによる新しいコミットとプルリクエストにも、エージェントのクレジットは付きません。",
-  "d02477ea433e3ae5": "{count, plural, other {新着メッセージ {count} 件}}",
-  "9497b827d9a3cda7": "Dismiss what's new",
-  "f7d06ec2e0bd689e": "What's new in T3 Code",
-  "00f100cab165a2df": "What's new",
-  "a28dff6e4d10f8e1": "Got it",
-  "bb7486fbaeea9213": "What's new"
+  "d6d521a87b2dcb88": "対応しているホストでは、マージとスカッシュのメッセージから認識されたエージェントのクレジット行を削除し、人間の共同作成者は残します。自動マージにも適用されます。マージキュー、スタックのマージ、既存のコミットは対象外です。Claude セッションによる新しいコミットとプルリクエストにも、エージェントのクレジットは付きません。",
+  "e777d2ead82c76d0": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["新着メッセージ ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "f3dda4dd61f93d0b": "Dismiss what's new",
+  "3921cceee05d5540": "What's new"
 }

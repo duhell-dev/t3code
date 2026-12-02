@@ -76,7 +76,7 @@ export function SidebarWhatsNewNotice() {
       </Popover>
       <button
         type="button"
-        aria-label={gt("Dismiss what's new")}
+        aria-label={gt`Dismiss what's new`}
         className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         onClick={dismiss}
       >

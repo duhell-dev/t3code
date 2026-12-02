@@ -693,7 +693,7 @@ function ProviderSwitchRow(props: {
         label={label}
         icon={ArrowRightLeftIcon}
         tone={detail?.signal === "provider-failover-stop" ? "danger" : "neutral"}
-        actionLabel={expanded ? gt("Hide details") : gt("Show details")}
+        actionLabel={expanded ? gt`Hide details` : gt`Show details`}
         onAction={() => setExpanded(!expanded)}
       />
       {expanded ? (

@@ -9923,7 +9923,6 @@
   "f10b70ce3d236ea6": "Permite que los agentes usen el navegador de vista previa de la app.",
   "b6bcd5a674924f68": "Pull requests",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
-  "a3fb8ed4e97fd182": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "35aeafc51ae40ad1": "Rama predeterminada",
   "5dd232f61ab522d2": "Hacer pull automáticamente",
   "6c4bb78722352f63": "Mantiene actualizada la rama predeterminada cuando no hay cambios locales.",
@@ -12802,5 +12801,5 @@
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
   "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "c1c38dd17b0e7b52": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. Los nuevos commits y pull requests de las sesiones de Claude tampoco reciben créditos de agentes."
+  "645f370925fc8527": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. Los nuevos commits y pull requests de las sesiones de Claude tampoco reciben créditos de agentes."
 }

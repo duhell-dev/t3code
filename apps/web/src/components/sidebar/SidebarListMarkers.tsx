@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { Badge } from "../ui/badge";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
@@ -149,10 +149,13 @@ export function SidebarSectionHeader(props: {
               <Badge
                 variant="count"
                 size="sm"
-                aria-label={gt(
-                  "{count, plural, one {{count} new message} other {{count} new messages}}",
+                aria-label={gt`${plural(
                   { count: props.unreadCount },
-                )}
+                  {
+                    one: part`${{ count: props.unreadCount }} new message`,
+                    other: part`${{ count: props.unreadCount }} new messages`,
+                  },
+                )}`}
               >
                 {props.unreadCount > 99 ? "99+" : props.unreadCount}
               </Badge>

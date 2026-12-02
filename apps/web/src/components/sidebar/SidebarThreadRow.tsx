@@ -893,9 +893,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         variant="count"
         size="sm"
         data-unread-count=""
-        aria-label={gt("{count, plural, one {{count} new message} other {{count} new messages}}", {
-          count: unreadCount,
-        })}
+        aria-label={gt`${plural(
+          { count: unreadCount },
+          {
+            one: part`${{ count: unreadCount }} new message`,
+            other: part`${{ count: unreadCount }} new messages`,
+          },
+        )}`}
       >
         {unreadCount > 99 ? "99+" : unreadCount}
       </Badge>

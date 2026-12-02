@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { ArrowUpIcon, CheckIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
@@ -25,14 +25,20 @@ export function ThreadCatchUpBar(props: {
 }) {
   const gt = useGT();
   const summary = props.beforeLoaded
-    ? gt(
-        "{count, plural, one {More than {count} new message since {time}} other {More than {count} new messages since {time}}}",
-        { count: props.unreadCount, time: clockTime(props.since) },
-      )
-    : gt(
-        "{count, plural, one {{count} new message since {time}} other {{count} new messages since {time}}}",
-        { count: props.unreadCount, time: clockTime(props.since) },
-      );
+    ? gt`${plural(
+        { count: props.unreadCount },
+        {
+          one: part`More than ${{ count: props.unreadCount }} new message since ${{ time: clockTime(props.since) }}`,
+          other: part`More than ${{ count: props.unreadCount }} new messages since ${{ time: clockTime(props.since) }}`,
+        },
+      )}`
+    : gt`${plural(
+        { count: props.unreadCount },
+        {
+          one: part`${{ count: props.unreadCount }} new message since ${{ time: clockTime(props.since) }}`,
+          other: part`${{ count: props.unreadCount }} new messages since ${{ time: clockTime(props.since) }}`,
+        },
+      )}`;
   return (
     <div
       className="flex shrink-0 justify-center ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
@@ -48,25 +54,29 @@ export function ThreadCatchUpBar(props: {
             {props.beforeLoaded ? `${props.unreadCount}+` : props.unreadCount}
           </span>
           <span aria-hidden="true" className="hidden truncate text-muted-foreground sm:inline">
-            {gt("{count, plural, one {new message} other {new messages}}", {
-              count: props.unreadCount,
-            })}
+            {gt`${plural(
+              { count: props.unreadCount },
+              {
+                one: part`new message`,
+                other: part`new messages`,
+              },
+            )}`}
           </span>
         </span>
         {props.jumping ? (
           <Button size="xs" variant="outline" aria-busy="true" onClick={props.onStopJump}>
             <Spinner size="xs" aria-hidden="true" />
-            {gt("Stop loading")}
+            {gt`Stop loading`}
           </Button>
         ) : (
           <Button size="xs" variant="outline" onClick={props.onJump}>
             <ArrowUpIcon aria-hidden="true" />
-            {gt("Jump to new")}
+            {gt`Jump to new`}
           </Button>
         )}
         <Button size="xs" variant="ghost" onClick={props.onMarkRead}>
           <CheckIcon aria-hidden="true" />
-          {gt("Mark as read")}
+          {gt`Mark as read`}
         </Button>
       </div>
     </div>
@@ -82,7 +92,7 @@ export function ThreadCatchUpLine(props: { readonly since: string }) {
       data-thread-catch-up-line="true"
     >
       <span aria-hidden="true" className="h-px flex-1 bg-destructive" />
-      <span className="shrink-0">{gt("New · since {time}", { time: clockTime(props.since) })}</span>
+      <span className="shrink-0">{gt`New · since ${{ time: clockTime(props.since) }}`}</span>
       <span aria-hidden="true" className="h-px flex-1 bg-destructive" />
     </div>
   );

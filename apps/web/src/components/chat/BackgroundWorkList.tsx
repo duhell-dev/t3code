@@ -39,7 +39,7 @@ export function BackgroundWorkList(props: {
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   return (
     <ul
-      aria-label={gt("Background work")}
+      aria-label={gt`Background work`}
       className="ms-1.5 max-h-[min(24rem,50dvh)] list-none space-y-2 overflow-y-auto overscroll-contain border-s border-border ps-3 text-xs text-muted-foreground"
     >
       {props.rows.map((row) => (

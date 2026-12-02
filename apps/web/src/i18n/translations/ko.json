@@ -8521,16 +8521,8 @@
   "9e1e62e0dcb6c4a6": "입력창에 선택 영역 인용",
   "3f14c9a413fb5094": "선택 영역 줄이기",
   "66181bbbc33b88fc": "인용",
-  "b4e94c16db1d9373": "서브에이전트",
-  "a296bc3c238859b9": "명령",
-  "b6ef047cb7b6c0dd": "모니터",
-  "c3395b0598ed5d35": "백그라운드 작업",
-  "87d9fff2bd603dde": "명령",
-  "014fa4b777e09303": "대기 중",
-  "d3287679a6193a80": "실행 중",
   "2188eee8f81b0f51": "서브에이전트 열기",
   "b90e87f4b7125237": "세부 정보",
-  "16dc67f5429d8bae": "백그라운드 작업",
   "3a630343c380cc91": "질문 답변에는 터미널 출력을 추가할 수 없습니다.",
   "f18898795b277134": "먼저 질문에 답하거나 닫은 후 채팅에 추가하세요.",
   "8178a60ae9696668": "질문 답변과 함께 파일을 보내려면 이 서버를 업데이트하세요",
@@ -8604,14 +8596,6 @@
       "v": "v"
     },
     "에서 새 스레드"
-  ],
-  "618698958b0620de": [
-    "연결된 환경을 통해 ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "의 에이전트가 시작했습니다."
   ],
   "01b498bc46bc79d1": [["name"], " 미리 보기"],
   "8efcc803cb1c777c": "이미지 미리 보기",
@@ -9521,7 +9505,6 @@
     }
   ],
   "58ac05b9fbce58ce": "중지하는 중...",
-  "4bf9327818b58241": "중지",
   "b39e709c216e32ce": [
     "이 스레드는 마지막으로 ",
     {
@@ -16499,7 +16482,6 @@
   "f3615838d74a4416": "기본 자동 풀 기본값으로 재설정",
   "0cea10482d460bc6": "자동 풀을 끔으로 재설정",
   "4151c479194b4590": "기본 자동 풀",
-  "afcc7d5b90debb54": "지원하는 호스트에서 병합 및 스쿼시 메시지에 포함된 에이전트 크레딧 줄을 제거하고 사람 공동 작성자는 유지합니다. 자동 병합에도 적용됩니다. 병합 큐, 스택 병합, 기존 커밋은 제외됩니다.",
   "ad503706e1739f5f": "에이전트 크레딧 제거 기본값으로 재설정",
   "657c5f528413deee": "에이전트 크레딧 유지",
   "e2c145d54ad3df58": "병합 시 에이전트 크레딧 제거",
@@ -21104,43 +21086,95 @@
   "6d7f7e9d1c304fbf": "검토 가이드 실패",
   "3c0251c48f1b09b1": "가이드 열기",
   "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
-  "73459bd2b5bdfe05": "{summary} after {progress} retries",
-  "1edfb31fecfa5862": "Delegated from {environment}",
-  "23870d8ce4a4d70c": "An agent in “{thread}” on {environment} started this thread.",
-  "7f0abaf1ea336b0b": "From {environment}",
-  "bb961a3c36fe3ef1": "Started by an agent on {environment} through a linked environment.",
-  "ec82041b98853760": "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
-  "4f30f0a1207d3706": "{count, plural, other {하이라이트 {count}개 모두 보기}}",
-  "052e13e3cd98d073": "간략히 보기",
-  "abb7545be0190d7a": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "c94e9794354fd047": [
-    "What's new in ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "722a5b544ef91e8b": "Sign in with Tailscale",
-  "668e353261860b41": "Background work",
   "613a5378d40c04c3": "Open",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "1e43a908eec86da2": "{count, plural, other {{time} 이후 새 메시지 {count}개 이상}}",
-  "f9b15c6f09930dfa": "{count, plural, other {{time} 이후 새 메시지 {count}개}}",
-  "59b94f4256f284b8": "{count, plural, other {개의 새 메시지}}",
-  "56eb0aaf0376fae3": "불러오기 중지",
-  "6160a489c4bfb7e4": "새 항목으로 이동",
-  "b8736743b1ab48f3": "읽음으로 표시",
-  "46a0f0c938cbe0a0": "새 항목 · {time} 이후",
-  "b61e4031558f0ac2": [
+  "f7d06ec2e0bd689e": "What's new in T3 Code",
+  "00f100cab165a2df": "What's new",
+  "a28dff6e4d10f8e1": "Got it",
+  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "9be627089785219b": ["Delegated from ", ["environment"]],
+  "1212fc3349d38d6e": [
+    "An agent in “",
+    ["thread"],
+    "” on ",
+    ["environment"],
+    " started this thread."
+  ],
+  "4a22f12595156949": ["From ", ["environment"]],
+  "e3b83b8c67dbca9d": [
+    "Started by an agent on ",
+    ["environment"],
+    " through a linked environment."
+  ],
+  "18752a81bbcff834": "간략히 보기",
+  "4010967c17708b27": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["하이라이트 ", ["count"], "개 모두 보기"]
+      }
+    ]
+  ],
+  "c6e565ab619be8d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["and ", ["count"], " more highlight"],
+        "other": ["and ", ["count"], " more highlights"]
+      }
+    ]
+  ],
+  "b3839a69a7d451b1": [
+    "Server already runs ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f5633064cdca15d0": [
+    "What's new in ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a3a757da09429992": "백그라운드 작업",
+  "967d876cbee56209": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["time"], " 이후 새 메시지 ", ["count"], "개 이상"]
+      }
+    ]
+  ],
+  "6c3d54a71beffcb4": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["time"], " 이후 새 메시지 ", ["count"], "개"]
+      }
+    ]
+  ],
+  "50a664642a844a12": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "개의 새 메시지"
+      }
+    ]
+  ],
+  "a944ddb34f59f7c4": "불러오기 중지",
+  "9ff0955d45371838": "새 항목으로 이동",
+  "70130c3d39a795b0": "읽음으로 표시",
+  "6af892f9b9a36347": ["새 항목 · ", ["time"], " 이후"],
+  "c6544041742d6b08": [
     {
       "t": "span",
       "i": 1,
@@ -21148,11 +21182,10 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "6f1343e6e1c73712": [
+  "736c337820b033d5": [
     {
       "t": "span",
       "i": 1,
@@ -21160,15 +21193,19 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "04849eaacb194977": "지원하는 호스트에서 병합 및 스쿼시 메시지에 포함된 에이전트 크레딧 줄을 제거하고 사람 공동 작성자는 유지합니다. 자동 병합에도 적용됩니다. 병합 큐, 스택 병합, 기존 커밋은 제외됩니다. Claude 세션에서 만드는 새 커밋과 풀 리퀘스트에도 에이전트 크레딧이 붙지 않습니다.",
-  "d02477ea433e3ae5": "{count, plural, other {새 메시지 {count}개}}",
-  "9497b827d9a3cda7": "Dismiss what's new",
-  "f7d06ec2e0bd689e": "What's new in T3 Code",
-  "00f100cab165a2df": "What's new",
-  "a28dff6e4d10f8e1": "Got it",
-  "bb7486fbaeea9213": "What's new"
+  "d6d521a87b2dcb88": "지원하는 호스트에서 병합 및 스쿼시 메시지에 포함된 에이전트 크레딧 줄을 제거하고 사람 공동 작성자는 유지합니다. 자동 병합에도 적용됩니다. 병합 큐, 스택 병합, 기존 커밋은 제외됩니다. Claude 세션에서 만드는 새 커밋과 풀 리퀘스트에도 에이전트 크레딧이 붙지 않습니다.",
+  "e777d2ead82c76d0": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["새 메시지 ", ["count"], "개"]
+      }
+    ]
+  ],
+  "f3dda4dd61f93d0b": "Dismiss what's new",
+  "3921cceee05d5540": "What's new"
 }

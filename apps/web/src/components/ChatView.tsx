@@ -1060,18 +1060,13 @@ export default function ChatView(props: ChatViewProps) {
   const headerThreadOrigin =
     delegatedFrom !== null && delegatedFromLabel !== null
       ? {
-          badge: gt("Delegated from {environment}", { environment: delegatedFromLabel }),
-          detail: gt("An agent in “{thread}” on {environment} started this thread.", {
-            thread: delegatedFromThread?.title ?? delegatedFrom.title,
-            environment: delegatedFromLabel,
-          }),
+          badge: gt`Delegated from ${{ environment: delegatedFromLabel }}`,
+          detail: gt`An agent in “${{ thread: delegatedFromThread?.title ?? delegatedFrom.title }}” on ${{ environment: delegatedFromLabel }} started this thread.`,
         }
       : linkOriginLabel !== null
         ? {
-            badge: gt("From {environment}", { environment: linkOriginLabel }),
-            detail: gt("Started by an agent on {environment} through a linked environment.", {
-              environment: linkOriginLabel,
-            }),
+            badge: gt`From ${{ environment: linkOriginLabel }}`,
+            detail: gt`Started by an agent on ${{ environment: linkOriginLabel }} through a linked environment.`,
           }
         : null;
   // The header's breadcrumb opens a parent in this environment only.

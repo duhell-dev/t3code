@@ -8309,16 +8309,8 @@
   "9e1e62e0dcb6c4a6": "在输入框中引用选中内容",
   "3f14c9a413fb5094": "请缩短选中内容",
   "66181bbbc33b88fc": "引用",
-  "b4e94c16db1d9373": "子智能体",
-  "a296bc3c238859b9": "命令",
-  "b6ef047cb7b6c0dd": "监控",
-  "c3395b0598ed5d35": "后台任务",
-  "87d9fff2bd603dde": "命令",
-  "014fa4b777e09303": "等待中",
-  "d3287679a6193a80": "运行中",
   "2188eee8f81b0f51": "打开子智能体",
   "b90e87f4b7125237": "详情",
-  "16dc67f5429d8bae": "后台任务",
   "3a630343c380cc91": "终端输出无法添加到问题回答中。",
   "f18898795b277134": "先回答或关闭问题，再将其添加到聊天中。",
   "8178a60ae9696668": "请更新此服务器，才能在回答问题时发送文件",
@@ -8394,14 +8386,6 @@
       "v": "v"
     },
     " 中新建会话"
-  ],
-  "618698958b0620de": [
-    "由 ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " 上的智能体通过已关联的环境启动。"
   ],
   "01b498bc46bc79d1": ["预览 ", ["name"]],
   "8efcc803cb1c777c": "预览图片",
@@ -9301,7 +9285,6 @@
     }
   ],
   "58ac05b9fbce58ce": "正在停止…",
-  "4bf9327818b58241": "停止",
   "b39e709c216e32ce": [
     "此会话上次运行于 ",
     {
@@ -16201,7 +16184,6 @@
   "f3615838d74a4416": "重置默认自动拉取为默认值",
   "0cea10482d460bc6": "将自动拉取重置为关闭",
   "4151c479194b4590": "默认自动拉取",
-  "afcc7d5b90debb54": "在支持的托管平台上，从合并和压缩提交说明中移除可识别的智能体署名，保留人类共同作者。包括自动合并，不包括合并队列、堆叠合并和已有提交。",
   "ad503706e1739f5f": "重置智能体署名移除为默认值",
   "657c5f528413deee": "保留智能体署名",
   "e2c145d54ad3df58": "合并时移除智能体署名",
@@ -20726,43 +20708,95 @@
   "6d7f7e9d1c304fbf": "审查导览生成失败",
   "3c0251c48f1b09b1": "打开导览",
   "f105ebba00bd4f07": "无法开始生成审查导览",
-  "73459bd2b5bdfe05": "{summary} after {progress} retries",
-  "1edfb31fecfa5862": "Delegated from {environment}",
-  "23870d8ce4a4d70c": "An agent in “{thread}” on {environment} started this thread.",
-  "7f0abaf1ea336b0b": "From {environment}",
-  "bb961a3c36fe3ef1": "Started by an agent on {environment} through a linked environment.",
-  "ec82041b98853760": "{count, plural, one {and {count} more highlight} other {and {count} more highlights}}",
-  "4f30f0a1207d3706": "{count, plural, other {显示全部 {count} 项亮点}}",
-  "052e13e3cd98d073": "收起",
-  "abb7545be0190d7a": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "c94e9794354fd047": [
-    "What's new in ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "722a5b544ef91e8b": "Sign in with Tailscale",
-  "668e353261860b41": "Background work",
   "613a5378d40c04c3": "Open",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "1e43a908eec86da2": "{count, plural, other {自 {time} 起超过 {count} 条新消息}}",
-  "f9b15c6f09930dfa": "{count, plural, other {自 {time} 起 {count} 条新消息}}",
-  "59b94f4256f284b8": "{count, plural, other {条新消息}}",
-  "56eb0aaf0376fae3": "停止加载",
-  "6160a489c4bfb7e4": "跳到新内容",
-  "b8736743b1ab48f3": "标记为已读",
-  "46a0f0c938cbe0a0": "新 · 自 {time} 起",
-  "b61e4031558f0ac2": [
+  "f7d06ec2e0bd689e": "What's new in T3 Code",
+  "00f100cab165a2df": "What's new",
+  "a28dff6e4d10f8e1": "Got it",
+  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "9be627089785219b": ["Delegated from ", ["environment"]],
+  "1212fc3349d38d6e": [
+    "An agent in “",
+    ["thread"],
+    "” on ",
+    ["environment"],
+    " started this thread."
+  ],
+  "4a22f12595156949": ["From ", ["environment"]],
+  "e3b83b8c67dbca9d": [
+    "Started by an agent on ",
+    ["environment"],
+    " through a linked environment."
+  ],
+  "18752a81bbcff834": "收起",
+  "4010967c17708b27": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["显示全部 ", ["count"], " 项亮点"]
+      }
+    ]
+  ],
+  "c6e565ab619be8d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["and ", ["count"], " more highlight"],
+        "other": ["and ", ["count"], " more highlights"]
+      }
+    ]
+  ],
+  "b3839a69a7d451b1": [
+    "Server already runs ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "f5633064cdca15d0": [
+    "What's new in ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a3a757da09429992": "后台任务",
+  "967d876cbee56209": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["自 ", ["time"], " 起超过 ", ["count"], " 条新消息"]
+      }
+    ]
+  ],
+  "6c3d54a71beffcb4": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["自 ", ["time"], " 起 ", ["count"], " 条新消息"]
+      }
+    ]
+  ],
+  "50a664642a844a12": [
+    [
+      "count",
+      "plural",
+      {
+        "other": "条新消息"
+      }
+    ]
+  ],
+  "a944ddb34f59f7c4": "停止加载",
+  "9ff0955d45371838": "跳到新内容",
+  "70130c3d39a795b0": "标记为已读",
+  "6af892f9b9a36347": ["新 · 自 ", ["time"], " 起"],
+  "c6544041742d6b08": [
     {
       "t": "span",
       "i": 1,
@@ -20770,11 +20804,10 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "6f1343e6e1c73712": [
+  "736c337820b033d5": [
     {
       "t": "span",
       "i": 1,
@@ -20782,15 +20815,19 @@
     },
     {
       "i": 2,
-      "k": "_gt_value_2",
       "v": "v"
     }
   ],
-  "04849eaacb194977": "在支持的托管平台上，从合并和压缩提交说明中移除可识别的智能体署名，保留人类共同作者。包括自动合并，不包括合并队列、堆叠合并和已有提交。Claude 会话创建的新提交和拉取请求也不会再带有智能体署名。",
-  "d02477ea433e3ae5": "{count, plural, other {{count} 条新消息}}",
-  "9497b827d9a3cda7": "Dismiss what's new",
-  "f7d06ec2e0bd689e": "What's new in T3 Code",
-  "00f100cab165a2df": "What's new",
-  "a28dff6e4d10f8e1": "Got it",
-  "bb7486fbaeea9213": "What's new"
+  "d6d521a87b2dcb88": "在支持的托管平台上，从合并和压缩提交说明中移除可识别的智能体署名，保留人类共同作者。包括自动合并，不包括合并队列、堆叠合并和已有提交。Claude 会话创建的新提交和拉取请求也不会再带有智能体署名。",
+  "e777d2ead82c76d0": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 条新消息"]
+      }
+    ]
+  ],
+  "f3dda4dd61f93d0b": "Dismiss what's new",
+  "3921cceee05d5540": "What's new"
 }
