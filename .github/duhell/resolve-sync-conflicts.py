@@ -9,8 +9,11 @@ the caller aborts the merge as before.
 - apps/*/src/i18n/translations/*.json: three-way merge per key. Upstream order
   and upstream values win; keys only the fork changed keep the fork value;
   keys only the fork added are appended at the end. Upstream keys stay even
-  when the fork dropped them: an unused entry is harmless, a missing one is not. Each entry keeps the exact
-  text of the file it came from, so the formatter's output stays untouched.
+  when the fork dropped them: an unused entry is harmless, a missing one is not.
+  Afterwards a locale catalog keeps only the keys of its app's en.json (the
+  source catalog, resolved first when it conflicts), because i18n:check fails
+  on any extra key. Each entry keeps the exact text of the file it came from,
+  so the formatter's output stays untouched.
 - apps/server/src/provider/agentContextBudget.json: measured byte counts.
   Each value becomes fork + (upstream - base), i.e. both growths add up.
   Only a test reads this file; the next measurement corrects it.
@@ -66,16 +69,30 @@ def raw_entries(text: str) -> dict[str, str]:
     return result
 
 
-def merge_translations(base: str, ours: str, theirs: str) -> str:
+def source_keys(path: str) -> set[str] | None:
+    """Keys of the app's en.json in the working tree, or None for en.json itself."""
+    source = path.rsplit("/", 1)[0] + "/en.json"
+    if source == path:
+        return None
+    with open(source, encoding="utf-8") as f:
+        text = f.read()
+    if re.search(r"^(<<<<<<<|>>>>>>>)", text, re.M):
+        raise ValueError(f"{source} is still conflicted")
+    return set(json.loads(text))
+
+
+def merge_translations(base: str, ours: str, theirs: str, keep: set[str] | None = None) -> str:
     b, o, t = json.loads(base), json.loads(ours), json.loads(theirs)
     ro, rt = raw_entries(ours), raw_entries(theirs)
     parts = []
     for key in t:
+        if keep is not None and key not in keep:
+            continue  # gone from en.json
         fork_changed = key in o and o[key] != b.get(key, MISSING)
         upstream_changed = t[key] != b.get(key, MISSING)
         parts.append(ro[key] if fork_changed and not upstream_changed else rt[key])
     for key in o:
-        if key not in t and key not in b:
+        if key not in t and key not in b and (keep is None or key in keep):
             parts.append(ro[key])  # fork-only key
     text = "{\n" + ",\n".join(parts) + "\n}\n"
     json.loads(text)
@@ -102,14 +119,19 @@ def main() -> int:
     if other:
         print("cannot resolve automatically: " + " ".join(other))
         return 1
+    # en.json first: the locale catalogs of the same app are trimmed to its keys.
+    conflicted.sort(key=lambda p: not p.endswith("/en.json"))
     for path in conflicted:
         base, ours, theirs = stage(1, path), stage(2, path), stage(3, path)
         if base is None or ours is None or theirs is None:
             print(f"{path}: added or deleted on one side, not resolved")
             return 1
         try:
-            merged = (merge_budget if path == BUDGET else merge_translations)(base, ours, theirs)
-        except (ValueError, json.JSONDecodeError) as error:
+            if path == BUDGET:
+                merged = merge_budget(base, ours, theirs)
+            else:
+                merged = merge_translations(base, ours, theirs, source_keys(path))
+        except (OSError, ValueError, json.JSONDecodeError) as error:
             print(f"{path}: {error}")
             return 1
         with open(path, "w", encoding="utf-8") as f:
