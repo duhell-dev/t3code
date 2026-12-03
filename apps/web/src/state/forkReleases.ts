@@ -1,6 +1,7 @@
 // duhell: the fork's release list, read without a token. It feeds the release highlights and, in a
 // browser, the update target (DUHELL.md, "Update check in the browser").
 import { useAtomValue } from "@effect/atom-react";
+import { useEffect } from "react";
 import { cliReleaseIndexPageUrl } from "@t3tools/shared/cliRelease";
 import type { ReleaseWithNotes } from "@t3tools/shared/releaseHighlights";
 import * as Clock from "effect/Clock";
@@ -66,15 +67,26 @@ export function useForkReleases(enabled = true): ReadonlyArray<ReleaseWithNotes>
 }
 
 // The desktop app learns of releases from its own updater (localUpdateVersion), so only a browser
-// reads the list for the target.
+// reads the list for the target by default.
 const READS_UPDATE_TARGET = !isElectron;
 
 /**
  * The version servers update to when this client offers no download of its own: this build, or the
- * newest fork release on its channel when a browser has seen a newer one.
+ * newest fork release on its channel when a browser has seen a newer one. `readList` lets the
+ * desktop app read the list too (Update everything while its confirm dialog is open); a list read
+ * more than 15 minutes ago is read again then.
  */
-export function useReleaseUpdateTarget(baseVersion: string = APP_VERSION): string {
-  return releaseUpdateTarget(baseVersion, useForkReleases(READS_UPDATE_TARGET));
+export function useReleaseUpdateTarget(
+  baseVersion: string = APP_VERSION,
+  readList: boolean = READS_UPDATE_TARGET,
+): string {
+  useEffect(() => {
+    if (!readList || READS_UPDATE_TARGET) return;
+    if (lastReadAt !== 0 && releasesRefreshDue(lastReadAt, Date.now(), true)) {
+      appAtomRegistry.refresh(forkReleasesAtom);
+    }
+  }, [readList]);
+  return releaseUpdateTarget(baseVersion, useForkReleases(readList));
 }
 
 /** Reads the list again hourly while the window is visible, and on focus after 15 minutes. */

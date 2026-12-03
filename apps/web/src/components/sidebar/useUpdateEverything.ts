@@ -2,6 +2,7 @@ import { msg, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import { APP_VERSION } from "~/branding";
@@ -52,13 +53,16 @@ export function isHostedByThisApp(
 
 export type ReportLocalUpdateError = (title: string, description: string) => void;
 
-/** `channelSwitch` makes the run move the fleet to that release's track instead of updating it. */
+/**
+ * `channelSwitch` makes the run move the fleet to that release's track instead of updating it.
+ * `lookUpNewest` looks up the newest release while the confirm dialog is open, so servers get the
+ * build this app's download will resolve, not the one its last check found.
+ */
 export function useUpdateEverything(
   localUpdateVersion: string | null,
   channelSwitch?: ChannelSwitchRelease,
+  lookUpNewest = false,
 ) {
-  // duhell: a browser has no download of its own, so a newer fork release it read is the target too.
-  const targetVersion = useReleaseUpdateTarget(localUpdateVersion ?? APP_VERSION);
   const { environments } = useEnvironments();
   const resolve = useMessages();
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
@@ -75,6 +79,21 @@ export function useUpdateEverything(
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
+  // duhell: fork releases are on GitHub, not on npm, so the newest one comes from the fork's
+  // release list. A browser has no download of its own and always reads it. The desktop app reads
+  // it while the confirm dialog is open, and its servers follow only when it updates in the same
+  // run, so they never move ahead of it. Preview builds have no release track. A managed fleet can
+  // install from an update mirror that trails the releases, so it keeps the version this app found.
+  const lookUpForkReleases =
+    !isElectron ||
+    (lookUpNewest &&
+      localUpdateVersion !== null &&
+      cliReleaseChannelOf(APP_VERSION) !== "preview" &&
+      machines.every((machine) => machine.serverConfig?.managedPolicy === undefined));
+  const targetVersion = useReleaseUpdateTarget(
+    localUpdateVersion ?? APP_VERSION,
+    lookUpForkReleases,
+  );
   const { targets: servers, skipped } = channelSwitch
     ? collectChannelSwitchTargets(machines, channelSwitch, resolve)
     : collectServerUpdateTargets(machines, targetVersion, resolve);
