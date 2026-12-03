@@ -1,9 +1,8 @@
 name: Sync upstream
 
 on:
-  schedule:
-    # Every 2 hours (eigener Runner, schont ihn); a release builds only on a change.
-    - cron: "17 */2 * * *"
+  # Kein schedule: GitHub erzeugte fuer diesen Fork keine Zeitplan-Laeufe mehr. Ein externer
+  # Taktgeber stoesst den Abgleich alle 2 Stunden per workflow_dispatch an.
   workflow_dispatch:
 
 permissions:
