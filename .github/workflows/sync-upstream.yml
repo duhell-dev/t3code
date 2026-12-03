@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
+      # gh nimmt ohne -R den Remote "upstream" (das Original) statt "origin". Jeder gh-Aufruf
+      # nennt das Repository deshalb ausdrücklich.
       # Leer, solange kein SYNC_TOKEN hinterlegt ist (siehe DUHELL.md).
       HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
     steps:
@@ -112,9 +114,9 @@ jobs:
         if: steps.mirror.outputs.blocked == 'true' || steps.merge.outputs.blocked == 'true'
         run: |
           title="Sync mit Original blockiert: Token mit Workflow-Recht fehlt"
-          open=$(gh issue list --state open --search "\"$title\" in:title" --json title --jq "[.[] | select(.title==\"$title\")] | length")
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json title --jq "[.[] | select(.title==\"$title\")] | length")
           if [ "$open" = "0" ]; then
-            gh issue create --title "$title" --body "Das Original hat Dateien unter \`.github/workflows/\` geändert. Das Standard-Token von GitHub Actions darf solche Änderungen nicht pushen, deshalb wurde heute nichts übernommen (main und duhell unverändert, kein Release).
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "Das Original hat Dateien unter \`.github/workflows/\` geändert. Das Standard-Token von GitHub Actions darf solche Änderungen nicht pushen, deshalb wurde heute nichts übernommen (main und duhell unverändert, kein Release).
 
           Abhilfe (einmalig, etwa zwei Minuten): ein Fine-grained Personal Access Token nur für das Repository \`duhell-dev/t3code\` mit den Rechten **Contents: Read and write** und **Workflows: Read and write** anlegen und hier als Actions-Secret **SYNC_TOKEN** hinterlegen (Settings → Secrets and variables → Actions). Danach diesen Lauf neu starten. Schritt für Schritt: DUHELL.md, Abschnitt \"Token für den Abgleich\".
 
@@ -126,8 +128,8 @@ jobs:
         if: steps.merge.outputs.conflict == 'true'
         run: |
           title="Sync mit Original: Konflikt"
-          open=$(gh issue list --state open --search "\"$title\" in:title" --json title --jq "[.[] | select(.title==\"$title\")] | length")
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json title --jq "[.[] | select(.title==\"$title\")] | length")
           if [ "$open" = "0" ]; then
-            gh issue create --title "$title" --body "Der Merge von main (Spiegel von pingdotgg/t3code) in duhell hat einen Konflikt. Es wurde nichts geändert. Bitte lokal mergen und lösen (DUHELL.md, Abschnitt \"Sync-Konflikt\"). Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "Der Merge von main (Spiegel von pingdotgg/t3code) in duhell hat einen Konflikt. Es wurde nichts geändert. Bitte lokal mergen und lösen (DUHELL.md, Abschnitt \"Upstream sync\"). Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
           exit 1

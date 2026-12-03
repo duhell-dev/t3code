@@ -3,8 +3,9 @@
 
 Called by sync-upstream.yml (and the temporary local release script) while
 `git merge` of main into duhell has stopped with conflicts. Only data files
-that both sides append to are resolved; any other conflicted file exits 1 and
-the caller aborts the merge as before.
+that both sides append to are resolved. They are resolved even when other
+files conflict too (that leaves only the code conflicts for a manual merge);
+any other conflicted file still exits 1 and the caller aborts the merge.
 
 - apps/*/src/i18n/translations/*.json: three-way merge per key. Upstream order
   and upstream values win; keys only the fork changed keep the fork value;
@@ -116,12 +117,10 @@ def main() -> int:
         print("no conflicts")
         return 0
     other = [p for p in conflicted if p != BUDGET and not fnmatch.fnmatch(p, TRANSLATIONS)]
-    if other:
-        print("cannot resolve automatically: " + " ".join(other))
-        return 1
+    data = [p for p in conflicted if p not in other]
     # en.json first: the locale catalogs of the same app are trimmed to its keys.
-    conflicted.sort(key=lambda p: not p.endswith("/en.json"))
-    for path in conflicted:
+    data.sort(key=lambda p: not p.endswith("/en.json"))
+    for path in data:
         base, ours, theirs = stage(1, path), stage(2, path), stage(3, path)
         if base is None or ours is None or theirs is None:
             print(f"{path}: added or deleted on one side, not resolved")
@@ -138,6 +137,10 @@ def main() -> int:
             f.write(merged)
         git("add", "--", path)
         print(f"resolved {path}")
+    if other:
+        # The data files are resolved anyway, so a manual merge only has these left.
+        print("cannot resolve automatically: " + " ".join(other))
+        return 1
     left = [p for p in git("diff", "--name-only", "--diff-filter=U").splitlines() if p]
     if left:
         print("still conflicted: " + " ".join(left))

@@ -21,14 +21,18 @@ the queue. Every build runs upstream code and its npm dependencies, so:
 
 ## Upstream sync
 
-`.github/workflows/sync-upstream.yml` runs every 2 hours (at :07). It mirrors upstream
+`.github/workflows/sync-upstream.yml` runs every 2 hours, started from outside by
+`workflow_dispatch` (GitHub stopped creating scheduled runs for this fork). It mirrors upstream
 into `main`, merges `main` into `duhell` and pushes, which starts a release build. It needs the
 `SYNC_TOKEN` secret (fine-grained, this repository only, Contents and Workflows read/write);
 without it, upstream changes under `.github/workflows/` cannot be pushed and the run opens an issue
 instead. Conflicts in the translation catalogs and in `agentContextBudget.json`, which almost
 every sync runs into, are resolved by `.github/duhell/resolve-sync-conflicts.py` (taken from
 `duhell` before the merge, standard library only). Any other conflict opens an issue and changes
-nothing.
+nothing. To resolve it by hand, merge `origin/main` into `duhell` locally and run
+`python3 -I .github/duhell/resolve-sync-conflicts.py`: it resolves the data files even then, so only
+the code conflicts are left. Keep the fork's behaviour and add upstream's (in Update everything the
+newest release comes from the fork's release list, not from npm).
 
 ## Updating servers
 
