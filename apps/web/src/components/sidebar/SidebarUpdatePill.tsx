@@ -12,6 +12,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
+import { refreshForkReleasesIfStale } from "../../state/forkReleases";
 import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
@@ -302,6 +303,8 @@ function SidebarUpdateControl() {
 
     if (confirmsEverything) {
       setIsConfirmingEverything(true);
+      // duhell: servers may follow a fork release newer than the one this app's last read found.
+      refreshForkReleasesIfStale();
       // Machines that still cache an older latest version add their rows while the dialog is open.
       setProviderCheck("dialog");
       // With no app update on offer, a newer build found now adds this app's row too.

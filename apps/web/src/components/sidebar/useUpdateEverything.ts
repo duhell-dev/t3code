@@ -79,11 +79,9 @@ export function useUpdateEverything(
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
-  // duhell: fork releases are on GitHub, not on npm, so the newest one comes from the fork's
-  // release list. A browser has no download of its own and always reads it. The desktop app reads
-  // it while the confirm dialog is open, and its servers follow only when it updates in the same
-  // run, so they never move ahead of it. Preview builds have no release track. A managed fleet can
-  // install from an update mirror that trails the releases, so it keeps the version this app found.
+  // duhell: the newest release comes from the fork's GitHub releases, not npm. A browser always
+  // reads them; the desktop app only while its dialog is open and it updates in the same run, so
+  // servers never move ahead of it. Preview builds have no track; a managed fleet's mirror can trail.
   const lookUpForkReleases =
     !isElectron ||
     (lookUpNewest &&
