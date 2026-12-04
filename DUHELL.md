@@ -82,4 +82,15 @@ Three pieces let a device reach every environment of a group without pairing cod
 - **Browser sessions renew.** A browser cookie session moves 30 days out when the page checks its
   session, at most once a day, like a peer link in use. Revoking it still ends it.
 
+## File links to another environment
+
+A link or image destination `<environment>:/absolute/path` (or `<environment>:~/path`) names a file
+on that environment, matched by its label (case, spaces and hyphens do not matter) or its id
+(`packages/shared/src/environmentFileLinks.ts`). The chat chip shows the environment, and the panel,
+embedded images and media previews read the file there; an environment this client has not
+connected says so instead of trying another. A delegated child's reply and a linked sender's message
+arrive with their bare absolute link destinations prefixed this way, and the agent instructions ask
+for the same. The markdown sanitizer would drop these links as unknown URL schemes, so they travel as
+`dataEnvironmentHref` / `dataEnvironmentSrc`.
+
 Operating notes are kept outside this repository.

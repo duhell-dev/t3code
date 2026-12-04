@@ -22492,5 +22492,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["Sur ", ["machine"], ", non connecté ici : ", ["path"]],
+  "4e0dc4ee0a17f89c": ["Sur ", ["machine"], ", non connecté ici"],
+  "5f2dc5793c2b0c48": ["Introuvable sur ", ["machine"]],
+  "bb24375055125bf3": ["Le fichier se trouve sur ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " se trouve sur ",
+    ["machine"],
+    ", qui n’est pas connecté ici. Connectez-le pour ouvrir le fichier."
+  ],
+  "9f6c627aabca2197": "Fichier introuvable",
+  "52abb796972e7aa6": ["Introuvable sur ", ["machine"], " : ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Ouvrez ce message dans son fil pour afficher ",
+    ["path"],
+    " sur ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["Impossible de prévisualiser ce fichier : ", ["path"]],
+  "aefbd715cfbc258a": "Ce fil n’a pas de dossier de projet, les chemins relatifs ne peuvent donc pas être ouverts.",
+  "7e42ba5a68cca2de": "Introuvable"
 }

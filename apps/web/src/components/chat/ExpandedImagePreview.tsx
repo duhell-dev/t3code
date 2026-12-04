@@ -62,7 +62,9 @@ export async function resolveMarkdownMediaPreview(input: {
     workspaceRoot: input.cwd,
     resolvedFilePath: input.resolvedFilePath,
   });
-  if (media === null) return null;
+  if (media === null) {
+    throw new Error(m(msg`This file cannot be previewed: ${{ path: input.source }}`));
+  }
   const { kind, name, reference } = media;
   const relativePath = reference?.kind === "file" ? reference.relativePath : undefined;
 

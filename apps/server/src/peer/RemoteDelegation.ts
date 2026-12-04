@@ -19,6 +19,7 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { qualifyMarkdownHostPaths } from "@t3tools/shared/environmentFileLinks";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -749,6 +750,8 @@ const make = Effect.gen(function* () {
       text += part.text ?? "";
       textOffset = part.textTruncated ? (part.nextTextOffset ?? null) : null;
     }
+    // Paths in the reply name files there; the prefix keeps its links pointing at that machine.
+    text = qualifyMarkdownHostPaths(text, remote.label);
     return {
       text: run === undefined ? text : withExecutedModelNote(text, run.model, run.executedModel),
       executedModel,

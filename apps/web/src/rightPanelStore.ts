@@ -68,6 +68,8 @@ export type RightPanelSurface =
       id: `file:${string}` | `attachment:${string}`;
       kind: "file";
       relativePath: string;
+      /** Another environment the file lives on, when a link named one. */
+      environmentId?: string;
       revealLine: number | null;
       revealRequestId: number;
       attachment?: ChatFileAttachment;
@@ -215,7 +217,12 @@ interface RightPanelStoreState {
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
-  openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  openFile: (
+    ref: ScopedThreadRef,
+    relativePath: string,
+    line?: number,
+    environmentId?: EnvironmentId,
+  ) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
     ref: ScopedThreadRef,
@@ -345,10 +352,13 @@ const fileSurface = (
   relativePath: string,
   revealLine: number | null,
   revealRequestId: number,
+  environmentId?: string,
 ): RightPanelSurface => ({
-  id: `file:${relativePath}`,
+  id:
+    environmentId === undefined ? `file:${relativePath}` : `file:@${environmentId}:${relativePath}`,
   kind: "file",
   relativePath,
+  ...(environmentId === undefined ? {} : { environmentId }),
   revealLine,
   revealRequestId,
 });
@@ -1065,10 +1075,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           }));
         }),
-      openFile: (ref, requestedPath, line) =>
+      openFile: (ref, requestedPath, line, requestedEnvironmentId) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
-            if (requestedPath === ".") {
+            const environmentId =
+              requestedEnvironmentId === ref.environmentId ? undefined : requestedEnvironmentId;
+            if (requestedPath === "." && environmentId === undefined) {
               return upsertSurface(current, singletonSurface("files"));
             }
             // Workspace entry paths use '/', including on Windows.
@@ -1078,15 +1090,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const withoutStandaloneExplorer = current.surfaces.filter(
               (surface) => surface.kind !== "files",
             );
-            const surfaceId = `file:${relativePath}` as const;
-            const existing = withoutStandaloneExplorer.find(
-              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
-                surface.id === surfaceId && surface.kind === "file",
-            );
             const surface = fileSurface(
               relativePath,
               normalizeRevealLine(line),
               ++lastFileRevealRequestId,
+              environmentId,
+            );
+            const existing = withoutStandaloneExplorer.find(
+              (entry): entry is Extract<RightPanelSurface, { kind: "file" }> =>
+                entry.id === surface.id && entry.kind === "file",
             );
             return {
               ...current,

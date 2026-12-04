@@ -3,6 +3,7 @@ import type { Root } from "hast";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 
 import { CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES } from "./codexArtifactTemplates.ts";
+import { isEnvironmentQualifiedHrefShape } from "./environmentFileLinks.ts";
 import {
   isWindowsDrivePathHref,
   normalizeMarkdownLinkDestination,
@@ -155,6 +156,9 @@ export function rehypePreserveImageSourceMeta() {
         node.properties = {
           ...node.properties,
           ...(typeof src === "string" && isWindowsDrivePathHref(src) ? { dataLocalSrc: src } : {}),
+          ...(typeof src === "string" && isEnvironmentQualifiedHrefShape(src)
+            ? { dataEnvironmentSrc: src }
+            : {}),
           ...(typeof title === "string" ? { dataMarkdownTitle: title } : {}),
         };
         for (const key of ["src", "dataDarkSrc", "dataLightSrc"]) {
@@ -193,6 +197,10 @@ export function rehypeNormalizeLocalFileLinks() {
       if (node.type === "element" && node.tagName === "a" && typeof href === "string") {
         const normalized = normalizeLocalFileHref(normalizeUrlScheme(href));
         if (normalized !== href) node.properties = { ...node.properties, href: normalized };
+        // The sanitizer reads the environment name as a URL scheme and would drop the link.
+        if (isEnvironmentQualifiedHrefShape(href)) {
+          node.properties = { ...node.properties, dataEnvironmentHref: href };
+        }
       }
       node.children?.forEach(visit);
     };
@@ -216,12 +224,13 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
     // Spaces typed at the start of a user's line (keepLeadingWhitespace).
     span: [...(defaultSchema.attributes?.span ?? []), "dataLeadingWhitespace"],
     div: [...(defaultSchema.attributes?.div ?? []), ...CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES],
-    a: [...(defaultSchema.attributes?.a ?? []), "dataPullRequestAutolink"],
+    a: [...(defaultSchema.attributes?.a ?? []), "dataPullRequestAutolink", "dataEnvironmentHref"],
     img: [
       ...(defaultSchema.attributes?.img ?? []),
       "dataDarkSrc",
       "dataLightSrc",
       "dataLocalSrc",
+      "dataEnvironmentSrc",
       "dataMarkdownTitle",
       "dataStandalone",
     ],

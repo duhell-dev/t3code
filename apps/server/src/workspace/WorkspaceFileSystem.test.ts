@@ -636,6 +636,27 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         }),
     );
 
+    it.effect.skipIf(!symlinksSupported)(
+      "reads an absolute symlink to another folder with its own folder standing in for a workspace",
+      () =>
+        Effect.gen(function* () {
+          const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const linkDir = yield* makeTempDir;
+          const targetDir = yield* makeTempDir;
+          yield* writeTextFile(targetDir, "x.md", "linked\n");
+          const linkPath = path.join(linkDir, "x.md");
+          yield* fileSystem.symlink(path.join(targetDir, "x.md"), linkPath);
+
+          const result = yield* workspaceFileSystem.readFile({
+            cwd: path.dirname(linkPath),
+            relativePath: linkPath,
+          });
+          expect(result).toMatchObject({ relativePath: linkPath, contents: "linked\n" });
+        }),
+    );
+
     it.effect("drops a multibyte character split by the read limit", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;

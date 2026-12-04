@@ -22093,5 +22093,27 @@
   "08ec49219b8af68b": "Listing this disk image needs more than 128 MB of data.",
   "4759a926847895e6": "This disk image contains more than 100,000 entries.",
   "329513aa4f6f5551": "This disk image uses a compression format that cannot be previewed. Zlib and ADC images are supported.",
-  "9f09c8b236bb151d": "This file is stored compressed and cannot be previewed."
+  "9f09c8b236bb151d": "This file is stored compressed and cannot be previewed.",
+  "a4be021fe9f1ee54": ["On ", ["machine"], ", not connected here: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["On ", ["machine"], ", not connected here"],
+  "5f2dc5793c2b0c48": ["Not found on ", ["machine"]],
+  "bb24375055125bf3": ["File is on ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " is on ",
+    ["machine"],
+    ", which is not connected here. Connect it to open the file."
+  ],
+  "9f6c627aabca2197": "File not found",
+  "52abb796972e7aa6": ["Not found on ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Open this message in its thread to view ",
+    ["path"],
+    " on ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["This file cannot be previewed: ", ["path"]],
+  "aefbd715cfbc258a": "This thread has no project folder, so relative paths cannot be opened.",
+  "7e42ba5a68cca2de": "Not found"
 }

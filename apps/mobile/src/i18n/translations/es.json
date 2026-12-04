@@ -12822,5 +12822,10 @@
   "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
   "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
   "6837963e9a802a65": "Carpeta actual",
-  "645f370925fc8527": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. Los nuevos commits y pull requests de las sesiones de Claude tampoco reciben créditos de agentes."
+  "645f370925fc8527": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. Los nuevos commits y pull requests de las sesiones de Claude tampoco reciben créditos de agentes.",
+  "6f1d1264b2665318": [
+    "Este hilo no tiene carpeta de proyecto para resolver ",
+    ["path"],
+    ". Pide una ruta absoluta."
+  ]
 }

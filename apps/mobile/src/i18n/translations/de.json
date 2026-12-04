@@ -12859,5 +12859,10 @@
   "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
   "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
   "6837963e9a802a65": "Aktueller Ordner",
-  "645f370925fc8527": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Neue Commits und Pull Requests aus Claude-Sitzungen erhalten ebenfalls keine Agenten-Credits."
+  "645f370925fc8527": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Neue Commits und Pull Requests aus Claude-Sitzungen erhalten ebenfalls keine Agenten-Credits.",
+  "6f1d1264b2665318": [
+    "Dieser Thread hat keinen Projektordner, um ",
+    ["path"],
+    " aufzulösen. Bitte um einen absoluten Pfad."
+  ]
 }

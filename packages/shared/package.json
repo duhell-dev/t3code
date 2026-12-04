@@ -603,6 +603,10 @@
       "types": "./src/threadSearch.ts",
       "import": "./src/threadSearch.ts"
     },
+    "./environmentFileLinks": {
+      "types": "./src/environmentFileLinks.ts",
+      "import": "./src/environmentFileLinks.ts"
+    },
     "./markdownLinks": {
       "types": "./src/markdownLinks.ts",
       "import": "./src/markdownLinks.ts"

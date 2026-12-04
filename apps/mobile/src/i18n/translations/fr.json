@@ -12867,5 +12867,10 @@
   "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
   "6837963e9a802a65": "Dossier actuel",
-  "645f370925fc8527": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Les nouveaux commits et pull requests des sessions Claude ne reçoivent pas non plus de crédit d’agent."
+  "645f370925fc8527": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Les nouveaux commits et pull requests des sessions Claude ne reçoivent pas non plus de crédit d’agent.",
+  "6f1d1264b2665318": [
+    "Ce fil n’a pas de dossier de projet pour résoudre ",
+    ["path"],
+    ". Demandez un chemin absolu."
+  ]
 }

@@ -123,6 +123,12 @@ import {
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
+import { EnvironmentFileLinkChip } from "./chat/EnvironmentFileLink";
+import {
+  readEnvironmentName,
+  useEnvironmentFileLink,
+  useEnvironmentReach,
+} from "../environmentFileLinks";
 import { recordVisitForThread } from "../browserHistoryStore";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import {
@@ -676,20 +682,28 @@ function useChatMarkdownState(
     source: string,
     resolvedFilePath?: string,
     clickedImage?: HTMLImageElement | null,
+    otherEnvironmentId?: EnvironmentId,
   ) => {
     const requestId = ++mediaRequestId.current;
+    const mediaEnvironmentId = otherEnvironmentId ?? environmentId;
     void resolveMarkdownMediaPreview({
       source,
       resolvedFilePath,
-      cwd,
-      threadRef,
+      cwd: otherEnvironmentId === undefined ? cwd : undefined,
+      threadRef:
+        threadRef && otherEnvironmentId !== undefined
+          ? { ...threadRef, environmentId: otherEnvironmentId }
+          : threadRef,
       // Read the connection on click; reconnect replaces it, and subscriptions would refresh every markdown
       // context.
       httpBaseUrl:
-        environmentId === null ? undefined : readPreparedConnection(environmentId)?.httpBaseUrl,
+        mediaEnvironmentId === null
+          ? undefined
+          : readPreparedConnection(mediaEnvironmentId)?.httpBaseUrl,
       createAssetUrl,
       onOpenFile: threadRef
-        ? (path) => useRightPanelStore.getState().openFile(threadRef, path)
+        ? (path) =>
+            useRightPanelStore.getState().openFile(threadRef, path, undefined, otherEnvironmentId)
         : undefined,
     }).then(
       (preview) => {
@@ -707,7 +721,9 @@ function useChatMarkdownState(
         let description =
           thrownErrorMessage(error, m) ??
           gt`The file could not be loaded. It may have been moved or deleted.`;
-        if (
+        if (otherEnvironmentId !== undefined && isAssetNotFoundError(error)) {
+          description = gt`The file was not found on ${{ machine: readEnvironmentName(otherEnvironmentId, otherEnvironmentId) }} at ${{ path: error.checkedPath ?? source }}.`;
+        } else if (
           isAssetNotFoundError(error) &&
           error.resource._tag === "media-file" &&
           environmentId !== null
@@ -1311,6 +1327,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
   },
   a: function MarkdownAnchor({ node, href, children, title: _title, ...props }) {
     const gt = useGT();
+    const environmentHref = node?.properties?.dataEnvironmentHref;
+    const environmentFileLink = useEnvironmentFileLink(
+      typeof environmentHref === "string" ? environmentHref : null,
+    );
     const {
       canOperateHost,
       canOperatePreview,
@@ -1337,6 +1357,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       updateThreadPullRequestLink,
       fileLinkChip,
       renderContextReference,
+      resolvedTheme,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
     const citation = href ? parseAssistantCitationHref(href) : null;
@@ -1346,6 +1367,32 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const trailing = after !== undefined && CITATION_ENDS_BLOCK.test(text.slice(after));
     if (citation) {
       return <AssistantCitationEmbed citation={citation} leading={leading} trailing={trailing} />;
+    }
+    if (environmentFileLink && typeof environmentHref === "string") {
+      const written = nodeToPlainText(children);
+      const copy = `[${(written || environmentFileLink.path).replace(/[\\[\]]/g, "\\$&")}](${environmentHref})`;
+      const chip = (
+        <EnvironmentFileLinkChip
+          link={environmentFileLink}
+          copyMarkdown={copy}
+          threadRef={threadRef}
+          theme={resolvedTheme}
+          onOpenMedia={(path, mediaEnvironmentId) =>
+            openMarkdownMedia(path, path, null, mediaEnvironmentId)
+          }
+        />
+      );
+      return !written ||
+        written === environmentHref ||
+        written === environmentFileLink.path ||
+        written.endsWith(`/${environmentFileLink.path.split("/").at(-1)}`) ? (
+        chip
+      ) : (
+        <span data-markdown-copy={copy}>
+          <span className="whitespace-normal">{children} </span>
+          {chip}
+        </span>
+      );
     }
     const threadLink = href ? parseThreadLinkHref(href) : null;
     if (threadLink) {
@@ -1684,6 +1731,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
     );
   },
   img: function MarkdownImage({ node, title, src, alt, ...props }) {
+    const gt = useGT();
+    const environmentSrc = node?.properties?.dataEnvironmentSrc;
+    const environmentFileLink = useEnvironmentFileLink(
+      typeof environmentSrc === "string" ? environmentSrc : null,
+    );
+    const environmentReach = useEnvironmentReach(
+      environmentFileLink?.environmentId,
+      environmentFileLink?.environmentName,
+    );
     const {
       expandMedia,
       cwd,
@@ -1716,6 +1772,44 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const copyMarkdown = markdownImageCopy(altText, srcString, authoredTitle);
     const { className, style: _style, width, height, ...imageProps } = props;
     const authoredSizeStyle = authoredImageSizeStyle(width, height);
+    if (environmentFileLink && typeof environmentSrc === "string") {
+      const environmentCopy = markdownImageCopy(altText, environmentSrc, authoredTitle);
+      const path = environmentFileLink.path;
+      const environmentMediaKind = mediaKindFromPath(path);
+      if (environmentMediaKind !== "image" && environmentMediaKind !== "video") {
+        return (
+          <EnvironmentFileLinkChip
+            link={environmentFileLink}
+            copyMarkdown={environmentCopy}
+            threadRef={threadRef}
+            theme={resolvedTheme}
+          />
+        );
+      }
+      if (!environmentFileLink.environmentId || !environmentReach.connected || !threadRef) {
+        return (
+          <ChatMarkdownImageFallback
+            alt={altText}
+            copyMarkdown={environmentCopy}
+            kind={environmentMediaKind}
+            detail={gt`On ${{ machine: environmentReach.name }}, not connected here: ${{ path }}`}
+          />
+        );
+      }
+      return (
+        <ChatMarkdownAssetImage
+          environmentId={environmentFileLink.environmentId as EnvironmentId}
+          resource={{ _tag: "media-file", threadId: threadRef.threadId, path }}
+          alt={altText}
+          kind={environmentMediaKind}
+          copyMarkdown={environmentCopy}
+          standalone={standalone}
+          style={authoredSizeStyle}
+          location={path}
+          onImageExpand={imageExpand}
+        />
+      );
+    }
     const imageSource = classifyMarkdownImageSource(classifiedSrc, imageBaseDir ?? cwd);
     const mediaKind = mediaKindFromPath(classifiedSrc);
     if (mediaKind === "audio") {
@@ -1865,6 +1959,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
           style={authoredSizeStyle}
           workspaceRoot={cwd}
           workspaceMutationId={workspaceMutationId}
+          location={imageSource.path}
           onImageExpand={imageExpand}
         />
       );

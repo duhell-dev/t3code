@@ -24001,5 +24001,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["Na ", ["machine"], ", tutaj niepołączone: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["Na ", ["machine"], ", tutaj niepołączone"],
+  "5f2dc5793c2b0c48": ["Nie znaleziono na ", ["machine"]],
+  "bb24375055125bf3": ["Plik jest na ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " jest na ",
+    ["machine"],
+    ", które nie jest tutaj połączone. Połącz je, aby otworzyć plik."
+  ],
+  "9f6c627aabca2197": "Nie znaleziono pliku",
+  "52abb796972e7aa6": ["Nie znaleziono na ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Otwórz tę wiadomość w jej wątku, aby zobaczyć ",
+    ["path"],
+    " na ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["Nie można wyświetlić podglądu tego pliku: ", ["path"]],
+  "aefbd715cfbc258a": "Ten wątek nie ma folderu projektu, więc nie można otwierać ścieżek względnych.",
+  "7e42ba5a68cca2de": "Nie znaleziono"
 }

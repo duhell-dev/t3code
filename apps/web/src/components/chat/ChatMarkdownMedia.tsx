@@ -13,6 +13,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
+import { useEnvironmentReach } from "../../environmentFileLinks";
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
@@ -427,10 +428,13 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
   readonly fallbackSrc?: string | undefined;
   readonly workspaceRoot?: string | undefined;
   readonly workspaceMutationId?: string | null | undefined;
+  /** The host path, named with its environment when the file cannot be shown. */
+  readonly location?: string | undefined;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
 }) {
   const gt = useGT();
   const resource = props.resource;
+  const environmentReach = useEnvironmentReach(props.environmentId);
   const threadWorkspaceMutationId = use(WorkspaceMutationIdContext);
   const workspaceMutationId = props.workspaceMutationId ?? threadWorkspaceMutationId;
   const assetUrl = useAssetUrlState(
@@ -452,7 +456,11 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
     fallbackSrc === undefined;
   const unavailableDetail = missingFileAccess
     ? gt`This connection cannot read host files. Pair again with a new link to view it.`
-    : undefined;
+    : props.location === undefined
+      ? undefined
+      : environmentReach.name
+        ? `${environmentReach.name}: ${props.location}`
+        : props.location;
   const src =
     assetUrl._tag === "Success"
       ? assetUrl.url + (props.srcFragment ?? "")

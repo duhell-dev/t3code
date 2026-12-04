@@ -13858,5 +13858,10 @@
   "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
   "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
   "6837963e9a802a65": "Bieżący folder",
-  "645f370925fc8527": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Nowe commity i pull requesty z sesji Claude również nie otrzymują wpisów o autorstwie agenta."
+  "645f370925fc8527": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Nowe commity i pull requesty z sesji Claude również nie otrzymują wpisów o autorstwie agenta.",
+  "6f1d1264b2665318": [
+    "Ten wątek nie ma folderu projektu, by rozwiązać ",
+    ["path"],
+    ". Poproś o ścieżkę bezwzględną."
+  ]
 }

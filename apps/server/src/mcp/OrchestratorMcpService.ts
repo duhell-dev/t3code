@@ -70,6 +70,7 @@ import {
   SECRET_REQUEST_OUTDATED_CLIENT_PLACEHOLDER,
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
+import { qualifyMarkdownHostPaths } from "@t3tools/shared/environmentFileLinks";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -151,6 +152,7 @@ import {
 } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -1460,6 +1462,12 @@ function timelineItemsWithinBudget(
     ? { items: items.toReversed(), start: inputs.length - items.length }
     : { items, start: 0 };
 }
+
+/** A peer link signs in as `T3 Code · <its label>`, so its sender's paths can name that machine. */
+const linkedSenderEnvironmentLabel = (clientLabel: string) =>
+  clientLabel.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX)
+    ? clientLabel.slice(PeerLinks.LINK_CLIENT_NAME_PREFIX.length).trim() || undefined
+    : undefined;
 
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
@@ -4035,7 +4043,14 @@ const make = Effect.gen(function* () {
             ? { linkedSender: scope.client.senderThread }
             : {}),
           messageId,
-          text: input.message,
+          text:
+            parent === undefined && scope.client?.senderThread !== undefined
+              ? qualifyMarkdownHostPaths(
+                  input.message,
+                  linkedSenderEnvironmentLabel(scope.client.label) ??
+                    scope.client.senderThread.environmentId,
+                )
+              : input.message,
           attachments: [],
           mode,
           ...(input.freshContext ? { freshContext: true } : {}),

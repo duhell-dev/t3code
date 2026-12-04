@@ -22383,5 +22383,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["En ", ["machine"], ", no conectado aquí: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["En ", ["machine"], ", no conectado aquí"],
+  "5f2dc5793c2b0c48": ["No encontrado en ", ["machine"]],
+  "bb24375055125bf3": ["El archivo está en ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " está en ",
+    ["machine"],
+    ", que no está conectado aquí. Conéctalo para abrir el archivo."
+  ],
+  "9f6c627aabca2197": "Archivo no encontrado",
+  "52abb796972e7aa6": ["No encontrado en ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Abre este mensaje en su hilo para ver ",
+    ["path"],
+    " en ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["No se puede previsualizar este archivo: ", ["path"]],
+  "aefbd715cfbc258a": "Este hilo no tiene carpeta de proyecto, así que no se pueden abrir rutas relativas.",
+  "7e42ba5a68cca2de": "No encontrado"
 }

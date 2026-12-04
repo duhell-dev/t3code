@@ -12,6 +12,11 @@ import type {
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import {
+  HostFileSurfaceGate,
+  hostFileSurfaceTarget,
+  NoWorkspaceFileNotice,
+} from "./HostFileSurfaceNotice";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -37,6 +42,7 @@ const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const NO_EDITORS: ReadonlyArray<EditorId> = [];
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -272,7 +278,51 @@ export function RightPanelSurfaceContent(props: {
     case "file": {
       const files = props.files;
       const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
+      const hasWorkspace = files.projectName !== null && Boolean(files.workspaceRoot);
+      const hostFile = hostFileSurfaceTarget({
+        surface,
+        threadEnvironmentId: props.environmentId,
+        hasWorkspace,
+      });
+      if (hostFile !== null) {
+        const openHere = (relativePath: string) =>
+          useRightPanelStore
+            .getState()
+            .openFile(threadRef, relativePath, undefined, hostFile.environmentId);
+        return (
+          <HostFileSurfaceGate environmentId={hostFile.environmentId} path={hostFile.path}>
+            {(environmentName) => (
+              <Suspense fallback={null}>
+                <FilePreviewPanel
+                  key={`${hostFile.environmentId}:host:${hostFile.cwd}`}
+                  environmentId={hostFile.environmentId}
+                  cwd={hostFile.cwd}
+                  projectName={environmentName}
+                  threadRef={{ ...threadRef, environmentId: hostFile.environmentId }}
+                  composerDraftTarget={props.composerDraftTarget}
+                  keybindings={props.keybindings}
+                  availableEditors={NO_EDITORS}
+                  openInShortcutEnabled={visible}
+                  relativePath={hostFile.path}
+                  revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
+                  revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+                  onOpenFile={openHere}
+                  onNavigateFolder={(relativePath) => openHere(relativePath)}
+                  folderTrail={undefined}
+                  onPendingChange={files.onPendingChange}
+                  selectedFilePending={files.pendingSurfaceIds.has(surface.id)}
+                  workspaceMutationId={props.workspaceMutationId}
+                />
+              </Suspense>
+            )}
+          </HostFileSurfaceGate>
+        );
+      }
+      if (!attachment && !hasWorkspace) {
+        return (
+          <NoWorkspaceFileNotice path={surface.kind === "file" ? surface.relativePath : null} />
+        );
+      }
       return (
         <Suspense fallback={null}>
           <FilePreviewPanel

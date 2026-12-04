@@ -22247,5 +22247,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["På ", ["machine"], ", inte ansluten här: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["På ", ["machine"], ", inte ansluten här"],
+  "5f2dc5793c2b0c48": ["Hittades inte på ", ["machine"]],
+  "bb24375055125bf3": ["Filen finns på ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " finns på ",
+    ["machine"],
+    ", som inte är ansluten här. Anslut den för att öppna filen."
+  ],
+  "9f6c627aabca2197": "Filen hittades inte",
+  "52abb796972e7aa6": ["Hittades inte på ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Öppna meddelandet i sin tråd för att visa ",
+    ["path"],
+    " på ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["Filen kan inte förhandsgranskas: ", ["path"]],
+  "aefbd715cfbc258a": "Tråden har ingen projektmapp, så relativa sökvägar kan inte öppnas.",
+  "7e42ba5a68cca2de": "Hittades inte"
 }

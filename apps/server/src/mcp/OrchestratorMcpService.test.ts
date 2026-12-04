@@ -6087,7 +6087,7 @@ describe("OrchestratorMcpService thread lookup", () => {
         ...client,
         client: {
           sessionId: "link-a",
-          label: "A",
+          label: "T3 Code · workstation",
           access: "full-access",
           linked: true,
           ...(senderThread === undefined ? {} : { senderThread }),
@@ -6099,7 +6099,10 @@ describe("OrchestratorMcpService thread lookup", () => {
           const sent = yield* Ref.make(0);
           yield* Effect.gen(function* () {
             const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
-            yield* mcp.sendToThread(scope, { threadId: target.id, message: "hello" });
+            yield* mcp.sendToThread(scope, {
+              threadId: target.id,
+              message: "hello [x](/tmp/x.png) /tmp/plain",
+            });
           }).pipe(
             Effect.provide(
               service([target], sent, {
@@ -6120,7 +6123,11 @@ describe("OrchestratorMcpService thread lookup", () => {
       const fromLink = yield* sendAs(linked(sender));
       assert.deepStrictEqual(fromLink?.linkedSender, sender);
       assert.isUndefined(fromLink?.senderThreadId);
-      assert.isUndefined((yield* sendAs(linked()))?.linkedSender);
+      // Its paths name files on the sender's machine.
+      assert.equal(fromLink?.text, "hello [x](workstation:/tmp/x.png) /tmp/plain");
+      const unlinked = yield* sendAs(linked());
+      assert.isUndefined(unlinked?.linkedSender);
+      assert.equal(unlinked?.text, "hello [x](/tmp/x.png) /tmp/plain");
     }),
   );
 

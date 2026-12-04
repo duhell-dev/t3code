@@ -3390,7 +3390,7 @@ export const layerWsRpc = (
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.
               (input.resource._tag === "media-file" &&
-                path.isAbsolute(input.resource.path) &&
+                (path.isAbsolute(input.resource.path) || input.resource.path.startsWith("~/")) &&
                 !isNetworkPath(input.resource.path))
             ) {
               return yield* issueAssetUrl({ resource: input.resource });

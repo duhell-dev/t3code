@@ -22451,5 +22451,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["Auf ", ["machine"], ", hier nicht verbunden: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["Auf ", ["machine"], ", hier nicht verbunden"],
+  "5f2dc5793c2b0c48": ["Nicht gefunden auf ", ["machine"]],
+  "bb24375055125bf3": ["Datei liegt auf ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " liegt auf ",
+    ["machine"],
+    ", hier nicht verbunden. Verbinde den Rechner, um die Datei zu öffnen."
+  ],
+  "9f6c627aabca2197": "Datei nicht gefunden",
+  "52abb796972e7aa6": ["Nicht gefunden auf ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Öffne diese Nachricht in ihrem Thread, um ",
+    ["path"],
+    " auf ",
+    ["machine"],
+    " anzusehen."
+  ],
+  "5567ba5f3873663b": ["Für diese Datei gibt es keine Vorschau: ", ["path"]],
+  "aefbd715cfbc258a": "Dieser Thread hat keinen Projektordner, daher lassen sich relative Pfade nicht öffnen.",
+  "7e42ba5a68cca2de": "Nicht gefunden"
 }

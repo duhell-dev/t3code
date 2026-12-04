@@ -152,6 +152,7 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  Alert,
   Image,
   ScrollView,
   Platform,
@@ -3546,7 +3547,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const presentation = resolveMarkdownLinkPresentation(href);
     if (presentation.kind === "file") {
       const path = resolveFileLinkPath(props.workspaceRoot, presentation.path);
-      if (path === null) return;
+      if (path === null) {
+        Alert.alert(
+          gt`File unavailable`,
+          gt`This thread has no project folder to resolve ${{ path: presentation.path }}. Ask for an absolute path.`,
+        );
+        return;
+      }
       void findFileLinkTarget(presentation.path, path, request.signal, reply).then((target) => {
         if (request.signal.aborted) return;
         void Haptics.selectionAsync();

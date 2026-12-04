@@ -1,5 +1,6 @@
 import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { useFileMetadata } from "../../hooks/useFileMetadata";
+import { useEnvironmentReach, useHostFileMissing } from "../../environmentFileLinks";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import {
@@ -84,6 +85,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const gt = useGT();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
   const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
+  const missing = useHostFileMissing(environmentId, iconPath);
+  const environmentReach = useEnvironmentReach(environmentId);
   const handleOpenInEditor = () => {
     if (!onOpen) {
       return;
@@ -343,12 +346,19 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   });
   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
 
-  const tooltipContent = (
+  const tooltipContent = missing ? (
+    <>
+      {environmentReach.name
+        ? gt`Not found on ${{ machine: environmentReach.name }}`
+        : gt`Not found`}
+      {` · ${targetPath}`}
+    </>
+  ) : (
     <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
   );
   const sharedTooltip = useSharedTooltip({
     render: () => tooltipContent,
-    contentKey: `${iconPath}\u0000${targetPath}`,
+    contentKey: `${iconPath}\u0000${targetPath}\u0000${missing}`,
     variant: "code",
   });
   const chip = hasPrimaryAction ? (
@@ -357,7 +367,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       kind={chipKind}
       dir="ltr"
       render={<a href={href} />}
-      className={MARKDOWN_FILE_LINK_CLASS_NAME}
+      className={cn(MARKDOWN_FILE_LINK_CLASS_NAME, missing && "opacity-60")}
+      data-file-missing={missing || undefined}
       data-markdown-copy={copyMarkdown}
       onClick={(event) => {
         event.preventDefault();
@@ -397,7 +408,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       render={<button type="button" />}
       aria-label={gt`File options for ${{ label }}`}
       aria-haspopup="menu"
-      className={cn(MARKDOWN_FILE_LINK_CLASS_NAME, "select-text")}
+      className={cn(MARKDOWN_FILE_LINK_CLASS_NAME, "select-text", missing && "opacity-60")}
+      data-file-missing={missing || undefined}
       data-markdown-copy={copyMarkdown}
       onClick={handleContextMenu}
       onContextMenu={handleContextMenu}

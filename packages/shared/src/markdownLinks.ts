@@ -941,7 +941,10 @@ function blankCodeBlocks(text: string): string {
 
 // Labels may nest balanced brackets (`[the [docs] guide](...)`), and the composer escapes them
 // (`[\[id\].tsx](...)`), so `\[` and `\]` never count. A blank line ends the paragraph and its labels.
-function visitLinkTails(text: string, visit: (href: string, from: number, to: number) => void) {
+function visitLinkTails(
+  text: string,
+  visit: (href: string, from: number, to: number, hrefStart: number) => void,
+) {
   const markdown = blankCodeBlocks(text);
   const scanDestination = markdownLinkDestinationScanner(markdown);
   const paragraphEnd = markdownRunEndFinder(markdown, /\n[ \t\r]*\n/g);
@@ -977,7 +980,7 @@ function visitLinkTails(text: string, visit: (href: string, from: number, to: nu
       if (!image) openers.length = 0;
       bracket.lastIndex = destination.end;
       const href = markdown.slice(destination.hrefStart, destination.hrefEnd);
-      visit(href, match.index + 1, destination.end);
+      visit(href, match.index + 1, destination.end, destination.hrefStart);
     }
   }
 }
@@ -988,6 +991,17 @@ export function extractMarkdownLinkHrefs(text: string): string[] {
     if (href) hrefs.push(href);
   });
   return hrefs;
+}
+
+/** Each link and image destination outside code, with its offsets in `text`. */
+export function markdownLinkDestinationRanges(
+  text: string,
+): Array<{ readonly href: string; readonly start: number; readonly end: number }> {
+  const ranges: Array<{ href: string; start: number; end: number }> = [];
+  visitLinkTails(normalizeLoneCarriageReturns(text), (href, _from, _to, start) => {
+    if (href) ranges.push({ href, start, end: start + href.length });
+  });
+  return ranges;
 }
 
 export function resolveMarkdownFileLinkTarget(

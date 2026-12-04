@@ -1408,12 +1408,13 @@ it.effect(
           1,
         );
 
-        yield* Ref.set(thread.reply, "All 412 tests pass on the box.");
+        yield* Ref.set(thread.reply, "All 412 tests pass on the box: [log](/tmp/box.log).");
         yield* Ref.set(thread.status, "completed");
         yield* Deferred.succeed(thread.finished, undefined);
+        // Its paths name files on the box, so the reply's links say so.
         expect(yield* taskResult(a, delegated.taskId)).toMatchObject({
           status: "completed",
-          result: "All 412 tests pass on the box.",
+          result: "All 412 tests pass on the box: [log](Box:/tmp/box.log).",
         });
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),

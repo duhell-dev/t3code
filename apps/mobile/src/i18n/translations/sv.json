@@ -12687,5 +12687,10 @@
   "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
   "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
   "6837963e9a802a65": "Nuvarande mapp",
-  "645f370925fc8527": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Nya commits och pull requests från Claude-sessioner får inte heller någon agentmedförfattare."
+  "645f370925fc8527": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Nya commits och pull requests från Claude-sessioner får inte heller någon agentmedförfattare.",
+  "6f1d1264b2665318": [
+    "Tråden har ingen projektmapp för att lösa ",
+    ["path"],
+    ". Be om en absolut sökväg."
+  ]
 }

@@ -22397,5 +22397,27 @@
     ]
   ],
   "f3dda4dd61f93d0b": "Dismiss what's new",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "a4be021fe9f1ee54": ["Em ", ["machine"], ", não conectado aqui: ", ["path"]],
+  "4e0dc4ee0a17f89c": ["Em ", ["machine"], ", não conectado aqui"],
+  "5f2dc5793c2b0c48": ["Não encontrado em ", ["machine"]],
+  "bb24375055125bf3": ["O arquivo está em ", ["machine"]],
+  "80e7b60f2ae2aec0": [
+    ["path"],
+    " está em ",
+    ["machine"],
+    ", que não está conectado aqui. Conecte-o para abrir o arquivo."
+  ],
+  "9f6c627aabca2197": "Arquivo não encontrado",
+  "52abb796972e7aa6": ["Não encontrado em ", ["machine"], ": ", ["path"]],
+  "1c089c2ebe085d2c": [
+    "Abra esta mensagem na conversa para ver ",
+    ["path"],
+    " em ",
+    ["machine"],
+    "."
+  ],
+  "5567ba5f3873663b": ["Não é possível visualizar este arquivo: ", ["path"]],
+  "aefbd715cfbc258a": "Esta conversa não tem pasta de projeto, então caminhos relativos não podem ser abertos.",
+  "7e42ba5a68cca2de": "Não encontrado"
 }
