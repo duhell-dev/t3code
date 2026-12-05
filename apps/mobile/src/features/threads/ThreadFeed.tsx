@@ -266,7 +266,7 @@ import {
   type ThreadFeedLatestRun,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   historyGapSeamsByRow,
   type ThreadHistoryGapSeam,
@@ -2243,6 +2243,7 @@ function renderFeedEntry(
         themeAppearance={props.themeAppearance}
         toolSurface={entry.toolSurface}
         toolIcon={entry.toolIcon}
+        toolSourceKey={entry.toolSourceKey}
         summaryToolIcon={entry.summaryToolIcon}
         hasFailure={entry.hasFailure}
         shimmer={entry.shimmer}
