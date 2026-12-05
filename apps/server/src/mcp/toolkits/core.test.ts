@@ -88,17 +88,30 @@ const decodeThreadSearchResult = Schema.decodeUnknownEffect(
   ThreadToolkit.tools.t3_thread_search.successSchema,
 );
 
-const layerThreadToolkit = McpHttpServer.layerThreadToolkit.pipe(
-  Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
-  Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
-  Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-  Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
-  Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
-  // Tool analytics read the registry whenever one is present.
-  Layer.provide(
-    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-  ),
-);
+/** Instances t3_thread_configure resolves names in; other tests see an empty registry. */
+const configurableProviders = [
+  { instanceId: "codex", driver: "codex" },
+  { instanceId: "claude", driver: "claudeAgent", displayName: "Main Claude" },
+  { instanceId: "claude-second", driver: "claudeAgent", displayName: "Second Claude" },
+  { instanceId: "claude-third", driver: "claudeAgent", displayName: "Spare" },
+  { instanceId: "claude-fourth", driver: "claudeAgent", displayName: "spare" },
+  { instanceId: "acp-agent", driver: "acp" },
+].map((provider) => ({ ...provider, models: [] }) as never);
+
+const layerThreadToolkitWith = (providers: ReadonlyArray<never>) =>
+  McpHttpServer.layerThreadToolkit.pipe(
+    Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
+    Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
+    Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+    Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+    Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+    // Tool analytics read the registry whenever one is present.
+    Layer.provide(
+      Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed(providers) }),
+    ),
+  );
+const layerThreadToolkit = layerThreadToolkitWith([]);
+const layerConfigurableThreadToolkit = layerThreadToolkitWith(configurableProviders);
 
 const threadId = ThreadId.make("mcp-core-thread");
 const scope: McpInvocationContext.McpInvocationScope = {
@@ -1079,7 +1092,7 @@ it.effect(
       expect(commands.at(-1)).toMatchObject({ type: "provider.switch", modelSelection: next });
     }).pipe(
       Effect.provide(
-        layerThreadToolkit.pipe(
+        layerConfigurableThreadToolkit.pipe(
           Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
           Layer.provide(NodeCrypto.layer),
           Layer.provide(
@@ -1205,7 +1218,88 @@ it.effect("only a full-access client may change a thread's own agent mode", () =
     expect(picks).toHaveLength(2);
   }).pipe(
     Effect.provide(
-      layerThreadToolkit.pipe(
+      layerConfigurableThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
+      ),
+    ),
+  ),
+);
+
+it.effect("t3_thread_configure takes a provider instance by display name, in any case", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const picks: Array<unknown> = [];
+    const configure = (instanceId: string) =>
+      server
+        .callTool({
+          name: "t3_thread_configure",
+          arguments: {
+            threadId: "named-thread",
+            modelSelection: { instanceId, model: "claude-opus-5-5" },
+          },
+        })
+        .pipe(
+          Effect.provideService(
+            McpInvocationContext.McpInvocationContext,
+            clientScope("full-access"),
+          ),
+          Effect.provideService(McpSchema.McpServerClient, client),
+          Effect.provideService(
+            ThreadManagement.ThreadManagementService,
+            ThreadManagement.ThreadManagementService.of({
+              getThreadShell: () =>
+                Effect.succeed({
+                  id: ThreadId.make("named-thread"),
+                  projectId: "project",
+                  runtimeMode: "full-access",
+                  interactionMode: "default",
+                  deletedAt: null,
+                } as never),
+              getProjectThreadRecords: () =>
+                Effect.succeed({
+                  thread: {
+                    id: ThreadId.make("named-thread"),
+                    projectId: "project",
+                    providerInstanceId: "claude",
+                    modelSelection: { instanceId: "claude", model: "claude-opus-5-5" },
+                    runtimeMode: "full-access",
+                    interactionMode: "default",
+                    deletedAt: null,
+                  },
+                  runs: [],
+                  messages: [],
+                } as never),
+              dispatch: (command: { readonly modelSelection?: unknown }) =>
+                Effect.sync(() => {
+                  picks.push(command.modelSelection);
+                  return { sequence: 7 } as never;
+                }),
+            } as never),
+          ),
+        );
+
+    expect((yield* configure("second CLAUDE")).isError).toBe(false);
+    expect((yield* configure("claude-second")).isError).toBe(false);
+    expect(picks).toEqual([
+      { instanceId: "claude-second", model: "claude-opus-5-5" },
+      { instanceId: "claude-second", model: "claude-opus-5-5" },
+    ]);
+
+    const missing = declaredFailure(yield* configure("Nobody"));
+    expect(missing).toMatchObject({ code: "provider_unavailable" });
+    expect(missing.message).toContain('No provider instance here is named "Nobody"');
+    expect(missing.message).toContain('"Second Claude" (claude-second)');
+    expect(missing.message).toContain("acp-agent");
+
+    const ambiguous = declaredFailure(yield* configure("SPARE"));
+    expect(ambiguous).toMatchObject({ code: "provider_unavailable" });
+    expect(ambiguous.message).toContain('"Spare" (claude-third), "spare" (claude-fourth)');
+    expect(picks).toHaveLength(2);
+  }).pipe(
+    Effect.provide(
+      layerConfigurableThreadToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
         Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),

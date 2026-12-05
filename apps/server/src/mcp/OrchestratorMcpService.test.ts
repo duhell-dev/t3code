@@ -2746,6 +2746,92 @@ describe("OrchestratorMcpService provider resolution", () => {
     }),
   );
 
+  it.effect("delegates to a provider instance named by its display name, in any case", () =>
+    Effect.gen(function* () {
+      const model = "gpt-5.4";
+      const named = (instanceId: string, displayName: string): ServerProvider => ({
+        ...providerSnapshot({
+          instanceId: ProviderInstanceId.make(instanceId),
+          driver: ProviderDriverKind.make("codex"),
+        }),
+        displayName,
+        models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
+      });
+      const work = named("codex-work", "Work Plan");
+      const team = named("codex-team", "Team Plan");
+      const commands: Array<unknown> = [];
+      const task = {
+        id: taskId,
+        threadId: parentThreadId,
+        origin: "app_owned",
+        childThreadId,
+        providerInstanceId: team.instanceId,
+        model,
+        status: "running",
+        result: null,
+      };
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          hasReceipt: () => Effect.succeed(false),
+          getThreadRecords: (threadId) =>
+            Effect.succeed(
+              threadId === parentThreadId
+                ? parentProjection(commands.length > 0 ? [task] : [])
+                : childProjection,
+            ),
+          dispatch: (command) =>
+            Effect.sync(() => {
+              commands.push(command);
+              return {
+                sequence: 1,
+                storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
+              } as never;
+            }),
+        }),
+        ServerSettings.layerTest(),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Effect.succeed([work, team]),
+          refreshInstance: () => Effect.succeed([work, team]),
+        }),
+        adapterRegistryLayer([work.instanceId, team.instanceId]),
+        Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const unknown = yield* Effect.flip(
+          service.delegateTask(scope, {
+            task: "Review the change.",
+            target: { providerInstanceId: "Guest Plan", model },
+            mode: "async",
+          }),
+        );
+        assert.equal(unknown.code, "provider_unavailable");
+        assert.include(
+          unknown.message,
+          'Instances here: "Work Plan" (codex-work), "Team Plan" (codex-team).',
+        );
+        assert.deepEqual(commands, []);
+
+        const result = yield* service.delegateTask(scope, {
+          task: "Review the change.",
+          target: { providerInstanceId: "team PLAN", model },
+          mode: "async",
+          clientRequestId: "named-instance",
+        });
+        assert.equal(result.providerInstanceId, team.instanceId);
+        assert.deepEqual((commands[0] as { modelSelection: unknown }).modelSelection, {
+          instanceId: team.instanceId,
+          model,
+        });
+      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
+    }),
+  );
+
   it.effect("gives a worktree child in a project whose folder holds several repositories", () =>
     Effect.gen(function* () {
       // A plain project folder: Git finds no repository at its root, only in a/ and b/.

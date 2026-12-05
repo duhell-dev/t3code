@@ -9,6 +9,7 @@ import {
   type ModelSelection,
   NodeId,
   type OrchestrationV2Run,
+  type OrchestratorMcpInventoryResult,
   type OrchestratorMcpThreadReadInput,
   ProjectId,
   ProviderDriverKind,
@@ -650,7 +651,8 @@ const boxToolkitLayer = (thread: BoxThread) => {
     Layer.provide(layerBoxThreads),
     Layer.provide(layerBoxLaunches),
     Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
-    Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+    // The box answers t3_inventory for itself, under its own label.
+    Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({ label: Effect.succeed(box.label) })),
     Layer.provide(
       Layer.merge(
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
@@ -673,7 +675,7 @@ const boxToolkitLayer = (thread: BoxThread) => {
     ),
     Layer.provide(
       Layer.mock(ProviderRegistry.ProviderRegistry)({
-        getProviders: Effect.succeed([boxClaude]),
+        getProviders: Effect.succeed([boxClaude, boxCodex]),
       }),
     ),
     Layer.provide(
@@ -719,7 +721,7 @@ const mcpClient = McpSchema.McpServerClient.of({
   getClient: Effect.die("unused"),
 });
 
-/** The box's only provider: a Claude instance, under its own id. */
+/** The box's Claude instance, under its own id. */
 const boxClaude: ServerProvider = {
   instanceId: ProviderInstanceId.make("claude-box"),
   driver: ProviderDriverKind.make("claudeAgent"),
@@ -734,6 +736,15 @@ const boxClaude: ServerProvider = {
   ],
   slashCommands: [],
   skills: [],
+};
+
+/** The box's Codex instance, under the id the laptop's own Codex has too. */
+const boxCodex: ServerProvider = {
+  ...boxClaude,
+  instanceId,
+  driver,
+  displayName: "Box Codex",
+  models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
 };
 
 const adapter = {
@@ -836,7 +847,11 @@ const makeLaptop = (
       Layer.provide(
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
       ),
-      Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+      Layer.provide(
+        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          list: () => Effect.succeed([instanceId]),
+        }),
+      ),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
@@ -1523,6 +1538,102 @@ it.effect("a task naming another driver there never runs its model on the parent
       expect((yield* Ref.get(thread.launchedWith))?.modelSelection.instanceId).toBe(
         boxClaude.instanceId,
       );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "a task names its provider there by display name, resolved against the box's instances",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const thread = yield* makeBoxThread;
+        const b = yield* serveBox(thread);
+        const offers = yield* SubscriptionRef.make<
+          ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+        >([]);
+        const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+        const a = yield* makeLaptop(database, offers);
+        yield* linkTo(a.links, b, "full-access");
+        yield* seedParent(a);
+
+        const unknown = yield* a.call("delegate_task", {
+          task: "Run the suite on the box.",
+          target: { environmentId: box.environmentId, providerInstanceId: "Laptop Codex" },
+        });
+        expect(unknown.isError).toBe(true);
+        const [refusal] = unknown.content;
+        expect(refusal?.type === "text" ? JSON.parse(refusal.text) : refusal).toMatchObject({
+          code: "provider_unavailable",
+          message: expect.stringContaining(
+            'No provider instance there is named "Laptop Codex". Instances there: claude-box, "Box Codex" (codex).',
+          ),
+        });
+        expect(yield* Ref.get(thread.launched)).toBeNull();
+
+        const result = yield* a.call("delegate_task", {
+          task: "Run the suite on the box.",
+          target: {
+            environmentId: box.environmentId,
+            providerInstanceId: "box CODEX",
+            model: "gpt-5.4",
+          },
+        });
+        expect(result.isError, JSON.stringify(result.content)).toBe(false);
+        expect((yield* Ref.get(thread.launchedWith))?.modelSelection.instanceId).toBe("codex");
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("t3_inventory lists the box's provider instances as the box reports them", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const a = yield* makeLaptop(database, offers);
+      yield* linkTo(a.links, b, "auto");
+      yield* seedParent(a);
+
+      const result = yield* a.call("t3_inventory", {});
+      expect(result.isError, JSON.stringify(result.content)).toBe(false);
+      const { environments } = result.structuredContent as OrchestratorMcpInventoryResult;
+      expect(
+        environments.map((environment) => [environment.current, environment.reachable]),
+      ).toEqual([
+        [true, true],
+        [false, true],
+      ]);
+      expect(environments[0]).toMatchObject({
+        environmentId: laptop.environmentId,
+        label: "Laptop",
+      });
+      expect(environments[1]).toMatchObject({
+        environmentId: box.environmentId,
+        error: null,
+        providers: [
+          {
+            providerInstanceId: "claude-box",
+            displayName: null,
+            driverKind: "claudeAgent",
+            enabled: true,
+            authenticated: true,
+            constraints: [],
+          },
+          {
+            providerInstanceId: "codex",
+            displayName: "Box Codex",
+            driverKind: "codex",
+            enabled: true,
+            authenticated: true,
+            // The box registers no adapter for it.
+            constraints: ["No V2 provider adapter is registered."],
+          },
+        ],
+      });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

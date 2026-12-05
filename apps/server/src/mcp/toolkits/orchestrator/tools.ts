@@ -30,6 +30,8 @@ import {
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadListInput,
   OrchestratorMcpThreadListResult,
+  OrchestratorMcpInventoryInput,
+  OrchestratorMcpInventoryResult,
   OrchestratorMcpProviderActivityInput,
   OrchestratorMcpProviderActivityResult,
   OrchestratorMcpThreadReadInput,
@@ -270,6 +272,20 @@ const ProviderActivityTool = Tool.make("t3_provider_activity", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
 
+const InventoryTool = Tool.make("t3_inventory", {
+  description:
+    "Every provider instance here and on every linked environment: id, display name, driver, enabled, signed in or not, and the kind of sign-in. Ids differ between environments while names match; call this before saying anything about providers or sign-ins instead of recalling them.",
+  parameters: OrchestratorMcpInventoryInput,
+  success: OrchestratorMcpInventoryResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: linkDependencies,
+})
+  .annotate(Tool.Title, "List provider instances and sign-ins")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
 const ThreadReadTool = Tool.make("t3_thread_read", {
   description:
     "Read any thread by id. View `messages` (default) or `activity` (all items). Newest first; older: `beforePosition=earlierPosition`; from the start: `afterPosition=-1`, then `nextPosition`. Cut-off text: `itemId`, `textOffset=nextTextOffset`. Reading a child's final result marks it delivered. In your reply, name it as its `link` verbatim.",
@@ -411,6 +427,7 @@ export const OrchestratorToolkit = Toolkit.make(
   CreateThreadsTool,
   ThreadListTool,
   ProviderActivityTool,
+  InventoryTool,
   ThreadReadTool,
   ThreadUpdateTool,
   ThreadSendTool,

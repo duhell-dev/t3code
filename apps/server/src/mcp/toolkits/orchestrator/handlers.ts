@@ -12,6 +12,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import { providerActivity } from "../../providerActivity.ts";
+import { providerInventory } from "../../providerInventory.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 
 const handlers = {
@@ -189,6 +190,25 @@ const handlers = {
           forwarding.call(scope, OrchestratorToolkit.tools.t3_thread_list, environmentId, {
             ...listing,
             environmentId,
+          }),
+      });
+    }),
+  ),
+  t3_inventory: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const forwarding = yield* PeerForwarding.PeerForwarding;
+      return yield* providerInventory({
+        scope,
+        label: yield* forwarding.label,
+        // A linked environment is asked for its own instances only, so the question never loops.
+        includeLinked: input.linked !== false && scope.linkedEnvironments !== false,
+        here: service.inventory,
+        linked: forwarding.links(scope).pipe(Effect.map(({ links }) => links)),
+        inventoryThere: (environmentId) =>
+          forwarding.call(scope, OrchestratorToolkit.tools.t3_inventory, environmentId, {
+            linked: false,
           }),
       });
     }),

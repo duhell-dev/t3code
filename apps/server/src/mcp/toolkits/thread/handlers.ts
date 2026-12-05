@@ -25,6 +25,7 @@ import {
 } from "../../threadAccess.ts";
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import { resolveProviderInstanceRef } from "../../providerInventory.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
@@ -279,10 +280,14 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     ),
     writesThread((input) =>
       Effect.gen(function* () {
-        const modelSelection = yield* required(input.modelSelection, "modelSelection");
+        const requested = yield* required(input.modelSelection, "modelSelection");
         const { threads, projection } = yield* readThread(input.threadId, ["runs", "messages"]);
         const { thread } = projection;
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        const modelSelection: ModelSelection = {
+          ...requested,
+          instanceId: yield* resolveProviderInstanceRef(providers, requested.instanceId),
+        };
         yield* refuseAgentModePick({
           callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
           picked: modelSelection.options,

@@ -1,6 +1,7 @@
 import {
   CommandId,
   ProviderDriverKind,
+  ProviderInstanceId,
   type RunId,
   idleCompactionOf,
   isProviderAvailable,
@@ -17,6 +18,7 @@ import {
   type OrchestrationV2TurnItem,
   OrchestratorMcpFailure,
   type OrchestratorMcpCapabilitiesInput,
+  type OrchestratorMcpInventoryProvider,
   type OrchestratorMcpCapabilitiesResult,
   type OrchestratorMcpModelOption,
   type OrchestratorMcpCreateThreadsInput,
@@ -120,6 +122,11 @@ import {
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
+import {
+  findProviderInstanceRef,
+  inventoryProvider,
+  resolveProviderInstanceRef,
+} from "./providerInventory.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
@@ -207,6 +214,11 @@ type TerminalTaskStatus = Extract<
 >;
 
 export interface OrchestratorMcpServiceShape {
+  /** Every provider instance here with its sign-in state, for t3_inventory. */
+  readonly inventory: Effect.Effect<
+    ReadonlyArray<OrchestratorMcpInventoryProvider>,
+    OrchestratorMcpFailure
+  >;
   readonly capabilities: (
     scope: McpInvocationScope,
     input?: OrchestratorMcpCapabilitiesInput,
@@ -521,6 +533,8 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
+
+const isProviderInstanceId = Schema.is(ProviderInstanceId);
 
 function providerConstraints(
   provider: ServerProvider | undefined,
@@ -1797,11 +1811,15 @@ const make = Effect.gen(function* () {
   const resolveTargetRechecking = (
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
+    const requested = input.target?.providerInstanceId;
+    // A name only resolves once its instance is registered, so only an id can be refreshed.
     const instanceId =
-      input.target?.providerInstanceId ??
-      (input.target?.driverKind === undefined
-        ? input.parent.thread.modelSelection.instanceId
-        : undefined);
+      requested === undefined
+        ? input.target?.driverKind === undefined
+          ? input.parent.thread.modelSelection.instanceId
+          : undefined
+        : (findProviderInstanceRef(input.providers, requested) ??
+          (isProviderInstanceId(requested) ? requested : undefined));
     const resolved = resolveTarget({
       ...input,
       providers: withWorkspaceModels(input.providers, input.cwd),
@@ -1834,10 +1852,13 @@ const make = Effect.gen(function* () {
     /** A retry replays its accepted command; refusing it here would lose that replay. */
     readonly skipAgentModeRefusal?: boolean;
   }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
-    const requestedInstanceId = input.target?.providerInstanceId;
+    const requestedRef = input.target?.providerInstanceId;
     const requestedDriver = input.target?.driverKind;
     const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
-    let instanceId = requestedInstanceId;
+    let instanceId =
+      requestedRef === undefined
+        ? undefined
+        : yield* resolveProviderInstanceRef(input.providers, requestedRef);
 
     if (instanceId === undefined && requestedDriver !== undefined) {
       const candidates = input.providers.filter(
@@ -3032,6 +3053,17 @@ const make = Effect.gen(function* () {
         );
       }
       return { status, secretRef: secretRef.value };
+    }),
+
+    inventory: Effect.gen(function* () {
+      const providers = yield* loadProviders;
+      const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
+      return providers.map((provider) =>
+        inventoryProvider(
+          provider,
+          providerConstraints(provider, orchestrationCapableInstanceIds.has(provider.instanceId)),
+        ),
+      );
     }),
 
     capabilities: Effect.fn("OrchestratorMcpService.capabilities")(function* (scope, input = {}) {

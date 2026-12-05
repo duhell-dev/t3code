@@ -45,7 +45,7 @@ import {
 } from "./orchestrationV2.ts";
 import { ProviderOptionSelection, ProviderOptionSelectionValue } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId, ProviderInstanceRef } from "./providerInstance.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
 const OrchestratorMcpTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
@@ -99,8 +99,9 @@ export type OrchestratorMcpTargetOptions = typeof OrchestratorMcpTargetOptions.T
 
 export const OrchestratorMcpTarget = Schema.Struct({
   providerInstanceId: Schema.optional(
-    ProviderInstanceId.annotate({
-      description: "Provider instance id from `orchestrator_capabilities`.",
+    ProviderInstanceRef.annotate({
+      description:
+        "Provider instance id or display name (any case) from `t3_inventory`. Ids differ between environments; a name is resolved where the work runs.",
     }),
   ),
   driverKind: Schema.optional(
@@ -486,6 +487,57 @@ export const OrchestratorMcpProviderActivityResult = Schema.Struct({
 });
 export type OrchestratorMcpProviderActivityResult =
   typeof OrchestratorMcpProviderActivityResult.Type;
+
+export const OrchestratorMcpInventoryInput = Schema.Struct({
+  linked: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "false: only this environment. Default: this one and every linked one.",
+    }),
+  ),
+});
+export type OrchestratorMcpInventoryInput = typeof OrchestratorMcpInventoryInput.Type;
+
+export const OrchestratorMcpInventoryAuthKind = Schema.Literals([
+  "subscription",
+  "apiKey",
+  "cloud",
+  "customEndpoint",
+  "other",
+]);
+export type OrchestratorMcpInventoryAuthKind = typeof OrchestratorMcpInventoryAuthKind.Type;
+
+export const OrchestratorMcpInventoryProvider = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  displayName: Schema.NullOr(Schema.String),
+  driverKind: ProviderDriverKind,
+  enabled: Schema.Boolean,
+  /** From the provider's last check; null when it is disabled or the check could not tell. */
+  authenticated: Schema.NullOr(Schema.Boolean),
+  /** How it signs in, when the check reports it. Never an account or a secret. */
+  authKind: Schema.NullOr(OrchestratorMcpInventoryAuthKind),
+  /** The provider's own name for that sign-in, such as a plan or "API Key". */
+  authLabel: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["ready", "warning", "error", "disabled"]),
+  /** What keeps it from running work, as orchestrator_capabilities reports it. */
+  constraints: Schema.Array(Schema.String),
+});
+export type OrchestratorMcpInventoryProvider = typeof OrchestratorMcpInventoryProvider.Type;
+
+export const OrchestratorMcpInventoryEnvironment = Schema.Struct({
+  environmentId: EnvironmentId,
+  label: Schema.String,
+  /** True for this environment. */
+  current: Schema.Boolean,
+  reachable: Schema.Boolean,
+  error: Schema.NullOr(Schema.String),
+  providers: Schema.Array(OrchestratorMcpInventoryProvider),
+});
+export type OrchestratorMcpInventoryEnvironment = typeof OrchestratorMcpInventoryEnvironment.Type;
+
+export const OrchestratorMcpInventoryResult = Schema.Struct({
+  environments: Schema.Array(OrchestratorMcpInventoryEnvironment),
+});
+export type OrchestratorMcpInventoryResult = typeof OrchestratorMcpInventoryResult.Type;
 
 export const OrchestratorMcpThreadReadInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,

@@ -8,6 +8,7 @@ import {
   OrchestrationV2ContextTransfer,
   TrimmedNonEmptyString,
   ModelSelection,
+  ModelSelectionByInstanceRef,
   RuntimeMode,
   ProviderInteractionMode,
   RuntimeRequestId,
@@ -160,7 +161,12 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
-    modelSelection: Schema.optional(ModelSelection),
+    modelSelection: Schema.optional(
+      ModelSelectionByInstanceRef.annotate({
+        description:
+          "`instanceId` takes the provider instance id or its display name (any case), resolved in the thread's environment.",
+      }),
+    ),
   }),
   success: Schema.Union([
     threadConfiguration,

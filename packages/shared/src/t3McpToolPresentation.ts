@@ -240,6 +240,10 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["List", "Listing", "Listed", "live threads by provider instance"],
     "thread-list",
   ),
+  t3_inventory: tool(
+    ["List", "Listing", "Listed", "provider instances and sign-ins"],
+    "thread-list",
+  ),
   t3_thread_read: tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
   t3_thread_send: tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
   t3_thread_wait: tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),

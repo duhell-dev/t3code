@@ -15,6 +15,7 @@ import {
   type OrchestrationV2Subagent,
   type ProjectId,
   type ProviderInstanceId,
+  type ProviderInstanceRef,
   ProviderDriverKind,
   type RunId,
   type ThreadId,
@@ -49,6 +50,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { resolveProviderInstanceRef } from "../mcp/providerInventory.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
@@ -233,23 +235,34 @@ const make = Effect.gen(function* () {
     scope: ThreadScope,
     environmentId: EnvironmentId,
     requested: {
-      readonly driverKind: ProviderDriverKind;
-      readonly providerInstanceId: ProviderInstanceId | undefined;
+      readonly driverKind: ProviderDriverKind | undefined;
+      /** An id or display name of an instance there; ids differ between environments. */
+      readonly providerInstanceId: ProviderInstanceRef | undefined;
       readonly inheritedInstanceId: ProviderInstanceId;
     },
   ) {
     const { providers } = yield* forwarding.call(scope, RemoteCapabilitiesTool, environmentId, {});
     if (requested.providerInstanceId !== undefined) {
-      const named = providers.find(
-        (provider) => provider.providerInstanceId === requested.providerInstanceId,
+      const instanceId = yield* resolveProviderInstanceRef(
+        providers.map((provider) => ({
+          instanceId: provider.providerInstanceId,
+          ...(provider.displayName === null ? {} : { displayName: provider.displayName }),
+        })),
+        requested.providerInstanceId,
+        "there",
       );
-      if (named !== undefined && named.driverKind !== requested.driverKind) {
+      const named = providers.find((provider) => provider.providerInstanceId === instanceId);
+      if (
+        named !== undefined &&
+        requested.driverKind !== undefined &&
+        named.driverKind !== requested.driverKind
+      ) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: `Provider instance ${named.providerInstanceId} there uses driver ${named.driverKind}, not ${requested.driverKind}.`,
         });
       }
-      return requested.providerInstanceId;
+      return instanceId;
     }
     const candidates = providers.filter(
       (provider) => provider.driverKind === requested.driverKind && provider.canRunChildTask,
@@ -306,8 +319,8 @@ const make = Effect.gen(function* () {
       // provider there has no model to inherit, so the caller names one.
       const inherited = parent.thread.modelSelection;
       const instanceId =
-        target.driverKind === undefined
-          ? (target.providerInstanceId ?? inherited.instanceId)
+        target.driverKind === undefined && target.providerInstanceId === undefined
+          ? inherited.instanceId
           : yield* resolveRemoteInstance(scope, target.environmentId, {
               driverKind: target.driverKind,
               providerInstanceId: target.providerInstanceId,

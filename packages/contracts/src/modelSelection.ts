@@ -4,13 +4,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ProviderOptionSelections } from "./model.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
-
-const ModelSelectionWire = Schema.Struct({
-  instanceId: ProviderInstanceId,
-  model: TrimmedNonEmptyString,
-  options: Schema.optionalKey(ProviderOptionSelections),
-});
+import { ProviderInstanceId, ProviderInstanceRef } from "./providerInstance.ts";
 
 const ModelSelectionSource = Schema.Struct({
   provider: Schema.optional(Schema.Unknown),
@@ -20,33 +14,52 @@ const ModelSelectionSource = Schema.Struct({
   options: Schema.optional(Schema.NullOr(ProviderOptionSelections)),
 });
 
-export const ModelSelection = ModelSelectionSource.pipe(
-  Schema.decodeTo(
-    ModelSelectionWire,
-    SchemaTransformation.transformEffect({
-      decode: (raw) => {
-        const instanceIdSource =
-          raw.instanceId !== undefined
-            ? raw.instanceId
-            : typeof raw.provider === "string"
-              ? raw.provider
-              : undefined;
-        const base: Record<string, unknown> = {
-          instanceId: instanceIdSource,
-          model: raw.model,
-        };
-        if (raw.options !== undefined && raw.options !== null) base.options = raw.options;
-        return Effect.succeed(base as typeof ModelSelectionWire.Encoded);
-      },
-      encode: (value) => {
-        const base: Record<string, unknown> = {
-          instanceId: value.instanceId,
-          model: value.model,
-        };
-        if (value.options !== undefined) base.options = value.options;
-        return Effect.succeed(base as typeof ModelSelectionSource.Type);
-      },
-    }),
-  ),
-);
+const modelSelectionOf = <InstanceId extends Schema.Top>(instanceId: InstanceId) => {
+  const ModelSelectionWire = Schema.Struct({
+    instanceId,
+    model: TrimmedNonEmptyString,
+    options: Schema.optionalKey(ProviderOptionSelections),
+  });
+  return ModelSelectionSource.pipe(
+    Schema.decodeTo(
+      ModelSelectionWire,
+      SchemaTransformation.transformEffect({
+        decode: (raw) => {
+          const instanceIdSource =
+            raw.instanceId !== undefined
+              ? raw.instanceId
+              : typeof raw.provider === "string"
+                ? raw.provider
+                : undefined;
+          const base: Record<string, unknown> = {
+            instanceId: instanceIdSource,
+            model: raw.model,
+          };
+          if (raw.options !== undefined && raw.options !== null) base.options = raw.options;
+          return Effect.succeed(base as typeof ModelSelectionWire.Encoded);
+        },
+        encode: (decoded) => {
+          // Generic over the instance schema, so read the fields as the wire shape every one has.
+          const value = decoded as unknown as {
+            readonly instanceId: unknown;
+            readonly model: string;
+            readonly options?: unknown;
+          };
+          const base: Record<string, unknown> = {
+            instanceId: value.instanceId,
+            model: value.model,
+          };
+          if (value.options !== undefined) base.options = value.options;
+          return Effect.succeed(base as typeof ModelSelectionSource.Type);
+        },
+      }),
+    ),
+  );
+};
+
+export const ModelSelection = modelSelectionOf(ProviderInstanceId);
 export type ModelSelection = typeof ModelSelection.Type;
+
+/** A selection whose instance an agent may name by display name; resolve it before use. */
+export const ModelSelectionByInstanceRef = modelSelectionOf(ProviderInstanceRef);
+export type ModelSelectionByInstanceRef = typeof ModelSelectionByInstanceRef.Type;

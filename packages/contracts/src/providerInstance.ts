@@ -22,6 +22,14 @@ export const isProviderDriverKind = Schema.is(ProviderDriverKind);
 export const ProviderInstanceId = slugSchema.pipe(Schema.brand("ProviderInstanceId"));
 export type ProviderInstanceId = typeof ProviderInstanceId.Type;
 
+/**
+ * A provider instance as an agent names it: its id, or its display name in any case. Display
+ * names are the same on every linked environment while ids may differ, so the environment that
+ * runs the work resolves it.
+ */
+export const ProviderInstanceRef = TrimmedNonEmptyString.check(Schema.isMaxLength(200));
+export type ProviderInstanceRef = typeof ProviderInstanceRef.Type;
+
 export const ProviderInstanceEnvironmentVariableName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(ENVIRONMENT_VARIABLE_NAME_MAX_CHARS),
   Schema.isPattern(ENVIRONMENT_VARIABLE_NAME_PATTERN),
