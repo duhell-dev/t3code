@@ -35,13 +35,18 @@ const itemBase = {
   updatedAt: now,
 } as const;
 
-function toolItem(output: unknown, toolName = "Read"): OrchestrationV2TurnItem {
+function toolItem(
+  output: unknown,
+  toolName = "Read",
+  viewedImagePath?: string,
+): OrchestrationV2TurnItem {
   return {
     ...itemBase,
     type: "dynamic_tool",
     toolName,
     input: { file_path: "/tmp/shot.png" },
     output,
+    ...(viewedImagePath === undefined ? {} : { viewedImagePath }),
   };
 }
 
@@ -61,7 +66,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
       type: "image",
       file: {
         type: "image/png",
@@ -81,7 +86,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
       rawOutput: {
         type: "ReadFile",
         ImageContent: { mime_type: "image/png", sizeBytes: PNG_BYTES },
@@ -99,7 +104,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       content: [{ text: { text: "captured" } }, { image: { data: PNG_BASE64 } }],
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
       content: [{ text: { text: "captured" } }, { image: { sizeBytes: PNG_BYTES } }],
     });
   });
@@ -115,7 +120,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       "mcp__t3-code__device_screenshot",
     );
 
-    const stripped = stripUnservedToolOutputImageBytes(item, "linux");
+    const stripped = stripUnservedToolOutputImageBytes(item);
 
     expect(stripped).toBe(item);
     expect(toolOutputImages(outputOf(stripped))).toEqual([
@@ -124,107 +129,60 @@ describe("stripUnservedToolOutputImageBytes", () => {
     ]);
   });
 
-  it("strips a read image file's served bytes, leaving its path, type and size", () => {
-    // Claude's Read of an image: the raw tool_result block beside its structured result.
-    const item: OrchestrationV2TurnItem = {
-      ...itemBase,
-      type: "dynamic_tool",
-      toolName: "Read",
-      viewedImagePath: "/work/frame.png",
-      input: { file_path: "/work/frame.png" },
-      output: {
+  it("strips every image body when viewedImagePath previews Claude's Read result", () => {
+    const item = toolItem(
+      {
         content: [
-          { type: "image", source: { type: "base64", data: PNG_BASE64, media_type: "image/png" } },
+          { type: "image", source: { type: "base64", media_type: "image/png", data: PNG_BASE64 } },
         ],
-        structuredContent: { type: "image", file: { type: "image/png", originalSize: PNG_BYTES } },
+        structuredContent: {
+          type: "image",
+          file: { base64: PADDED_BASE64, type: "image/png", originalSize: PNG_BYTES + 1 },
+        },
       },
-    };
+      "Read",
+      "/repo/shot.png",
+    );
 
-    const stripped = stripUnservedToolOutputImageBytes(item, "linux");
-
-    expect(JSON.stringify(stripped)).not.toContain(PNG_BASE64);
-    expect(stripped).toMatchObject({ viewedImagePath: "/work/frame.png" });
-    expect(outputOf(stripped)).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
       content: [
         {
           type: "image",
           source: { type: "base64", media_type: "image/png", sizeBytes: PNG_BYTES },
         },
       ],
-      structuredContent: { type: "image", file: { type: "image/png", originalSize: PNG_BYTES } },
+      structuredContent: {
+        type: "image",
+        file: { type: "image/png", originalSize: PNG_BYTES + 1, sizeBytes: PNG_BYTES + 1 },
+      },
     });
-    // The asset still finds the image and serves it from the path.
-    expect(toolOutputImages(outputOf(stripped))).toEqual([{ mimeType: "image/png" }]);
-    expect(toolOutputImageFilePath(stripped, "linux")).toBe("/work/frame.png");
+  });
+
+  it("strips an ACP or Pi Read image when viewedImagePath previews it", () => {
+    const note = { type: "text", text: "Read image file [image/png]" };
+    const item = toolItem(
+      { content: [note, { type: "image", data: PNG_BASE64, mimeType: "image/png" }] },
+      "read",
+      " /repo/shot.PNG ",
+    );
+
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
+      content: [note, { type: "image", mimeType: "image/png", sizeBytes: PNG_BYTES }],
+    });
   });
 
   it.each([
-    { viewedImagePath: "frame.png", platform: "linux" },
-    { viewedImagePath: "//share/frame.png", platform: "linux" },
-    { viewedImagePath: "\\\\share\\frame.png", platform: "win32" },
-    // A WSL server cannot open a Windows path as written.
-    { viewedImagePath: "C:\\work\\frame.png", platform: "linux" },
-    { viewedImagePath: "/work/frame.png", platform: "win32" },
-  ] as const)(
-    "keeps served bytes when the read path $viewedImagePath cannot be served on $platform",
-    ({ viewedImagePath, platform }) => {
-      const item: OrchestrationV2TurnItem = {
-        ...itemBase,
-        type: "dynamic_tool",
-        toolName: "Read",
-        viewedImagePath,
-        input: {},
-        output: {
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
-            },
-          ],
-        },
-      };
-      expect(stripUnservedToolOutputImageBytes(item, platform)).toBe(item);
-    },
-  );
+    ["a non-image path", "/repo/notes.txt"],
+    ["a line break", "/repo/sh\not.png"],
+    ["a remote URL", "https://example.com/shot.png"],
+  ])("keeps served images when viewedImagePath is %s", (_, viewedImagePath) => {
+    const item = toolItem(
+      { content: [{ type: "image", data: PNG_BASE64, mimeType: "image/png" }] },
+      "Read",
+      viewedImagePath,
+    );
 
-  it.each(["C:\\work\\frame.png", "/c/work/frame.png"])(
-    "strips a read image file at %s on Windows",
-    (viewedImagePath) => {
-      const item: OrchestrationV2TurnItem = {
-        ...itemBase,
-        type: "dynamic_tool",
-        toolName: "Read",
-        viewedImagePath,
-        input: {},
-        output: {
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
-            },
-          ],
-        },
-      };
-      expect(JSON.stringify(stripUnservedToolOutputImageBytes(item, "win32"))).not.toContain(
-        PNG_BASE64,
-      );
-    },
-  );
-
-  it("keeps served bytes when a read returned several images for one path", () => {
-    const image = {
-      type: "image",
-      source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
-    };
-    const item: OrchestrationV2TurnItem = {
-      ...itemBase,
-      type: "dynamic_tool",
-      toolName: "read",
-      viewedImagePath: "/work/frames.png",
-      input: {},
-      output: { content: [image, { ...image }] },
-    };
-    expect(stripUnservedToolOutputImageBytes(item, "linux")).toBe(item);
+    expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
   });
 
   it("strips only the images past the last one an asset can serve", () => {
@@ -234,7 +192,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       mimeType: "image/png",
     }));
 
-    const output = outputOf(stripUnservedToolOutputImageBytes(toolItem(images), "linux"));
+    const output = outputOf(stripUnservedToolOutputImageBytes(toolItem(images)));
 
     expect(Array.isArray(output) ? output.slice(0, MAX_TOOL_OUTPUT_IMAGES) : null).toEqual(
       images.slice(0, MAX_TOOL_OUTPUT_IMAGES),
@@ -255,7 +213,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       ],
     });
 
-    const output = outputOf(stripUnservedToolOutputImageBytes(item, "linux")) as {
+    const output = outputOf(stripUnservedToolOutputImageBytes(item)) as {
       content: ReadonlyArray<unknown>;
     };
 
@@ -288,7 +246,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       },
     });
 
-    expect(stripUnservedToolOutputImageBytes(item, "linux")).toBe(item);
+    expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
   });
 
   // regression: #16652 stop storing tool image bytes no client reads
@@ -298,7 +256,7 @@ describe("stripUnservedToolOutputImageBytes", () => {
       file: { base64: PNG_BASE64, type: "image/png", sizeBytes: 0 },
     });
 
-    expect(outputOf(stripUnservedToolOutputImageBytes(item, "linux"))).toEqual({
+    expect(outputOf(stripUnservedToolOutputImageBytes(item))).toEqual({
       type: "image",
       file: { type: "image/png", sizeBytes: PNG_BYTES },
     });
@@ -313,9 +271,44 @@ describe("stripUnservedToolOutputImageBytes", () => {
     const item = toolItem(output);
     const snapshot = structuredClone(output);
 
-    const stripped = outputOf(stripUnservedToolOutputImageBytes(item, "linux")) as typeof output;
+    const stripped = outputOf(stripUnservedToolOutputImageBytes(item)) as typeof output;
 
     expect(outputOf(item)).toEqual(snapshot);
     expect(stripped.result[0]).toBe(untouched);
+  });
+});
+
+describe("toolOutputImageFilePath", () => {
+  const readItem = (viewedImagePath: string, images = 1): OrchestrationV2TurnItem => ({
+    ...itemBase,
+    type: "dynamic_tool",
+    toolName: "Read",
+    viewedImagePath,
+    input: {},
+    output: {
+      content: Array.from({ length: images }, () => ({
+        type: "image",
+        source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
+      })),
+    },
+  });
+
+  it.each([
+    { viewedImagePath: "/work/frame.png", platform: "linux", expected: "/work/frame.png" },
+    { viewedImagePath: "C:\\work\\frame.png", platform: "win32", expected: "C:\\work\\frame.png" },
+    { viewedImagePath: "/c/work/frame.png", platform: "win32", expected: "/c/work/frame.png" },
+    { viewedImagePath: "frame.png", platform: "linux", expected: undefined },
+    { viewedImagePath: "//share/frame.png", platform: "linux", expected: undefined },
+    { viewedImagePath: "C:\\work\\frame.png", platform: "linux", expected: undefined },
+    { viewedImagePath: "/work/frame.png", platform: "win32", expected: undefined },
+  ] as const)(
+    "serves $viewedImagePath on $platform from disk only when the host opens it as written",
+    ({ viewedImagePath, platform, expected }) => {
+      expect(toolOutputImageFilePath(readItem(viewedImagePath), platform)).toBe(expected);
+    },
+  );
+
+  it("serves nothing from disk when a read returned several images for one path", () => {
+    expect(toolOutputImageFilePath(readItem("/work/frames.png", 2), "linux")).toBeUndefined();
   });
 });

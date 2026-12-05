@@ -1,4 +1,5 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import {
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   readToolOutputImage,
@@ -45,12 +46,10 @@ function base64DecodedLength(encoded: string): number {
 
 interface StripContext {
   readonly output: unknown;
-  readonly servedFromFile: boolean;
   served: ReadonlyArray<unknown> | undefined;
 }
 
 function isServed(context: StripContext, record: UnknownRecord): boolean {
-  if (context.servedFromFile) return false;
   context.served ??= toolOutputImageBlocks(context.output);
   if (!context.served.includes(record)) return false;
   const data = readToolOutputImage(record)?.data;
@@ -104,7 +103,20 @@ function strip(
   return next ?? record;
 }
 
-/** The one image file a tool read, which the tool-output-image asset serves instead of bytes. */
+/** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served.
+ * A viewedImagePath previews the file itself, so its item serves none; context handoffs skip tools. */
+export function stripUnservedToolOutputImageBytes(
+  item: OrchestrationV2TurnItem,
+): OrchestrationV2TurnItem {
+  if (item.type !== "dynamic_tool" || typeof item.output !== "object" || item.output === null) {
+    return item;
+  }
+  const served = viewedImagePreviewPath(item.viewedImagePath) === undefined ? undefined : [];
+  const output = strip(item.output, undefined, { output: item.output, served }, 0);
+  return output === item.output ? item : { ...item, output };
+}
+
+/** duhell: the one image file a tool read, which the tool-output-image asset serves instead of bytes. */
 export function toolOutputImageFilePath(
   item: OrchestrationV2TurnItem,
   platform: NodeJS.Platform,
@@ -118,22 +130,4 @@ export function toolOutputImageFilePath(
       ? isWindowsDrivePath(filePath) || /^\/[a-zA-Z]\//.test(filePath)
       : filePath.startsWith("/");
   return servable ? filePath : undefined;
-}
-
-/** Image bytes are stored twice; retain only size-limited toolOutputImageBlocks that are served,
- * and none for an image file read from disk. Context handoffs skip tools. */
-export function stripUnservedToolOutputImageBytes(
-  item: OrchestrationV2TurnItem,
-  platform: NodeJS.Platform,
-): OrchestrationV2TurnItem {
-  if (item.type !== "dynamic_tool" || typeof item.output !== "object" || item.output === null) {
-    return item;
-  }
-  const context: StripContext = {
-    output: item.output,
-    servedFromFile: toolOutputImageFilePath(item, platform) !== undefined,
-    served: undefined,
-  };
-  const output = strip(item.output, undefined, context, 0);
-  return output === item.output ? item : { ...item, output };
 }
