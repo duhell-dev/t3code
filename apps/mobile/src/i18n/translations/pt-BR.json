@@ -5696,6 +5696,7 @@
   "8d4299c18369f2e4": "Esta conta não tem limites de assinatura.",
   "b44af9ec1c794684": "Não foi possível ler os limites.",
   "7f885e0e9626b3d2": "Nenhum limite informado.",
+  "ff4374c12d770c48": ["Às ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     ": nenhuma conta do Codex, Claude ou Grok. Ignorados: ",

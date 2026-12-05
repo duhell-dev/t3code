@@ -5751,6 +5751,7 @@
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
   "b44af9ec1c794684": "Limits konnten nicht gelesen werden.",
   "7f885e0e9626b3d2": "Keine Limits gemeldet.",
+  "ff4374c12d770c48": ["Stand ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     ": Keine Codex-, Claude- oder Grok-Konten. Übersprungen: ",

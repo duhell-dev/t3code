@@ -149,7 +149,7 @@ function isoFromString(value: string | null | undefined): string | undefined {
   return Option.isSome(dt) ? DateTime.formatIso(dt.value) : undefined;
 }
 
-function makeWindow(
+export function makeClaudeUsageWindow(
   id: keyof typeof WINDOWS & string,
   usedPercent: number,
   resetsAt: string | undefined,
@@ -175,7 +175,7 @@ export function claudeRateLimitEventToUpdate(
   const usedPercent = info.utilization * 100;
   const resetsAt = isoFromEpochSeconds(info.resetsAt);
   if (type in WINDOWS) {
-    return { windows: [makeWindow(type, usedPercent, resetsAt)] };
+    return { windows: [makeClaudeUsageWindow(type, usedPercent, resetsAt)] };
   }
   if (type === OVERAGE_INCLUDED_EVENT_TYPE && names.overageIncluded) {
     return { windows: [scopedWindow(names.overageIncluded, usedPercent, resetsAt)] };
@@ -202,7 +202,7 @@ export function claudeUsageResponseToLimits(input: {
   for (const id of Object.keys(WINDOWS)) {
     const window = response.rate_limits[id as "five_hour" | "seven_day"];
     if (!window || typeof window.utilization !== "number") continue;
-    windows.push(makeWindow(id, window.utilization, isoFromString(window.resets_at)));
+    windows.push(makeClaudeUsageWindow(id, window.utilization, isoFromString(window.resets_at)));
   }
   // The CLI's overage allowlist currently has one model; events refer to its first entry.
   let overageIncluded: string | undefined;

@@ -5661,6 +5661,7 @@
   "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
   "b44af9ec1c794684": "Kunde inte läsa gränser.",
   "7f885e0e9626b3d2": "Inga gränser rapporterades.",
+  "ff4374c12d770c48": ["Per ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     ": inga Codex-, Claude- eller Grok-konton. Hoppade över ",

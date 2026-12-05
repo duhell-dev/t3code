@@ -776,6 +776,24 @@ function limitsNotice(limits: ServerProviderUsageLimits): string | null {
   return limits.windows.length === 0 ? "No limits reported." : null;
 }
 
+/** Reads come every few minutes; one older than this means the provider refused the later ones. */
+const STALE_USAGE_LIMITS_MS = 15 * MINUTE;
+
+/**
+ * When shown limits are an older reading, the time they were read. A refused read (such as a
+ * 429) keeps the last good reading with its own checkedAt, which ages until a read succeeds.
+ */
+export function staleLimitsCheckedAt(
+  limits: ServerProviderUsageLimits,
+  now: number,
+): string | null {
+  if (limits.windows.length === 0 || limits.unavailable !== undefined) return null;
+  const checkedAt = Date.parse(limits.checkedAt);
+  return Number.isFinite(checkedAt) && now - checkedAt > STALE_USAGE_LIMITS_MS
+    ? limits.checkedAt
+    : null;
+}
+
 export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }

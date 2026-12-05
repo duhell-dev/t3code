@@ -15,6 +15,7 @@ import {
   providersWithLimits,
   type ResetCreditChoice,
   resetCountdown,
+  staleLimitsCheckedAt,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
@@ -76,6 +77,21 @@ export function limitsNotice(
     return limits.unavailable.message ?? resolve(msg("Could not read limits."));
   }
   return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
+}
+
+/** "As of 14:32" for limits from an older reading, null while they are current. */
+export function limitsAsOf(
+  limits: ServerProviderUsageLimits,
+  now: number,
+  formatTime: (isoDate: string) => string,
+  resolve: M = mFallback,
+): string | null {
+  const checkedAt = staleLimitsCheckedAt(limits, now);
+  if (checkedAt === null) return null;
+  const time = formatTime(checkedAt);
+  return time
+    ? resolve(msg({ context: "when shown usage limits were read" })`As of ${{ time }}`)
+    : null;
 }
 
 /** @public */

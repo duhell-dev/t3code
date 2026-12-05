@@ -5692,6 +5692,7 @@
   "8d4299c18369f2e4": "Esta cuenta no tiene límites de suscripción.",
   "b44af9ec1c794684": "No se pudieron leer los límites.",
   "7f885e0e9626b3d2": "No se informaron límites.",
+  "ff4374c12d770c48": ["A las ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     ": no hay cuentas de Codex, Claude ni Grok. Se omitieron: ",

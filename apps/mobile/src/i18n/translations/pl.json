@@ -6337,6 +6337,7 @@
   "8d4299c18369f2e4": "To konto nie ma limitów subskrypcji.",
   "b44af9ec1c794684": "Nie udało się odczytać limitów.",
   "7f885e0e9626b3d2": "Brak zgłoszonych limitów.",
+  "ff4374c12d770c48": ["Stan na ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     ": brak kont Codex, Claude lub Grok. Pominięto ",

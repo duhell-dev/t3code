@@ -5719,6 +5719,7 @@
   "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
   "b44af9ec1c794684": "Impossible de lire les limites.",
   "7f885e0e9626b3d2": "Aucune limite signalée.",
+  "ff4374c12d770c48": ["À ", ["time"]],
   "0c6e1cc420310b66": [
     ["source"],
     " : aucun compte Codex, Claude ou Grok. Ignorés : ",

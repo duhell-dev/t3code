@@ -26,8 +26,9 @@ import {
   paceRemainingPercent,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
+  staleLimitsCheckedAt,
 } from "./usageLimits.ts";
-import { collectLimitNotices } from "./usageLimitsCopy.ts";
+import { collectLimitNotices, limitsAsOf, limitsNotice } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -2082,5 +2083,34 @@ describe("ChatGPT sharing presentation", () => {
         auth: { status: "unauthenticated", subscriptionSharing: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("older limit readings", () => {
+  const current = {
+    checkedAt: "2026-09-03T11:55:00.000Z",
+    windows: [window],
+  } as const;
+  const timeOf = (isoDate: string) => isoDate.slice(11, 16);
+
+  it("shows the time of a reading older than the stale age", () => {
+    expect(staleLimitsCheckedAt(current, now)).toBeNull();
+    expect(limitsAsOf(current, now, timeOf)).toBeNull();
+    const old = { ...current, checkedAt: "2026-09-03T11:40:00.000Z" };
+    expect(staleLimitsCheckedAt(old, now)).toBe(old.checkedAt);
+    expect(limitsAsOf(old, now, timeOf)).toBe("As of 11:40");
+  });
+
+  it("leaves the time out while the reading is current or unusable", () => {
+    const failed = {
+      ...current,
+      checkedAt: "2026-09-03T10:00:00.000Z",
+      unavailable: { reason: "probeFailed" },
+    } as const;
+    expect(limitsNotice(failed)).toBe("Could not read limits.");
+    expect(limitsAsOf(failed, now, timeOf)).toBeNull();
+    expect(
+      limitsAsOf({ ...current, checkedAt: "2026-09-03T10:00:00.000Z", windows: [] }, now, timeOf),
+    ).toBeNull();
   });
 });

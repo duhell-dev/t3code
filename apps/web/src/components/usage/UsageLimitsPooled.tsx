@@ -30,7 +30,7 @@ import {
 import { ensureLocalApi } from "../../localApi";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -45,6 +45,7 @@ import {
   cursorUsageWindowDetails,
   formatDuration,
   formatResetsIn,
+  limitsAsOf,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
 
@@ -163,6 +164,12 @@ function SegmentPopover({
     redeem && account.redeem && account.limits.resetCredits?.availableCount
       ? resetCreditChoices(account.limits.resetCredits, account.redeem.input, now, true, m)
       : [];
+  const asOf = limitsAsOf(
+    account.limits,
+    now,
+    (isoDate) => formatDayAwareTimestamp(isoDate, timestampFormat, now, undefined, m),
+    m,
+  );
   return (
     <div className="flex w-72 max-w-[calc(100vw-3rem)] flex-col gap-2.5 text-xs">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -214,6 +221,7 @@ function SegmentPopover({
             {gt`+${{ percent: reset.restoresPercent }}% of pool`}
           </Row>
         ) : null}
+        {asOf ? <span className="text-muted-foreground">{asOf}</span> : null}
       </div>
       {choices.length > 0 && redeem ? (
         <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-muted-foreground">

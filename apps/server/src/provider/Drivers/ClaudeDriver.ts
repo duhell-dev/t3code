@@ -14,10 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
-import {
-  makeUnavailableUsageLimits,
-  makeUsageReadThrottle,
-} from "@t3tools/provider-core/server/usageLimits";
+import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 
 import { makeClaudeTextGeneration } from "../../textGeneration/ClaudeTextGeneration.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
@@ -33,6 +30,12 @@ import {
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
+import {
+  fillClaudeUsageFromHeaders,
+  readClaudeUsageHeaders,
+  smallestClaudeModel,
+} from "../claudeHeaderUsage.ts";
+import * as ClaudeUsageAccounts from "../claudeUsageAccounts.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -83,18 +86,10 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
   return result;
 };
 
-/** A usage answer with the account it belongs to; an unread rate limit (e.g. a 429) is none. */
-interface ClaudeUsageReading {
-  readonly usage: NonNullable<ClaudeCapabilitiesProbe["usage"]>;
-  readonly usageCheckedAt: string | undefined;
-  readonly email: string | undefined;
-  readonly workspaceId: string | undefined;
-}
-
 const claudeUsageReading = (
   capabilities: ClaudeCapabilitiesProbe,
   workspaceId: string | undefined,
-): ClaudeUsageReading | undefined => {
+): ClaudeUsageAccounts.ClaudeUsageReading | undefined => {
   const { usage } = capabilities;
   if (!usage || (usage.rate_limits_available && !usage.rate_limits)) return undefined;
   return {
@@ -110,6 +105,7 @@ export type ClaudeDriverEnv =
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | ResetCreditCoordinator.ResetCreditCoordinator
+  | ClaudeUsageAccounts.ClaudeUsageAccounts
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
   | HttpClient.HttpClient
@@ -147,6 +143,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const resetCreditCoordinator = yield* ResetCreditCoordinator.ResetCreditCoordinator;
+    const usageAccounts = yield* ClaudeUsageAccounts.ClaudeUsageAccounts;
     const catalogService = yield* ModelCatalog.ModelCatalog;
     const modelCatalog = catalogService
       .current(DRIVER_KIND)
@@ -192,6 +189,30 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
+    const usageAccountKey = ClaudeUsageAccounts.claudeUsageAccountKey(processEnv, configDir);
+    // A setup token lacks the scope `get_usage` needs, so its limits come from response headers.
+    const setupToken =
+      !processEnv.ANTHROPIC_API_KEY?.trim() && !processEnv.ANTHROPIC_BASE_URL?.trim()
+        ? processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim() || undefined
+        : undefined;
+    const readUsageHeaders = setupToken
+      ? modelCatalog.pipe(
+          Effect.map(smallestClaudeModel),
+          Effect.flatMap((model) =>
+            model === undefined
+              ? Effect.logWarning("Claude limits read found no small model.").pipe(
+                  Effect.as(undefined),
+                )
+              : readClaudeUsageHeaders({ token: setupToken, model }),
+          ),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+        )
+      : undefined;
+    const withHeaderUsage = (capabilities: ClaudeCapabilitiesProbe) =>
+      fillClaudeUsageFromHeaders(capabilities, {
+        setupToken: setupToken !== undefined,
+        headerReading: usageAccounts.headerReading(usageAccountKey, readUsageHeaders),
+      });
     // The SDK's user source is the host's home, not a custom one; same rule as the adapter.
     const customHome =
       effectiveConfig.homePath.trim().length > 0 ||
@@ -223,7 +244,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       },
       {
         scopedLimitNames,
-        onUsageLimits: (update) => snapshot.applyUsageLimits(update),
+        // Every instance of the account learns a turn's limits on its next read.
+        onUsageLimits: (update) =>
+          usageAccounts
+            .recordHeaders(usageAccountKey, update)
+            .pipe(Effect.andThen(snapshot.applyUsageLimits(update))),
         onSessionInit: (cwd) => Queue.offer(workspaceRescans, cwd).pipe(Effect.asVoid),
         modelCatalog,
         routeModelCatalog: modelRoutes.route,
@@ -256,9 +281,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
     const lastGoodCapabilities = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
-    // Anthropic's usage endpoint answers 429 when asked too often, so every probe shares one
-    // throttled read per instance; `fresh` is undefined when the read was skipped.
-    const usageReads = yield* makeUsageReadThrottle<ClaudeUsageReading>();
+    // Anthropic's usage endpoint answers 429 when asked too often, so every probe of every
+    // instance on this account shares one throttled read; `fresh` is undefined when it was skipped.
+    const usageReads = yield* usageAccounts.usageReads(usageAccountKey);
     const probeWithUsage = Effect.fn("ClaudeDriver.probeWithUsage")(function* (
       includeStatus: true | "usageOnly",
     ) {
@@ -273,7 +298,22 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ),
         ),
       );
-      return { fresh: yield* Ref.get(fresh), reading };
+      const probed = yield* Ref.get(fresh);
+      if (probed === undefined) return { fresh: undefined, reading };
+      // A refused read (a 429 or a timeout) shows the account's last good reading with its own
+      // checkedAt, then the limits its turns reported.
+      const kept =
+        !probed.usage?.rate_limits &&
+        probed.usage?.rate_limits_available !== false &&
+        reading?.usage.rate_limits &&
+        reading.email === probed.email?.toLowerCase()
+          ? {
+              ...probed,
+              usage: reading.usage,
+              ...(reading.usageCheckedAt ? { usageCheckedAt: reading.usageCheckedAt } : {}),
+            }
+          : probed;
+      return { fresh: yield* withHeaderUsage(kept), reading };
     });
     // Between reads a status probe skips get_usage and lends the same account's last reading,
     // which keeps its own checkedAt.
@@ -286,19 +326,19 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         stateDir,
         "withoutUsage",
       );
-      if (reading === undefined) return capabilities;
+      if (reading === undefined) return yield* withHeaderUsage(capabilities);
       if (
         reading.email !== capabilities.email?.toLowerCase() ||
         reading.workspaceId !== (yield* readOrganizationId)
       ) {
         yield* usageReads.reset;
-        return (yield* probeWithUsage(true)).fresh ?? capabilities;
+        return (yield* probeWithUsage(true)).fresh ?? (yield* withHeaderUsage(capabilities));
       }
-      return {
+      return yield* withHeaderUsage({
         ...capabilities,
         usage: reading.usage,
         ...(reading.usageCheckedAt ? { usageCheckedAt: reading.usageCheckedAt } : {}),
-      } satisfies ClaudeCapabilitiesProbe;
+      } satisfies ClaudeCapabilitiesProbe);
     });
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>

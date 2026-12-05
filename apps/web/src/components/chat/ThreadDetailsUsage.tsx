@@ -14,7 +14,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration, limitsAsOf, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
@@ -25,7 +25,7 @@ import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
@@ -113,6 +113,7 @@ function InstanceRows({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const notice = limitsNotice(limits, m);
   if (notice) {
     return (
@@ -127,7 +128,15 @@ function InstanceRows({
       />
     );
   }
-  return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
+  const asOf = limitsAsOf(
+    limits,
+    now,
+    (isoDate) => formatDayAwareTimestamp(isoDate, timestampFormat, now, undefined, m),
+    m,
+  );
+  return limits.windows.map((window) => (
+    <LimitRow key={window.id} window={window} now={now} asOf={asOf} />
+  ));
 }
 
 /** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
@@ -242,10 +251,13 @@ function LimitRow({
   window,
   now,
   accountLabel,
+  asOf,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
   readonly accountLabel?: string;
+  /** When the limits are an older reading, the phrase saying when they were read. */
+  readonly asOf?: string | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -262,6 +274,7 @@ function LimitRow({
     window.resetsAt && resetsAt > now
       ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
       : null,
+    asOf || null,
   ].filter((detail) => detail !== null);
   return (
     <UsageRow

@@ -1,12 +1,13 @@
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { limitsAsOf, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { GaugeIcon } from "lucide-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { usePrimarySettings } from "../../hooks/useSettings";
+import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -137,6 +138,7 @@ function UsageLimitsBannerBody({
   readonly environmentId: EnvironmentId;
 }) {
   const messages = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const now = Date.parse(report.createdAt);
   return (
     <ComposerBanner.Scroll>
@@ -146,6 +148,15 @@ function UsageLimitsBannerBody({
             account.resetCreditInput ??
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
           const notice = limitsNotice(account.limits, messages);
+          const asOf = notice
+            ? null
+            : limitsAsOf(
+                account.limits,
+                now,
+                (isoDate) =>
+                  formatDayAwareTimestamp(isoDate, timestampFormat, now, undefined, messages),
+                messages,
+              );
           const externalUsage = account.limits.externalUsage;
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
@@ -165,6 +176,7 @@ function UsageLimitsBannerBody({
                   now={now}
                 />
               )}
+              {asOf ? <span className="text-xs text-muted-foreground">{asOf}</span> : null}
               {externalUsage ? (
                 <Button
                   size="sm"
