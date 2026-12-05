@@ -16515,7 +16515,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (transfer.sourcePoint.runId === childRun.id ||
             (options.task.id === forkedFrom.nodeId && transfer.sourcePoint.runId === undefined)),
       );
-      if (existingResultTransfer !== undefined) {
+      // One wake run can answer the subagents of two follow-ups; the result the first one took
+      // from it does not settle the second.
+      const sharedWakeRun =
+        options.task.id !== forkedFrom.nodeId && childRun.delegatedTaskId !== options.task.id;
+      if (existingResultTransfer !== undefined && !sharedWakeRun) {
         return;
       }
 

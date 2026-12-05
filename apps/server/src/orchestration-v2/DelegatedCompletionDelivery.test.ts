@@ -14,6 +14,7 @@ import {
   type ModelSelection,
   NodeId,
   type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -3597,6 +3598,207 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         );
         assert.equal(settled?.status, "completed");
         assert.equal(settled?.result, "The grandchild finished the next step.");
+      }),
+    );
+
+    it.effect("settles both follow-ups whose subagents woke the child in one run", () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make("thread:shared-wake-parent");
+        const projectId = ProjectId.make("project:shared-wake");
+        const parentRunId = RunId.make("run:shared-wake-parent");
+        const rootNodeId = NodeId.make("node:shared-wake-parent");
+        yield* seedParentWithTerminalTask({
+          threadId: parentThreadId,
+          projectId,
+          runId: parentRunId,
+          rootNodeId,
+          taskId: NodeId.make("node:shared-wake-seed"),
+          deliveryState: "acknowledged",
+          now,
+        });
+        const child = yield* seedRestartCancelledChild({
+          parentThreadId,
+          projectId,
+          parentRunId,
+          rootNodeId,
+          name: "shared-wake-child",
+          completionWake: "always",
+          continuationPending: false,
+          runStatus: "completed",
+          now,
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+
+        // Two follow-ups each start a subagent of the child and end their turns.
+        const followups: Array<{
+          readonly run: OrchestrationV2Run;
+          readonly subagent: OrchestrationV2Subagent;
+        }> = [];
+        for (const name of ["a", "b"]) {
+          const messageId = MessageId.make(`message:shared-wake-send-${name}`);
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "agent",
+            creationSource: "mcp",
+            commandId: CommandId.make(`command:shared-wake-send-${name}`),
+            threadId: child.childThreadId,
+            senderThreadId: parentThreadId,
+            messageId,
+            text: `Delegate step ${name}.`,
+            attachments: [],
+            dispatchMode: { type: "queue_after_active" },
+          });
+          const run = (yield* orchestrator.getThreadProjection(child.childThreadId)).runs.find(
+            (candidate) => candidate.userMessageId === messageId,
+          )!;
+          assert.isDefined(run.delegatedTaskId);
+          const subagent: OrchestrationV2Subagent = {
+            id: NodeId.make(`node:shared-wake-grandchild-${name}`),
+            threadId: child.childThreadId,
+            runId: run.id,
+            parentNodeId: NodeId.make("node:shared-wake-child-root"),
+            origin: "app_owned",
+            createdBy: "agent",
+            driver,
+            providerInstanceId: modelSelection.instanceId,
+            providerThreadId: null,
+            childThreadId: ThreadId.make(`thread:shared-wake-grandchild-${name}`),
+            nativeTaskRef: null,
+            prompt: `Do step ${name}.`,
+            title: null,
+            model: null,
+            completionWake: "always",
+            status: "running",
+            result: null,
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+          };
+          yield* eventSink.write({
+            commandId: reconcileCommandId(`shared-wake-turn-ended-${name}`),
+            events: [
+              {
+                id: EventId.make(`event:shared-wake-grandchild-started-${name}`),
+                type: "subagent.updated",
+                threadId: child.childThreadId,
+                runId: run.id,
+                nodeId: subagent.id,
+                driver,
+                providerInstanceId: modelSelection.instanceId,
+                occurredAt: now,
+                payload: subagent,
+              },
+              {
+                id: EventId.make(`event:shared-wake-run-completed-${name}`),
+                type: "run.updated",
+                threadId: child.childThreadId,
+                runId: run.id,
+                occurredAt: now,
+                payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+              },
+            ],
+          });
+          yield* orchestrator.recoverDelegatedTasks;
+          followups.push({ run, subagent });
+        }
+
+        // Both subagents finish, and one untagged run in the child answers both wakes.
+        const wakeRunId = RunId.make("run:shared-wake-wake");
+        yield* eventSink.write({
+          commandId: reconcileCommandId("shared-wake-woken"),
+          events: [
+            ...followups.flatMap(({ run, subagent }) => [
+              {
+                id: EventId.make(`event:shared-wake-grandchild-completed-${subagent.id}`),
+                type: "subagent.updated" as const,
+                threadId: child.childThreadId,
+                runId: run.id,
+                nodeId: subagent.id,
+                driver,
+                providerInstanceId: modelSelection.instanceId,
+                occurredAt: now,
+                payload: {
+                  ...subagent,
+                  status: "completed" as const,
+                  result: "step finished",
+                  completionDelivery: {
+                    state: "acknowledged" as const,
+                    observedByRunId: wakeRunId,
+                  },
+                  completedAt: now,
+                },
+              },
+              {
+                id: EventId.make(`event:shared-wake-wake-message-${subagent.id}`),
+                type: "message.updated" as const,
+                threadId: child.childThreadId,
+                runId: wakeRunId,
+                occurredAt: now,
+                payload: {
+                  id: MessageId.make(`message:shared-wake-wake-${subagent.id}`),
+                  threadId: child.childThreadId,
+                  runId: wakeRunId,
+                  nodeId: null,
+                  role: "user" as const,
+                  text: "Delegated task finished.",
+                  attachments: [],
+                  streaming: false,
+                  createdBy: "agent" as const,
+                  creationSource: "server" as const,
+                  delegatedCompletion: {
+                    parentRunId: run.id,
+                    generation: 1,
+                    taskIds: [subagent.id],
+                  },
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              },
+            ]),
+            {
+              id: EventId.make("event:shared-wake-wake-result"),
+              type: "message.updated",
+              threadId: child.childThreadId,
+              runId: wakeRunId,
+              occurredAt: now,
+              payload: {
+                id: MessageId.make("message:shared-wake-wake-result"),
+                threadId: child.childThreadId,
+                runId: wakeRunId,
+                nodeId: null,
+                role: "assistant",
+                text: "Both steps finished.",
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "server",
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            runEvent({
+              threadId: child.childThreadId,
+              runId: wakeRunId,
+              ordinal: followups.at(-1)!.run.ordinal + 1,
+              status: "completed",
+              userMessageId: MessageId.make(
+                `message:shared-wake-wake-${followups[0]!.subagent.id}`,
+              ),
+              now,
+            }),
+          ],
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+
+        const tasks = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents;
+        for (const { run } of followups) {
+          const task = tasks.find((candidate) => candidate.id === run.delegatedTaskId);
+          assert.equal(task?.status, "completed", `follow-up ${run.id} stayed ${task?.status}`);
+          assert.equal(task?.result, "Both steps finished.");
+        }
       }),
     );
 
