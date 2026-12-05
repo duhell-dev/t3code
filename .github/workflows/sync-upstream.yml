@@ -135,4 +135,5 @@ jobs:
           if [ "$open" = "0" ]; then
             gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "Der Merge von main (Spiegel von pingdotgg/t3code) in duhell hat einen Konflikt. Es wurde nichts geändert. Bitte lokal mergen und lösen (DUHELL.md, Abschnitt \"Upstream sync\"). Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
-          exit 1
+          # The open issue is the signal. A failed run would also mail whoever started it, every run until resolved.
+          echo "::warning::Merge conflict, see the open issue \"$title\"."
