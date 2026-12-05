@@ -8970,16 +8970,8 @@
   "9e1e62e0dcb6c4a6": "Cite selection in composer",
   "3f14c9a413fb5094": "Shorten selection",
   "66181bbbc33b88fc": "Cite",
-  "b4e94c16db1d9373": "subagent",
-  "a296bc3c238859b9": "command",
-  "b6ef047cb7b6c0dd": "monitor",
-  "c3395b0598ed5d35": "background task",
-  "87d9fff2bd603dde": "Command",
-  "014fa4b777e09303": "Waiting",
-  "d3287679a6193a80": "Running",
   "2188eee8f81b0f51": "Open subagent",
   "b90e87f4b7125237": "Details",
-  "16dc67f5429d8bae": "Background work",
   "3a630343c380cc91": "Terminal output can't be added to a question answer.",
   "f18898795b277134": "Answer or dismiss the question first, then add it to chat.",
   "8178a60ae9696668": "Update this server to send files with question answers",
@@ -9055,14 +9047,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Started by an agent on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " through a linked environment."
   ],
   "01b498bc46bc79d1": ["Preview ", ["name"]],
   "8efcc803cb1c777c": "Preview image",
@@ -9985,7 +9969,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Stopping...",
-  "4bf9327818b58241": "Stop",
   "b39e709c216e32ce": [
     "This thread last ran on ",
     {
@@ -17248,7 +17231,6 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",

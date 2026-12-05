@@ -10054,16 +10054,8 @@
   "9e1e62e0dcb6c4a6": "Zacytuj zaznaczenie w kompozytorze",
   "3f14c9a413fb5094": "Skróć zaznaczenie",
   "66181bbbc33b88fc": "Zacytuj",
-  "b4e94c16db1d9373": "subagent",
-  "a296bc3c238859b9": "polecenie",
-  "b6ef047cb7b6c0dd": "monitor",
-  "c3395b0598ed5d35": "zadanie w tle",
-  "87d9fff2bd603dde": "Polecenie",
-  "014fa4b777e09303": "Oczekiwanie",
-  "d3287679a6193a80": "Uruchomione",
   "2188eee8f81b0f51": "Otwórz subagenta",
   "b90e87f4b7125237": "Szczegóły",
-  "16dc67f5429d8bae": "Praca w tle",
   "3a630343c380cc91": "Wyjścia terminala nie można dodać do odpowiedzi na pytanie.",
   "f18898795b277134": "Najpierw odpowiedz na pytanie albo je odrzuć, a następnie dodaj je do czatu.",
   "8178a60ae9696668": "Zaktualizuj ten serwer, aby wysyłać pliki z odpowiedziami na pytania",
@@ -10141,14 +10133,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Rozpoczęty przez agenta na ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " przez powiązane środowisko."
   ],
   "01b498bc46bc79d1": ["Podgląd ", ["name"]],
   "8efcc803cb1c777c": "Podgląd obrazu",
@@ -11117,7 +11101,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Zatrzymywanie...",
-  "4bf9327818b58241": "Zatrzymaj",
   "b39e709c216e32ce": [
     "Ten wątek ostatnio działał na ",
     {
@@ -18869,7 +18852,6 @@
   "f3615838d74a4416": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
   "4151c479194b4590": "Domyślny automatyczny pull",
-  "afcc7d5b90debb54": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "ad503706e1739f5f": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "657c5f528413deee": "Zachowuj wkład agentów",
   "e2c145d54ad3df58": "Usuń wkład agentów przy scalaniu",

@@ -9069,16 +9069,8 @@
   "9e1e62e0dcb6c4a6": "Citera markeringen i inmatningsfältet",
   "3f14c9a413fb5094": "Korta ned markeringen",
   "66181bbbc33b88fc": "Citera",
-  "b4e94c16db1d9373": "subagent",
-  "a296bc3c238859b9": "kommando",
-  "b6ef047cb7b6c0dd": "övervakare",
-  "c3395b0598ed5d35": "bakgrundsuppgift",
-  "87d9fff2bd603dde": "Kommando",
-  "014fa4b777e09303": "Väntar",
-  "d3287679a6193a80": "Körs",
   "2188eee8f81b0f51": "Öppna subagent",
   "b90e87f4b7125237": "Detaljer",
-  "16dc67f5429d8bae": "Bakgrundsarbete",
   "3a630343c380cc91": "Terminalutdata kan inte läggas till i ett svar på en fråga.",
   "f18898795b277134": "Svara på eller stäng frågan först och lägg sedan till det i chatten.",
   "8178a60ae9696668": "Uppdatera servern för att skicka filer med svar på frågor",
@@ -9154,14 +9146,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Startad av en agent på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " via en länkad miljö."
   ],
   "01b498bc46bc79d1": ["Förhandsvisa ", ["name"]],
   "8efcc803cb1c777c": "Förhandsvisa bild",
@@ -10107,7 +10091,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Stoppar...",
-  "4bf9327818b58241": "Stoppa",
   "b39e709c216e32ce": [
     "Den här tråden kördes senast på ",
     {
@@ -17350,7 +17333,6 @@
   "f3615838d74a4416": "Återställ automatisk pull som standard till standard",
   "0cea10482d460bc6": "Återställ automatisk pull till av",
   "4151c479194b4590": "Automatisk pull som standard",
-  "afcc7d5b90debb54": "Ta bort igenkända agentrader för medförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
   "ad503706e1739f5f": "Återställ borttagning av agentkrediter till standard",
   "657c5f528413deee": "Behåll agentmedförfattare",
   "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
