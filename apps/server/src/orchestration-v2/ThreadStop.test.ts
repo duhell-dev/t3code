@@ -192,7 +192,7 @@ it.effect.each([
   ["question", "thread.stop"],
   ["restart", "thread.stop"],
 ] as const)(
-  "Stop clears an orphaned follow-up when its child is finished; its own Stop does unless a run is bound (%s via %s)",
+  "Stop clears an orphaned follow-up when its child is finished; its own Stop does unless a bound run still runs (%s via %s)",
   ([childState, type]) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -456,9 +456,10 @@ it.effect.each([
         (after.thread.pullRequests ?? []).filter((link) => link.watch !== undefined),
         type === "subagent.stop" ? 1 : 0,
       );
-      // A task with a bound run, live or ended, keeps its settlement path.
+      // A live bound run keeps the task's settlement path; once it ended, only the task's own
+      // Stop ends a task its settlement missed.
       const expected =
-        childState === "bound" || childState === "correlated"
+        childState === "bound" || (childState === "correlated" && type !== "subagent.stop")
           ? "running"
           : type === "subagent.stop" || childState === "idle" || childState === "archived"
             ? "cancelled"

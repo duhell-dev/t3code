@@ -3552,22 +3552,38 @@ const make = Effect.gen(function* () {
           ),
         ),
       );
-      // A follow-up that lost its child run stays running on the parent, while its
-      // status here comes from the child's last run. Stop on the parent cancels that task.
+      // A follow-up that lost its child run, or whose result never settled it, stays running
+      // on the parent while its status here comes from the child's last run. Stop on the
+      // parent cancels it, and every other task of this child still open there.
       const cancelOrphan = Effect.gen(function* () {
-        if (parentTask?.runId == null || !isOrchestrationV2WorkActive(parentTask.status))
-          return false;
-        yield* threadManagement.dispatch({
-          type: "subagent.stop",
-          commandId: stableCommandId({
-            scope,
-            requestKey: key,
-            operation: "cancel-task-orphan",
-          }),
-          threadId: scope.thread.threadId,
-          runId: parentTask.runId,
-          subagentId: parentTask.id,
-        });
+        const { subagents: childTasks } = yield* threadManagement.getThreadRecords(
+          scope.thread.threadId,
+          ["subagents"],
+          { subagentChildThreadIds: [childThreadId] },
+        );
+        const open = childTasks.flatMap((task) =>
+          task.origin === "app_owned" &&
+          task.childThreadId === childThreadId &&
+          task.runId !== null &&
+          isOrchestrationV2WorkActive(task.status)
+            ? [{ id: task.id, runId: task.runId }]
+            : [],
+        );
+        for (const task of open) {
+          yield* threadManagement.dispatch({
+            type: "subagent.stop",
+            commandId: stableCommandId({
+              scope,
+              requestKey: key,
+              operation:
+                task.id === input.taskId ? "cancel-task-orphan" : `cancel-task-orphan:${task.id}`,
+            }),
+            threadId: scope.thread.threadId,
+            runId: task.runId,
+            subagentId: task.id,
+          });
+        }
+        if (!open.some((task) => task.id === input.taskId)) return false;
         const { subagents } = yield* threadManagement.getThreadRecords(
           scope.thread.threadId,
           ["subagents"],

@@ -14801,6 +14801,47 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const readStopChild = (childThreadId: ThreadId) =>
+    projectionStore
+      .getThreadRecords(
+        childThreadId,
+        ["runs", "providerThreads", "runtimeRequests", "turnItems"],
+        {
+          turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
+          turnItemStatuses: ["pending", "running", "waiting"],
+        },
+      )
+      .pipe(
+        Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
+        ),
+      );
+
+  /** Nothing left in a delegated child can settle its tasks: no run, work, question or restart. */
+  const stopChildIsIdle = Effect.fn("Orchestrator.stopChildIsIdle")(
+    function* (
+      child: ProjectionRecords<"runs" | "providerThreads" | "runtimeRequests" | "turnItems">,
+    ) {
+      return (
+        !child.runs.some((run) => run.status === "queued" || isActiveRun(run)) &&
+        !child.providerThreads.some(
+          (thread) =>
+            thread.status === "active" || (thread.pendingBackgroundTasks?.length ?? 0) > 0,
+        ) &&
+        !child.runtimeRequests.some((request) => request.status === "pending") &&
+        child.turnItems.length === 0 &&
+        Option.isNone(yield* Effect.findFirst(child.runs, awaitsRestartContinuation))
+      );
+    },
+    (effect, child) =>
+      effect.pipe(
+        Effect.mapError(
+          (cause) => new OrchestratorProjectionError({ threadId: child.thread.id, cause }),
+        ),
+      ),
+  );
+
   const dispatchSubagentStop = Effect.fn("Orchestrator.dispatchSubagentStop")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "subagent.stop" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -14816,27 +14857,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const subagent = projection.subagents.find((candidate) => candidate.id === command.subagentId);
     // User Stop cancels app-owned tasks with no bound child run unless they are the child's
     // original task, regardless of other child work. Bound runs keep their settlement path
-    // because results may still arrive; the client's next child stop interrupts the run.
+    // while the child still has work; an idle child has no path left, so Stop ends them too.
     // Rewrite ended tasks so clients with stale copies see them end.
     if (
       subagent?.origin === "app_owned" &&
       subagent.childThreadId !== null &&
       subagent.runId === command.runId
     ) {
-      const childThreadId = subagent.childThreadId;
-      const child = yield* projectionStore.getThreadRecords(childThreadId, ["runs"]).pipe(
-        Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
-        Effect.mapError(
-          (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
-        ),
-      );
+      const child = yield* readStopChild(subagent.childThreadId);
       const active = isOrchestrationV2WorkActive(subagent.status);
       if (
         active &&
         child !== null &&
         ((child.thread.forkedFrom?.type === "node" &&
           child.thread.forkedFrom.nodeId === subagent.id) ||
-          child.runs.some((run) => run.delegatedTaskId === subagent.id))
+          child.runs.some((run) => run.delegatedTaskId === subagent.id)) &&
+        !(yield* stopChildIsIdle(child))
       )
         return;
       const records = yield* loadProjectionForCommand(command, ["nodes", "turnItems"], {
@@ -15468,23 +15504,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const childThreadId = task.childThreadId;
         const child = children.has(childThreadId)
           ? (children.get(childThreadId) ?? null)
-          : yield* projectionStore
-              .getThreadRecords(
-                childThreadId,
-                ["runs", "providerThreads", "runtimeRequests", "turnItems"],
-                {
-                  turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
-                  turnItemStatuses: ["pending", "running", "waiting"],
-                },
-              )
-              .pipe(
-                Effect.catchTags({
-                  ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
-                }),
-                Effect.mapError(
-                  (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
-                ),
-              );
+          : yield* readStopChild(childThreadId);
         children.set(childThreadId, child);
         if (child === null) continue;
         if (
@@ -15495,16 +15515,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           child.runs.some((run) => run.delegatedTaskId === task.id)
         )
           continue;
-        const idle =
-          idleChildren.get(task.childThreadId) ??
-          (!child.runs.some((run) => run.status === "queued" || isActiveRun(run)) &&
-            !child.providerThreads.some(
-              (thread) =>
-                thread.status === "active" || (thread.pendingBackgroundTasks?.length ?? 0) > 0,
-            ) &&
-            !child.runtimeRequests.some((request) => request.status === "pending") &&
-            child.turnItems.length === 0 &&
-            Option.isNone(yield* Effect.findFirst(child.runs, awaitsRestartContinuation)));
+        const idle = idleChildren.get(task.childThreadId) ?? (yield* stopChildIsIdle(child));
         idleChildren.set(task.childThreadId, idle);
         if (!idle) continue;
         // Stop can cancel an idle orphan without guessing which completed run owned its result.
