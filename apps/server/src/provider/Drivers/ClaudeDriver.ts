@@ -189,11 +189,18 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
-    const usageAccountKey = ClaudeUsageAccounts.claudeUsageAccountKey(processEnv, configDir);
+    // A setup token may also sit in the Claude home's settings.json, which Claude Code applies.
+    const usageEnv = ClaudeUsageAccounts.withClaudeSettingsToken(
+      processEnv,
+      yield* fileSystem
+        .readFileString(path.join(configDir, "settings.json"))
+        .pipe(Effect.orElseSucceed(() => undefined)),
+    );
+    const usageAccountKey = ClaudeUsageAccounts.claudeUsageAccountKey(usageEnv, configDir);
     // A setup token lacks the scope `get_usage` needs, so its limits come from response headers.
     const setupToken =
-      !processEnv.ANTHROPIC_API_KEY?.trim() && !processEnv.ANTHROPIC_BASE_URL?.trim()
-        ? processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim() || undefined
+      !usageEnv.ANTHROPIC_API_KEY?.trim() && !usageEnv.ANTHROPIC_BASE_URL?.trim()
+        ? usageEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim() || undefined
         : undefined;
     const readUsageHeaders = setupToken
       ? modelCatalog.pipe(
@@ -459,7 +466,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       const usesSavedOAuth =
         Boolean(capabilities.subscriptionType) &&
         !capabilities.apiKeySource &&
-        !processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
+        !usageEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
       const workspaceId = usesSavedOAuth ? yield* readOrganizationId : undefined;
       const auth =
         capabilities.email || workspaceId

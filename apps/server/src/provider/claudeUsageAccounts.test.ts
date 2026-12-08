@@ -38,6 +38,25 @@ describe("claudeUsageAccountKey", () => {
   });
 });
 
+describe("withClaudeSettingsToken", () => {
+  it("takes a setup token from the Claude home's settings, the instance environment wins", () => {
+    const settings = JSON.stringify({ env: { CLAUDE_CODE_OAUTH_TOKEN: " from-settings " } });
+    expect(ClaudeUsageAccounts.withClaudeSettingsToken({}, settings).CLAUDE_CODE_OAUTH_TOKEN).toBe(
+      "from-settings",
+    );
+    expect(
+      ClaudeUsageAccounts.withClaudeSettingsToken({ CLAUDE_CODE_OAUTH_TOKEN: "own" }, settings)
+        .CLAUDE_CODE_OAUTH_TOKEN,
+    ).toBe("own");
+    const none = {};
+    expect(ClaudeUsageAccounts.withClaudeSettingsToken(none, undefined)).toBe(none);
+    expect(ClaudeUsageAccounts.withClaudeSettingsToken(none, "{broken")).toBe(none);
+    expect(ClaudeUsageAccounts.withClaudeSettingsToken(none, JSON.stringify({ env: {} }))).toBe(
+      none,
+    );
+  });
+});
+
 describe("ClaudeUsageAccounts", () => {
   it.effect("shares one usage throttle per account", () =>
     Effect.gen(function* () {

@@ -63,6 +63,35 @@ export function claudeUsageAccountKey(
     .join("\0");
 }
 
+/**
+ * Claude Code applies the `env` block of `<Claude home>/settings.json` to itself, so a setup token
+ * kept there signs the instance in although the instance environment has none. The usage read
+ * needs that token too; the instance environment still wins.
+ */
+export function withClaudeSettingsToken(
+  environment: Readonly<Record<string, string | undefined>>,
+  settingsText: string | undefined,
+): Readonly<Record<string, string | undefined>> {
+  if (environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() || settingsText === undefined) return environment;
+  let token: unknown;
+  try {
+    const settings: unknown = JSON.parse(settingsText);
+    const env =
+      typeof settings === "object" && settings !== null
+        ? (settings as { readonly env?: unknown }).env
+        : undefined;
+    token =
+      typeof env === "object" && env !== null
+        ? (env as { readonly CLAUDE_CODE_OAUTH_TOKEN?: unknown }).CLAUDE_CODE_OAUTH_TOKEN
+        : undefined;
+  } catch {
+    return environment;
+  }
+  return typeof token === "string" && token.trim()
+    ? { ...environment, CLAUDE_CODE_OAUTH_TOKEN: token.trim() }
+    : environment;
+}
+
 /** The oldest window dates the reading, so a stream that updates one window keeps others aging. */
 function headerReadingOf(
   windows: ReadonlyMap<string, StoredWindow>,
