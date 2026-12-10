@@ -194,6 +194,12 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   timeoutMs: Schema.optional(Schema.Finite).annotate({
     description: "Mode 'wait' only. At most 45 s. A timeout does not cancel the child.",
   }),
+  followUpWake: Schema.optional(
+    Schema.Literals(["all", "parent_only"]).annotate({
+      description:
+        "Later turns in the child thread that you did not send (a script, a person, another thread). Default 'all': they wake you unless their result is empty. 'parent_only': they never wake you; task_status still reads them.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
   runtimeMode: Schema.optional(
     OrchestratorMcpRuntimeMode.annotate({

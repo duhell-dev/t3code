@@ -1671,6 +1671,7 @@ const seedRestartCancelledChild = (input: {
   readonly rootNodeId: NodeId;
   readonly name: string;
   readonly completionWake: "always" | "settled_only";
+  readonly followUpWake?: "all" | "parent_only";
   readonly continuationPending: boolean;
   readonly runStatus?: "cancelled" | "completed" | "interrupted";
   readonly lostWork?: OrchestrationV2Run["restartCancelledBackgroundWork"];
@@ -1742,6 +1743,7 @@ const seedRestartCancelledChild = (input: {
             title: null,
             model: null,
             completionWake: input.completionWake,
+            ...(input.followUpWake === undefined ? {} : { followUpWake: input.followUpWake }),
             status: "running",
             result: null,
             startedAt: input.now,
@@ -4197,6 +4199,163 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         );
         assert.equal(followup?.status, "completed");
         assert.equal(followup?.result, "PONG");
+      }),
+    );
+
+    const runFollowUpFrom = (input: {
+      readonly name: string;
+      readonly fromParent: boolean;
+      readonly answer: string;
+      readonly followUpWake?: "all" | "parent_only";
+    }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const now = yield* DateTime.now;
+        const parentThreadId = ThreadId.make(`thread:${input.name}-parent`);
+        const projectId = ProjectId.make(`project:${input.name}`);
+        const parentRunId = RunId.make(`run:${input.name}-parent`);
+        const rootNodeId = NodeId.make(`node:${input.name}-parent`);
+        yield* seedParentWithTerminalTask({
+          threadId: parentThreadId,
+          projectId,
+          runId: parentRunId,
+          rootNodeId,
+          taskId: NodeId.make(`node:${input.name}-seed`),
+          deliveryState: "acknowledged",
+          parentRunStatus: "completed",
+          now,
+        });
+        const child = yield* seedRestartCancelledChild({
+          parentThreadId,
+          projectId,
+          parentRunId,
+          rootNodeId,
+          name: `${input.name}-child`,
+          completionWake: "always",
+          ...(input.followUpWake === undefined ? {} : { followUpWake: input.followUpWake }),
+          continuationPending: false,
+          runStatus: "completed",
+          now,
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+
+        const followupMessageId = MessageId.make(`message:${input.name}-send`);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "mcp",
+          commandId: CommandId.make(`command:${input.name}-send`),
+          threadId: child.childThreadId,
+          ...(input.fromParent ? { senderThreadId: parentThreadId } : {}),
+          messageId: followupMessageId,
+          text: "The render finished.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+        });
+        const followupRun = (yield* orchestrator.getThreadProjection(
+          child.childThreadId,
+        )).runs.find((run) => run.userMessageId === followupMessageId)!;
+        const followupTaskId = followupRun.delegatedTaskId!;
+        yield* eventSink.write({
+          commandId: reconcileCommandId(`${input.name}-answered`),
+          events: [
+            {
+              id: EventId.make(`event:${input.name}-answer`),
+              type: "message.updated",
+              threadId: child.childThreadId,
+              runId: followupRun.id,
+              occurredAt: now,
+              payload: {
+                id: MessageId.make(`message:${input.name}-answer`),
+                threadId: child.childThreadId,
+                runId: followupRun.id,
+                nodeId: null,
+                role: "assistant",
+                text: input.answer,
+                attachments: [],
+                streaming: false,
+                createdBy: "agent",
+                creationSource: "server",
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            {
+              id: EventId.make(`event:${input.name}-run-completed`),
+              type: "run.updated",
+              threadId: child.childThreadId,
+              runId: followupRun.id,
+              occurredAt: now,
+              payload: { ...followupRun, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+        });
+        yield* orchestrator.recoverDelegatedTasks;
+        const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+        const followup = parent.subagents.find((task) => task.id === followupTaskId);
+        assert.equal(followup?.status, "completed");
+        assert.equal(followup?.result, input.answer);
+        const wakes = parent.messages.filter((message) =>
+          message.delegatedCompletion?.taskIds.includes(followupTaskId),
+        );
+        return { followup, wakes };
+      });
+
+    it.effect("does not wake the parent for an empty follow-up it did not send", () =>
+      Effect.gen(function* () {
+        const { followup, wakes } = yield* runFollowUpFrom({
+          name: "followup-outside-empty",
+          fromParent: false,
+          answer: "\u2014",
+        });
+        assert.equal(followup?.followUpSender, "other");
+        assert.equal(followup?.completionDelivery?.state, "disposed");
+        assert.equal(wakes.length, 0);
+      }),
+    );
+
+    it.effect("wakes the parent for an empty follow-up it sent itself", () =>
+      Effect.gen(function* () {
+        const { followup } = yield* runFollowUpFrom({
+          name: "followup-parent-empty",
+          fromParent: true,
+          answer: "\u2014",
+        });
+        assert.equal(followup?.followUpSender, "parent");
+        assert.equal(followup?.completionDelivery?.state, "claimed");
+      }),
+    );
+
+    it.effect("wakes the parent for a follow-up from outside that has a result", () =>
+      Effect.gen(function* () {
+        const { followup } = yield* runFollowUpFrom({
+          name: "followup-outside-result",
+          fromParent: false,
+          answer: "Render uploaded.",
+        });
+        assert.equal(followup?.completionDelivery?.state, "claimed");
+      }),
+    );
+
+    it.effect("parent_only keeps follow-ups from outside from waking the parent", () =>
+      Effect.gen(function* () {
+        const outside = yield* runFollowUpFrom({
+          name: "followup-parent-only-outside",
+          fromParent: false,
+          answer: "Render uploaded.",
+          followUpWake: "parent_only",
+        });
+        assert.equal(outside.followup?.completionDelivery?.state, "disposed");
+        assert.equal(outside.wakes.length, 0);
+        const own = yield* runFollowUpFrom({
+          name: "followup-parent-only-own",
+          fromParent: true,
+          answer: "Render uploaded.",
+          followUpWake: "parent_only",
+        });
+        assert.equal(own.followup?.followUpWake, "parent_only");
+        assert.equal(own.followup?.completionDelivery?.state, "claimed");
       }),
     );
 

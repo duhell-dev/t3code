@@ -1044,6 +1044,26 @@ function legacyPullRequestLink(
 
 const DELEGATED_RESULT_INLINE_BYTES = 16_000;
 
+/** Placeholder results (empty, a dash) carry nothing worth a parent turn. */
+function isEmptyDelegatedResult(result: string | null): boolean {
+  const text = result?.trim() ?? "";
+  return text === "" || /^[-\u2013\u2014]+$/.test(text);
+}
+
+/**
+ * A follow-up the parent did not send wakes it only when it completed with a result or did not
+ * complete, and never under `parent_only`.
+ */
+export function followUpSkipsWake(
+  task: Pick<OrchestrationV2Subagent, "followUpSender" | "followUpWake" | "status" | "result">,
+): boolean {
+  if (task.followUpSender !== "other") return false;
+  return (
+    task.followUpWake === "parent_only" ||
+    (task.status === "completed" && isEmptyDelegatedResult(task.result))
+  );
+}
+
 function delegatedCompletionWakeDetail(
   taskIds: ReadonlyArray<string>,
   tasks: ReadonlyArray<OrchestrationV2Subagent>,
@@ -10674,6 +10694,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         model: command.modelSelection.model,
         modelSelection: command.modelSelection,
         ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
+        ...(command.followUpWake === undefined ? {} : { followUpWake: command.followUpWake }),
         status: "running",
         result: null,
         startedAt: now,
@@ -10961,6 +10982,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       prompt: command.text,
       title: child.title,
       completionWake: "always",
+      followUpSender: command.senderThreadId === parentThreadId ? "parent" : "other",
       completionDelivery: { state: "pending", observedByRunId: null },
       status: run.status === "queued" ? (run.queueHeld === true ? "idle" : "pending") : "running",
       progress: undefined,
@@ -16087,6 +16109,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       input.parentProjection.thread.deletedAt !== null ||
       (cohort !== undefined && cohort.disposition !== "open")
     ) {
+      return {
+        task: {
+          ...input.updatedTask,
+          completionDelivery: {
+            state: "disposed" as const,
+            observedByRunId: null,
+          },
+        },
+        parentRun: undefined,
+        message: undefined,
+        offer: false,
+      };
+    }
+    // A turn the parent never asked for has nothing to tell it unless it says something.
+    if (followUpSkipsWake(input.updatedTask)) {
       return {
         task: {
           ...input.updatedTask,

@@ -1169,6 +1169,13 @@ export const OrchestrationV2Subagent = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   executedModel: Schema.optional(Schema.String),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
+  /**
+   * `parent_only`: follow-ups in the child thread that the parent did not send never wake it.
+   * Absent: they wake it unless their result is empty. Follow-ups inherit it from the original.
+   */
+  followUpWake: Schema.optional(Schema.Literals(["all", "parent_only"])),
+  /** Set on follow-ups only: whether the parent thread sent the message that started it. */
+  followUpSender: Schema.optional(Schema.Literals(["parent", "other"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
   cancelledRunId: Schema.optional(RunId),
@@ -3996,6 +4003,7 @@ export const OrchestrationV2Command = Schema.Union([
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
+    followUpWake: Schema.optional(Schema.Literals(["all", "parent_only"])),
     createdAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({
