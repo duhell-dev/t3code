@@ -107,7 +107,11 @@ effectIt.effect("asks for one token of the small model with the setup token", ()
         request.body._tag === "Uint8Array"
           ? JSON.parse(new TextDecoder().decode(request.body.body))
           : {};
-      expect(body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 1 });
+      expect(body).toMatchObject({
+        model: "claude-haiku-5-5",
+        max_tokens: 1,
+        system: "You are Claude Code, Anthropic's official CLI for Claude.",
+      });
       return Effect.succeed(
         HttpClientResponse.fromWeb(request, Response.json({}, { headers: limitHeaders })),
       );

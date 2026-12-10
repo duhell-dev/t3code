@@ -15,6 +15,7 @@ import { makeClaudeUsageWindow } from "./claudeUsageLimits.ts";
 
 const API_BASE = "https://api.anthropic.com";
 const HEADER_PREFIX = "anthropic-ratelimit-unified-";
+const CLAUDE_CODE_SYSTEM_PROMPT = "You are Claude Code, Anthropic's official CLI for Claude.";
 
 /** Header abbreviation for each window `get_usage` names. */
 const HEADER_WINDOWS = { five_hour: "5h", seven_day: "7d" } as const;
@@ -85,6 +86,9 @@ export const readClaudeUsageHeaders = Effect.fn("readClaudeUsageHeaders")(
         HttpClientRequest.bodyJsonUnsafe({
           model: input.model,
           max_tokens: 1,
+          // Without Claude Code's system prompt the API refuses a subscription token with a bare 429
+          // that carries no rate-limit headers.
+          system: CLAUDE_CODE_SYSTEM_PROMPT,
           messages: [{ role: "user", content: "." }],
         }),
       ),
