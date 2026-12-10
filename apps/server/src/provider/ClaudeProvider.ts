@@ -303,6 +303,8 @@ function nonEmptyProbeString(value: string): string | undefined {
 export type ClaudeCapabilitiesProbe = {
   readonly email: string | undefined;
   readonly workspaceId?: string | undefined;
+  /** Names the subscription for a login without an e-mail, such as a setup token's organization. */
+  readonly credentialFingerprint?: string | undefined;
   readonly subscriptionType: string | undefined;
   readonly tokenSource: string | undefined;
   readonly apiKeySource: string | undefined;
@@ -906,7 +908,13 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
         ...(authMetadata ? authMetadata : {}),
       },
       ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
-      usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits,
+      usageLimits: {
+        ...usageLimits,
+        ...(capabilities.credentialFingerprint
+          ? { credentialFingerprint: capabilities.credentialFingerprint }
+          : {}),
+        ...(resetCredits ? { resetCredits } : {}),
+      },
     },
   });
   // Claude Code lists gateway models only while its one gateway cache holds this base URL, and

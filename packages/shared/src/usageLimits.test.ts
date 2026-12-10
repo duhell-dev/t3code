@@ -746,6 +746,74 @@ describe("pools", () => {
     ]);
   });
 
+  it("joins Claude setup-token instances of one organization across environments", () => {
+    const setupToken = (instanceId: string, organizationId: string, usedPercent: number) =>
+      provider({
+        instanceId: ProviderInstanceId.make(instanceId),
+        driver: claude,
+        auth: { status: "authenticated", workspaceId: organizationId },
+        usageLimits: {
+          checkedAt,
+          windows: [{ ...weekly, usedPercent }],
+          credentialFingerprint: `organization:${organizationId}`,
+        },
+      });
+    const environments = (...providers: ReadonlyArray<ReadonlyArray<ServerProvider>>) =>
+      new Map(
+        providers.map((list, index) => [
+          EnvironmentId.make(`env-${index}`),
+          { entry: { target: { label: `Machine ${index}` } }, serverConfig: { providers: list } },
+        ]),
+      );
+
+    const sameOrganization = collectLimitAccounts(
+      environments(
+        [setupToken("claude", "org-a", 30), setupToken("claude-work", "org-a", 30)],
+        [setupToken("claude", "org-a", 30)],
+      ),
+    );
+    expect(sameOrganization).toHaveLength(1);
+    expect(sameOrganization[0]?.environments.map((environment) => environment.label)).toEqual([
+      "Machine 0",
+      "Machine 1",
+    ]);
+
+    const signedIn = provider({
+      instanceId: ProviderInstanceId.make("claude-login"),
+      driver: claude,
+      auth: { status: "authenticated", email: "same@example.com", workspaceId: "org-a" },
+      usageLimits: { checkedAt, windows: [{ ...weekly, usedPercent: 30 }] },
+    });
+    const withLogin = collectLimitAccounts(
+      environments([setupToken("claude", "org-a", 30)], [signedIn]),
+    );
+    expect(withLogin).toHaveLength(1);
+    expect(withLogin[0]?.email).toBe("same@example.com");
+
+    const otherOrganization = collectLimitAccounts(
+      environments(
+        [setupToken("claude", "org-a", 30), signedIn],
+        [setupToken("claude", "org-b", 70)],
+      ),
+    );
+    expect(otherOrganization.map((account) => account.limits.windows[0]?.usedPercent)).toEqual([
+      30, 70,
+    ]);
+
+    // Other drivers' workspaces hold many people, so a login without an e-mail stays its own row.
+    const codexWorkspace = (instanceId: string, email?: string) =>
+      provider({
+        instanceId: ProviderInstanceId.make(instanceId),
+        auth: { status: "authenticated", workspaceId: "ws-team", ...(email ? { email } : {}) },
+        usageLimits: { checkedAt, windows: [window] },
+      });
+    expect(
+      collectLimitAccounts(
+        environments([codexWorkspace("codex", "same@example.com"), codexWorkspace("codex-key")]),
+      ),
+    ).toHaveLength(2);
+  });
+
   it.each([
     [
       "one remote hub under environment-local ids",

@@ -9,6 +9,7 @@ import { BUNDLED_CLAUDE_MODEL_CATALOG } from "./ClaudeModelCatalog.ts";
 import {
   claudeHeaderReadingToUsage,
   claudeRateLimitHeadersToWindows,
+  claudeSetupTokenIdentity,
   fillClaudeUsageFromHeaders,
   readClaudeUsageHeaders,
   smallestClaudeModel,
@@ -124,6 +125,24 @@ effectIt.effect("asks for one token of the small model with the setup token", ()
       ["five_hour", 20],
       ["seven_day", 51],
     ]);
+  }),
+);
+
+effectIt.effect("keeps the answer's organization as the subscription's identity", () =>
+  Effect.gen(function* () {
+    const read = (headers: Record<string, string>) =>
+      readClaudeUsageHeaders({ token: "t", model: "m" }).pipe(
+        Effect.provideService(HttpClient.HttpClient, answer(200, headers)),
+      );
+    const reading = yield* read({ ...limitHeaders, "anthropic-organization-id": " org-a " });
+    expect(reading?.organizationId).toBe("org-a");
+    expect(claudeSetupTokenIdentity(reading?.organizationId)).toEqual({
+      workspaceId: "org-a",
+      credentialFingerprint: "organization:org-a",
+    });
+    const unnamed = yield* read(limitHeaders);
+    expect(unnamed).not.toHaveProperty("organizationId");
+    expect(claudeSetupTokenIdentity(unnamed?.organizationId)).toBeUndefined();
   }),
 );
 

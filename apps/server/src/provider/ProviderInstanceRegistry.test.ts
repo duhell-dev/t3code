@@ -797,6 +797,87 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("names a setup token's subscription by the organization its limits read reports", () =>
+    Effect.gen(function* () {
+      if (yield* HostProcess.isWindows) return;
+
+      const fixtures = yield* makeTildeProviderFixtures();
+      const claudeId = ProviderInstanceId.make("claude_setup_token");
+      const query = vi.spyOn(ClaudeSdk, "query").mockImplementation(
+        () =>
+          ({
+            initializationResult: () =>
+              Promise.resolve({
+                commands: [],
+                account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" },
+              }),
+            // A setup token lacks the profile scope `get_usage` needs.
+            usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: () =>
+              Promise.reject(new Error("missing scope")),
+          }) as unknown as ReturnType<typeof ClaudeSdk.query>,
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => query.mockRestore()));
+      const anthropic = HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            request.url === "https://api.anthropic.com/v1/messages"
+              ? Response.json(
+                  { type: "message" },
+                  {
+                    headers: {
+                      "anthropic-organization-id": "org-test",
+                      "anthropic-ratelimit-unified-5h-utilization": "0.25",
+                      "anthropic-ratelimit-unified-7d-utilization": "0.5",
+                    },
+                  },
+                )
+              : Response.json({ version: "0.0.0" }),
+          ),
+        ),
+      );
+
+      const { registry } = yield* makeProviderInstanceRegistry<ClaudeDriverEnv>({
+        drivers: [ClaudeDriver],
+        configMap: {
+          [claudeId]: {
+            driver: ProviderDriverKind.make("claudeAgent"),
+            enabled: true,
+            environment: [
+              { name: "CLAUDE_CODE_OAUTH_TOKEN", value: "setup-token", sensitive: true },
+            ],
+            config: makeClaudeConfig({
+              enabled: true,
+              binaryPath: fixtures.claudeBinaryPath,
+              homePath: fixtures.claudeHomePath,
+            }),
+          },
+        },
+      }).pipe(Effect.provideService(HttpClient.HttpClient, anthropic));
+      const claude = yield* registry.getInstance(claudeId);
+
+      const checked = yield* claude!.snapshot.refresh;
+      expect(checked.auth).toMatchObject({ status: "authenticated", workspaceId: "org-test" });
+      expect(checked.auth.email).toBeUndefined();
+      expect(checked.usageLimits?.credentialFingerprint).toBe("organization:org-test");
+      expect(checked.usageLimits?.windows.map((window) => window.usedPercent)).toEqual([25, 50]);
+
+      yield* claude!.snapshot.refreshUsage ?? Effect.void;
+      const usage = yield* claude!.snapshot.getSnapshot;
+      expect(usage.auth.workspaceId).toBe("org-test");
+      expect(usage.usageLimits?.credentialFingerprint).toBe("organization:org-test");
+
+      // A turn's limits update the windows but keep the subscription's identity.
+      yield* claude!.snapshot.applyUsageLimits({
+        windows: [{ ...usage.usageLimits!.windows[0]!, usedPercent: 40 }],
+        checkedAt: "1970-01-01T00:00:01.000Z",
+      });
+      const afterTurn = yield* claude!.snapshot.getSnapshot;
+      expect(afterTurn.usageLimits?.windows[0]?.usedPercent).toBe(40);
+      expect(afterTurn.usageLimits?.credentialFingerprint).toBe("organization:org-test");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   const makeClaudeResetRegistry = (
     claim: { result: string; usageFailsAfterClaim: boolean },
     usageAccess: "allowed" | undefined,

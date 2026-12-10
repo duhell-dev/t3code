@@ -23,6 +23,20 @@ const HEADER_WINDOWS = { five_hour: "5h", seven_day: "7d" } as const;
 export interface ClaudeHeaderReading {
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
   readonly checkedAt: string;
+  /** The organization the token belongs to, from `anthropic-organization-id`. Never logged. */
+  readonly organizationId?: string | undefined;
+}
+
+const ORGANIZATION_HEADER = "anthropic-organization-id";
+
+/**
+ * How a setup-token instance names its subscription: the organization from the limits read. The
+ * token itself has no profile scope, so this is the only stable identity it reports, and it lets
+ * every instance and environment on the same subscription share one limits row.
+ */
+export function claudeSetupTokenIdentity(organizationId: string | undefined) {
+  const id = organizationId?.trim();
+  return id ? { workspaceId: id, credentialFingerprint: `organization:${id}` } : undefined;
 }
 
 const headerNumber = (headers: Readonly<Record<string, string | undefined>>, name: string) => {
@@ -100,9 +114,11 @@ export const readClaudeUsageHeaders = Effect.fn("readClaudeUsageHeaders")(
       });
       return undefined;
     }
+    const organizationId = response.headers[ORGANIZATION_HEADER]?.trim();
     return {
       windows,
       checkedAt: DateTime.formatIso(yield* DateTime.now),
+      ...(organizationId ? { organizationId } : {}),
     } satisfies ClaudeHeaderReading;
   },
   Effect.timeout("15 seconds"),

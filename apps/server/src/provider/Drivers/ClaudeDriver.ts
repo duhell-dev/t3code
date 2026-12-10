@@ -31,6 +31,7 @@ import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
 import {
+  claudeSetupTokenIdentity,
   fillClaudeUsageFromHeaders,
   readClaudeUsageHeaders,
   smallestClaudeModel,
@@ -284,6 +285,28 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         allowed ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath) : Effect.undefined,
       ),
     );
+    // A setup token names its subscription by the organization its limits read reported, never by
+    // a saved login that may sit in the same Claude home.
+    const setupTokenIdentity = setupToken
+      ? usageAccounts
+          .headerReading(usageAccountKey, undefined)
+          .pipe(Effect.map((reading) => claudeSetupTokenIdentity(reading?.organizationId)))
+      : Effect.undefined;
+    const publishedWorkspaceId = setupToken
+      ? setupTokenIdentity.pipe(Effect.map((identity) => identity?.workspaceId))
+      : readOrganizationId;
+    const withAccountIdentity = (capabilities: ClaudeCapabilitiesProbe) =>
+      setupToken
+        ? setupTokenIdentity.pipe(
+            Effect.map((identity): ClaudeCapabilitiesProbe =>
+              identity === undefined ? capabilities : { ...capabilities, ...identity },
+            ),
+          )
+        : readOrganizationId.pipe(
+            Effect.map((workspaceId): ClaudeCapabilitiesProbe =>
+              workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
+            ),
+          );
     // Per-instance capabilities cache: keyed on binary + resolved HOME so
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
@@ -350,15 +373,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
         probeStatus.pipe(
-          Effect.flatMap((capabilities) =>
-            readOrganizationId.pipe(
-              Effect.map((workspaceId) => ({
-                _tag: "fresh" as const,
-                capabilities:
-                  workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-              })),
-            ),
-          ),
+          Effect.flatMap(withAccountIdentity),
+          Effect.map((capabilities) => ({ _tag: "fresh" as const, capabilities })),
           Effect.tap(({ capabilities }) =>
             Ref.set(lastGoodCapabilities, capabilities).pipe(
               Effect.andThen(modelRoutes.record(capabilities.models ?? [])),
@@ -370,7 +386,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               Effect.flatMap((capabilities) =>
                 capabilities === undefined
                   ? Effect.fail(error)
-                  : readOrganizationId.pipe(
+                  : publishedWorkspaceId.pipe(
                       Effect.flatMap((workspaceId) =>
                         workspaceId === capabilities.workspaceId
                           ? Effect.succeed({
@@ -467,7 +483,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         Boolean(capabilities.subscriptionType) &&
         !capabilities.apiKeySource &&
         !usageEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
-      const workspaceId = usesSavedOAuth ? yield* readOrganizationId : undefined;
+      const identity = yield* setupTokenIdentity;
+      const workspaceId = usesSavedOAuth ? yield* readOrganizationId : identity?.workspaceId;
       const auth =
         capabilities.email || workspaceId
           ? {
@@ -502,7 +519,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ? yield* ClaudeResetCredits.readClaudeResetCredits(configDir, version)
           : undefined;
       return {
-        usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits,
+        usageLimits: {
+          ...usageLimits,
+          ...(identity ? { credentialFingerprint: identity.credentialFingerprint } : {}),
+          ...(resetCredits ? { resetCredits } : {}),
+        },
         ...(auth ? { auth } : {}),
       };
     }).pipe(

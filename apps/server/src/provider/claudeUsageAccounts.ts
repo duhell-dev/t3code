@@ -39,6 +39,8 @@ interface StoredWindow {
 interface AccountState {
   readonly usageReads: UsageReadThrottle<ClaudeUsageReading>;
   readonly headerWindows: Ref.Ref<ReadonlyMap<string, StoredWindow>>;
+  /** The token's organization from the last limits read that named it; a turn never does. */
+  readonly organizationId: Ref.Ref<string | undefined>;
   readonly headerReadLock: Semaphore.Semaphore;
   readonly lastHeaderReadAt: Ref.Ref<number | undefined>;
 }
@@ -95,14 +97,24 @@ export function withClaudeSettingsToken(
 /** The oldest window dates the reading, so a stream that updates one window keeps others aging. */
 function headerReadingOf(
   windows: ReadonlyMap<string, StoredWindow>,
+  organizationId: string | undefined,
 ): ClaudeHeaderReading | undefined {
   const stored = [...windows.values()];
   if (stored.length === 0) return undefined;
   const oldest = stored.reduce((left, right) =>
     Date.parse(right.checkedAt) < Date.parse(left.checkedAt) ? right : left,
   );
-  return { windows: stored.map((entry) => entry.window), checkedAt: oldest.checkedAt };
+  return {
+    windows: stored.map((entry) => entry.window),
+    checkedAt: oldest.checkedAt,
+    ...(organizationId ? { organizationId } : {}),
+  };
 }
+
+const readingOf = (state: AccountState) =>
+  Effect.all([Ref.get(state.headerWindows), Ref.get(state.organizationId)]).pipe(
+    Effect.map(([windows, organizationId]) => headerReadingOf(windows, organizationId)),
+  );
 
 export class ClaudeUsageAccounts extends Context.Service<
   ClaudeUsageAccounts,
@@ -143,6 +155,7 @@ export const make = Effect.gen(function* () {
     const candidate: AccountState = {
       usageReads: yield* makeUsageReadThrottle<ClaudeUsageReading>(),
       headerWindows: yield* Ref.make<ReadonlyMap<string, StoredWindow>>(new Map()),
+      organizationId: yield* Ref.make<string | undefined>(undefined),
       headerReadLock: yield* Semaphore.make(1),
       lastHeaderReadAt: yield* Ref.make<number | undefined>(undefined),
     };
@@ -162,6 +175,7 @@ export const make = Effect.gen(function* () {
     const windows = reading.windows.filter((window) => PLAN_WINDOW_IDS.has(window.id));
     if (windows.length === 0) return;
     const state = yield* stateFor(accountKey);
+    if (reading.organizationId) yield* Ref.set(state.organizationId, reading.organizationId);
     yield* Ref.update(state.headerWindows, (current) => {
       const next = new Map(options?.complete ? [] : current);
       for (const window of windows) {
@@ -190,13 +204,13 @@ export const make = Effect.gen(function* () {
     read: Effect.Effect<ClaudeHeaderReading | undefined, never, R> | undefined,
   ): Effect.fn.Return<ClaudeHeaderReading | undefined, never, R> {
     const state = yield* stateFor(accountKey);
-    const current = headerReadingOf(yield* Ref.get(state.headerWindows));
+    const current = yield* readingOf(state);
     if (read === undefined || isFresh(current, yield* Clock.currentTimeMillis)) return current;
     return yield* state.headerReadLock.withPermits(1)(
       Effect.gen(function* () {
         // Another instance may have read while this one waited.
         const now = yield* Clock.currentTimeMillis;
-        const latest = headerReadingOf(yield* Ref.get(state.headerWindows));
+        const latest = yield* readingOf(state);
         const lastReadAt = yield* Ref.get(state.lastHeaderReadAt);
         if (isFresh(latest, now) || (lastReadAt !== undefined && now - lastReadAt < intervalMs)) {
           return latest;
@@ -204,7 +218,7 @@ export const make = Effect.gen(function* () {
         yield* Ref.set(state.lastHeaderReadAt, now);
         const fresh = yield* read;
         if (fresh !== undefined) yield* recordHeaders(accountKey, fresh, { complete: true });
-        return headerReadingOf(yield* Ref.get(state.headerWindows));
+        return yield* readingOf(state);
       }),
     );
   });

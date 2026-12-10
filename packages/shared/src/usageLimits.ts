@@ -240,16 +240,35 @@ const nativeReport = (provider: ServerProvider): AccountReport => ({
   usageLimits: provider.usageLimits,
 });
 
+/** Drivers whose workspace ID names one subscription, so a login without an e-mail can join it. */
+const SUBSCRIPTION_WORKSPACE_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent"]);
+
+const hasEmail = (report: AccountReport) => Boolean(report.email?.trim());
+
 // Include every enabled login, even unreadable workspaces.
 function accountKeyResolver(reports: Iterable<AccountReport>) {
   const workspaces = new Map<string, Set<string>>();
+  // A Claude setup token reports no e-mail, only its organization; a signed-in login of the same
+  // organization names the account.
+  const emailedByWorkspace = new Map<string, Set<string>>();
   for (const report of reports) {
     const key = accountKey(report.driver, report.email, report.usageLimits);
     if (key && report.workspaceId) {
       workspaces.set(key, (workspaces.get(key) ?? new Set()).add(report.workspaceId));
+      if (SUBSCRIPTION_WORKSPACE_DRIVERS.has(report.driver) && hasEmail(report)) {
+        const workspace = `${report.driver}\0${report.workspaceId}`;
+        emailedByWorkspace.set(
+          workspace,
+          (emailedByWorkspace.get(workspace) ?? new Set()).add(`${key}:${report.workspaceId}`),
+        );
+      }
     }
   }
   return (report: AccountReport): string | null => {
+    if (report.workspaceId && !hasEmail(report)) {
+      const emailed = emailedByWorkspace.get(`${report.driver}\0${report.workspaceId}`);
+      if (emailed?.size === 1) return [...emailed][0]!;
+    }
     const key = accountKey(report.driver, report.email, report.usageLimits);
     if (!key) return null;
     if (report.workspaceId) return `${key}:${report.workspaceId}`;
@@ -397,6 +416,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
           ? null
           : displayName,
+      // A Claude setup token has no e-mail; the signed-in login of its organization names it.
+      email: previous.email ?? next.email,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,

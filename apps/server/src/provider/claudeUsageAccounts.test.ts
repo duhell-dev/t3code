@@ -145,6 +145,21 @@ describe("ClaudeUsageAccounts", () => {
     }),
   );
 
+  it.effect("keeps the organization of the last read that named it", () =>
+    Effect.gen(function* () {
+      const accounts = yield* ClaudeUsageAccounts.make;
+      const read = Effect.map(readingNow([window("seven_day", 30)]), (reading) => ({
+        ...reading,
+        organizationId: "org-a",
+      }));
+      expect((yield* accounts.headerReading("a", read))?.organizationId).toBe("org-a");
+      // A turn's event names no organization and leaves it.
+      yield* accounts.recordHeaders("a", yield* readingNow([window("five_hour", 5)]));
+      expect((yield* accounts.headerReading("a", undefined))?.organizationId).toBe("org-a");
+      expect((yield* accounts.headerReading("b", undefined))?.organizationId).toBeUndefined();
+    }),
+  );
+
   it.effect("ignores late events and windows the usage read would name", () =>
     Effect.gen(function* () {
       const accounts = yield* ClaudeUsageAccounts.make;
