@@ -446,7 +446,7 @@ const errorOf = (result: McpSchema.CallToolResult) => {
 const afterLinksExpire = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const clock = yield* Clock.Clock;
-    const ahead = Duration.days(365);
+    const ahead = Duration.days(3651);
     const later = () => clock.currentTimeMillisUnsafe() + Duration.toMillis(ahead);
     const laterNanos = () => clock.currentTimeNanosUnsafe() + Duration.toNanosUnsafe(ahead);
     return yield* effect.pipe(
