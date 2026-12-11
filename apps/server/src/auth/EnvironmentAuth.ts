@@ -85,18 +85,22 @@ export interface IssuedBearerSession {
 
 // MCP client tokens are restricted to /mcp; HTTP API and WebSocket RPC would bypass their access cap.
 const MCP_CLIENT_SUBJECT = "mcp-client";
-const MCP_CLIENT_SESSION_TTL = Duration.days(30);
+// duhell: links and clients between the owner's own machines are a permanent setup, like an SSH key.
+// They stay until revoked under Connections; idle time no longer ends them (Kaan, 11.12.2026: pairings from
+// 11.11. expired on every machine at once). Pairing codes themselves stay short-lived.
+const PERMANENT_SESSION_LIFETIME = Duration.days(3650);
+const MCP_CLIENT_SESSION_TTL = PERMANENT_SESSION_LIFETIME;
 // A peer link's session moves back out to its full lifetime when a call finds it this far
 // short, so a used link never expires and a busy one writes at most once per step.
 const PEER_LINK_RENEWAL_STEP = Duration.days(1);
 // duhell: a browser session in use moves this far out, at most once per step.
-const BROWSER_SESSION_TTL = Duration.days(30);
+const BROWSER_SESSION_TTL = PERMANENT_SESSION_LIFETIME;
 const BROWSER_SESSION_RENEWAL_STEP = Duration.days(1);
 
 // A device pairing with its DPoP key renews the session itself, so the token can be short and
 // the device stays signed in while used. One idle for the whole window pairs again.
 const RENEWABLE_ACCESS_TOKEN_TTL = Duration.hours(1);
-const RENEWABLE_SESSION_WINDOW = Duration.days(30);
+const RENEWABLE_SESSION_WINDOW = PERMANENT_SESSION_LIFETIME;
 const PAIRING_LINK_SUBJECT = "one-time-token";
 
 export interface McpClientSession {

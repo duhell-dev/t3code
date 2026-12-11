@@ -493,7 +493,8 @@ export class SessionStore extends Context.Service<
 >()("t3/auth/SessionStore") {}
 
 const SIGNING_SECRET_NAME = "server-signing-key";
-const DEFAULT_SESSION_TTL = Duration.days(30);
+// duhell: see PERMANENT_SESSION_LIFETIME in EnvironmentAuth.ts; sessions end by revoke, not by age.
+const DEFAULT_SESSION_TTL = Duration.days(3650);
 const DEFAULT_WEBSOCKET_TOKEN_TTL = Duration.minutes(5);
 
 const SessionClaims = Schema.Struct({
