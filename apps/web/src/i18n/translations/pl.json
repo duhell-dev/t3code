@@ -25169,5 +25169,18 @@
   ],
   "5567ba5f3873663b": ["Nie można wyświetlić podglądu tego pliku: ", ["path"]],
   "aefbd715cfbc258a": "Ten wątek nie ma folderu projektu, więc nie można otwierać ścieżek względnych.",
-  "7e42ba5a68cca2de": "Nie znaleziono"
+  "7e42ba5a68cca2de": "Nie znaleziono",
+  "2553476032678b72": "Głos · Punkt końcowy transkrypcji",
+  "e1b34bf4126746f4": "Punkt końcowy transkrypcji",
+  "a458ef0fada61c52": [
+    "Dyktowanie w tym środowisku trafia do ",
+    ["url"],
+    " zamiast do modelu lokalnego."
+  ],
+  "585dbeaa16ebfaea": "Wysyłaj dyktowanie z tego środowiska do punktu końcowego zgodnego z OpenAI zamiast do modelu lokalnego.",
+  "310a53ce52fc6280": "Zapisany; zostaw puste, aby go zachować",
+  "8536c096408c9e01": "Zmień",
+  "caf92721748cf4ab": "Model (opcjonalnie)",
+  "a5d2e8fbe9bac047": "Klucz API (opcjonalnie)",
+  "f96a4014f76b120e": [["model"], " · punkt końcowy transkrypcji"]
 }

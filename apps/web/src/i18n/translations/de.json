@@ -23587,5 +23587,18 @@
   ],
   "5567ba5f3873663b": ["Für diese Datei gibt es keine Vorschau: ", ["path"]],
   "aefbd715cfbc258a": "Dieser Thread hat keinen Projektordner, daher lassen sich relative Pfade nicht öffnen.",
-  "7e42ba5a68cca2de": "Nicht gefunden"
+  "7e42ba5a68cca2de": "Nicht gefunden",
+  "2553476032678b72": "Spracheingabe · Transkriptions-Endpunkt",
+  "e1b34bf4126746f4": "Transkriptions-Endpunkt",
+  "a458ef0fada61c52": [
+    "Diktate in dieser Umgebung gehen an ",
+    ["url"],
+    " statt an ein lokales Modell."
+  ],
+  "585dbeaa16ebfaea": "Diktate dieser Umgebung an einen OpenAI-kompatiblen Endpunkt senden statt an ein lokales Modell.",
+  "310a53ce52fc6280": "Gespeichert; leer lassen, um ihn zu behalten",
+  "8536c096408c9e01": "Ändern",
+  "caf92721748cf4ab": "Modell (optional)",
+  "a5d2e8fbe9bac047": "API-Schlüssel (optional)",
+  "f96a4014f76b120e": [["model"], " · Transkriptions-Endpunkt"]
 }

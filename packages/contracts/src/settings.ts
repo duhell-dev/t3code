@@ -1449,7 +1449,41 @@ export const CloudSpeechCredentials = Schema.Struct({
   xai: CloudSpeechCredential,
   openrouter: CloudSpeechCredential,
   elevenlabs: CloudSpeechCredential,
+  /** The optional key for `speechEndpoint`. */
+  endpoint: CloudSpeechCredential,
 });
+
+/** Empty, or the full `http(s)` address of an OpenAI-compatible `audio/transcriptions` endpoint. */
+export const SpeechEndpointUrl = TrimmedString.check(
+  Schema.isMaxLength(2048),
+  Schema.makeFilter((value) => {
+    if (value === "") return true;
+    try {
+      const url = new URL(value);
+      return (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        !url.username &&
+        !url.password &&
+        !url.hash
+      );
+    } catch {
+      return false;
+    }
+  }),
+);
+
+/**
+ * An OpenAI-compatible transcription endpoint. With an address set, this environment sends every
+ * dictation there instead of to a local model, and fails rather than fall back to one.
+ */
+export const SpeechEndpointSettings = Schema.Struct({
+  url: SpeechEndpointUrl.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** Sent as `model` when set; many self-hosted servers serve one model and ignore it. */
+  model: TrimmedString.check(Schema.isMaxLength(160)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+});
+export type SpeechEndpointSettings = typeof SpeechEndpointSettings.Type;
 
 /**
  * How long an idle thread collects delegated task completions and agent messages before one
@@ -1504,8 +1538,11 @@ export const ServerSettings = Schema.Struct({
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
     Schema.withDecodingDefault(
-      Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "" }),
+      Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "", endpoint: "" }),
     ),
+  ),
+  speechEndpoint: SpeechEndpointSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({ url: "", model: "" })),
   ),
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
@@ -1803,6 +1840,7 @@ const SPARSE_NESTED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "storageCleanup",
   "agentFeedback",
   "cloudSpeechCredentials",
+  "speechEndpoint",
   "observability",
   "sourceControlWritingStyle",
 ]);
@@ -2286,6 +2324,13 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       elevenlabs: Schema.optionalKey(SettingsSecretValue),
+      endpoint: Schema.optionalKey(SettingsSecretValue),
+    }),
+  ),
+  speechEndpoint: Schema.optionalKey(
+    Schema.Struct({
+      url: Schema.optionalKey(SpeechEndpointUrl),
+      model: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(160))),
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),
@@ -2467,6 +2512,8 @@ export function requiredScopesForServerSettingsPatch(
       key === "providerInstances" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
+      // Where every dictation's audio goes, like a text generator's address.
+      key === "speechEndpoint" ||
       key === "secretProviders" ||
       // A server is a command T3 runs for every agent, like a provider binary.
       key === "mcpServers"

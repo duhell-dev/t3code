@@ -93,4 +93,15 @@ arrive with their bare absolute link destinations prefixed this way, and the age
 for the same. The markdown sanitizer would drop these links as unknown URL schemes, so they travel as
 `dataEnvironmentHref` / `dataEnvironmentSrc`.
 
+## Transcription endpoint
+
+Settings → Voice → Transcription endpoint gives an environment an OpenAI-compatible
+`audio/transcriptions` address (server setting `speechEndpoint`, optional model name, optional key
+in `cloudSpeechCredentials.endpoint`). With an address set, every dictation that a device sends to
+that environment goes there instead of to its local model, whichever device it comes from, and the
+usual cleanup runs on the result. It has no fallback: a failing endpoint fails the dictation, the
+local model is not asked and live streaming is refused (`/api/voice/status` reports the endpoint,
+`supportsStreaming: false`). Several environments can point at one shared endpoint, so a group of
+machines transcribes in one place.
+
 Operating notes are kept outside this repository.

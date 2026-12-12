@@ -23624,5 +23624,18 @@
   ],
   "5567ba5f3873663b": ["Impossible de prévisualiser ce fichier : ", ["path"]],
   "aefbd715cfbc258a": "Ce fil n’a pas de dossier de projet, les chemins relatifs ne peuvent donc pas être ouverts.",
-  "7e42ba5a68cca2de": "Introuvable"
+  "7e42ba5a68cca2de": "Introuvable",
+  "2553476032678b72": "Voix · Point de terminaison de transcription",
+  "e1b34bf4126746f4": "Point de terminaison de transcription",
+  "a458ef0fada61c52": [
+    "La dictée de cet environnement est envoyée à ",
+    ["url"],
+    " au lieu d’un modèle local."
+  ],
+  "585dbeaa16ebfaea": "Envoyer la dictée de cet environnement à un point de terminaison compatible OpenAI au lieu d’un modèle local.",
+  "310a53ce52fc6280": "Enregistrée ; laissez vide pour la conserver",
+  "8536c096408c9e01": "Modifier",
+  "caf92721748cf4ab": "Modèle (facultatif)",
+  "a5d2e8fbe9bac047": "Clé d’API (facultatif)",
+  "f96a4014f76b120e": [["model"], " · point de terminaison de transcription"]
 }

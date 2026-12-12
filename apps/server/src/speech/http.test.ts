@@ -59,7 +59,7 @@ const principalWith = (scopes: ReadonlySet<AuthEnvironmentScope>) =>
 const principal = (...scopes: AuthEnvironmentScope[]) => principalWith(new Set(scopes));
 
 const dependencies = Layer.mergeAll(
-  Layer.mock(CloudSpeech.CloudSpeech)({}),
+  Layer.mock(CloudSpeech.CloudSpeech)({ endpoint: Effect.succeed(null) }),
   Layer.mock(SpeechSynthesisStreams.SpeechSynthesisStreams)({}),
   Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
   Layer.mock(ServerSettings.ServerSettingsService)({
@@ -544,4 +544,91 @@ effectIt.effect.each([
         reason,
       });
     }),
+);
+
+effectIt.effect("an endpoint transcribes instead of the local model, which is never asked", () =>
+  Effect.gen(function* () {
+    const local = vi.fn(() => Effect.succeed("local"));
+    const prepare = vi.fn(() => Effect.void);
+    const remote = vi.fn((_pcm: Uint8Array) => Effect.succeed("endpoint text"));
+    let failure: CloudSpeech.SpeechEndpointError | null = null;
+    const endpoint = { url: "http://127.0.0.1:9/v1/audio/transcriptions", model: "parakeet" };
+    const cloud = Layer.mock(CloudSpeech.CloudSpeech)({
+      endpoint: Effect.succeed(endpoint),
+      transcribeEndpoint: (pcm) => (failure ? Effect.fail(failure) : remote(pcm)),
+    });
+    const service = Layer.succeed(SpeechService.SpeechService, {
+      status: Effect.die("the local status is not asked"),
+      prepareModel: Effect.suspend(prepare),
+      unloadModel: () => Effect.void,
+      models: () => Effect.succeed({ models: [] }),
+      downloadModel: () => Effect.succeed({ models: [], cancelled: false }),
+      linkModels: () => Effect.succeed({ models: [] }),
+      selectModel: () => Effect.succeed({ models: [] }),
+      cancelDownload: () => Effect.succeed({ models: [] }),
+      updateAcceleration: () => Effect.die("not used"),
+      updateModelUnloadTimeout: () => Effect.die("not used"),
+      transcribe: local,
+      startStream: () => Effect.die("not used"),
+      removeModel: () => Effect.succeed({ models: [] }),
+    });
+    const api = HttpApi.make("environment").add(EnvironmentVoiceHttpApi);
+    const { handler, dispose } = HttpRouter.toWebHandler(
+      HttpApiBuilder.layer(api).pipe(
+        Layer.provide(speechHttpApiLayer),
+        Layer.provide(Layer.mock(OpenRouterSignIn.OpenRouterSignIn)({})),
+        Layer.provide(Layer.mock(MathSpeech.MathSpeech)({})),
+        Layer.provide(Layer.mock(ServerEnvironment.ServerEnvironment)({})),
+        Layer.provide(Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({})),
+        Layer.provide(principal(AuthOrchestrationOperateScope)),
+        Layer.provide(service),
+        Layer.provide(cloud),
+        Layer.provide(HttpServer.layerServices),
+        Layer.provide(dependencies),
+        Layer.provide(NodeServices.layer),
+      ),
+      { disableLogger: true },
+    );
+    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+    const context = yield* Layer.build(Layer.mergeAll(dependencies, NodeServices.layer));
+    const send = (path: string, body?: Uint8Array) =>
+      Effect.promise(() =>
+        handler(
+          new Request(`http://localhost/api/voice/${path}`, {
+            method: body || path !== "status" ? "POST" : "GET",
+            ...(body ? { headers: { "content-type": "application/octet-stream" }, body } : {}),
+          }),
+          context,
+        ),
+      );
+
+    const status = yield* send("status");
+    expect(status.status).toBe(200);
+    expect(yield* Effect.promise(() => status.json())).toMatchObject({
+      supported: true,
+      state: "ready",
+      model: "parakeet · 127.0.0.1:9",
+      endpoint: "127.0.0.1:9",
+      supportsStreaming: false,
+      supportsBufferedStreaming: false,
+    });
+    expect((yield* send("models/prepare")).status).toBe(200);
+    expect(prepare).not.toHaveBeenCalled();
+
+    const pcm = new Uint8Array(new Float32Array([0, 0.5]).buffer);
+    const audio = encodeSpeechPcmRequest(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS);
+    const done = yield* send("transcribe", audio);
+    expect(done.status).toBe(200);
+    expect(yield* Effect.promise(() => done.json())).toEqual({ text: "endpoint text" });
+    expect(remote).toHaveBeenCalledWith(pcm);
+
+    failure = new CloudSpeech.SpeechEndpointError({ reason: "unavailable", status: 502 });
+    const failed = yield* send("transcribe", audio);
+    expect(failed.status).toBe(500);
+    expect(JSON.stringify(yield* Effect.promise(() => failed.json()))).toContain(
+      "The transcription endpoint answered 502.",
+    );
+    // No fallback: the local model never ran.
+    expect(local).not.toHaveBeenCalled();
+  }).pipe(Effect.scoped),
 );

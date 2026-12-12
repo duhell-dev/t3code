@@ -23525,5 +23525,14 @@
   ],
   "5567ba5f3873663b": ["Não é possível visualizar este arquivo: ", ["path"]],
   "aefbd715cfbc258a": "Esta conversa não tem pasta de projeto, então caminhos relativos não podem ser abertos.",
-  "7e42ba5a68cca2de": "Não encontrado"
+  "7e42ba5a68cca2de": "Não encontrado",
+  "2553476032678b72": "Voz · Endpoint de transcrição",
+  "e1b34bf4126746f4": "Endpoint de transcrição",
+  "a458ef0fada61c52": ["O ditado neste ambiente vai para ", ["url"], " em vez de um modelo local."],
+  "585dbeaa16ebfaea": "Envie o ditado deste ambiente para um endpoint compatível com OpenAI em vez de um modelo local.",
+  "310a53ce52fc6280": "Salva; deixe vazio para mantê-la",
+  "8536c096408c9e01": "Alterar",
+  "caf92721748cf4ab": "Modelo (opcional)",
+  "a5d2e8fbe9bac047": "Chave de API (opcional)",
+  "f96a4014f76b120e": [["model"], " · endpoint de transcrição"]
 }

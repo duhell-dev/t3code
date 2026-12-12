@@ -23358,5 +23358,18 @@
   ],
   "5567ba5f3873663b": ["Filen kan inte förhandsgranskas: ", ["path"]],
   "aefbd715cfbc258a": "Tråden har ingen projektmapp, så relativa sökvägar kan inte öppnas.",
-  "7e42ba5a68cca2de": "Hittades inte"
+  "7e42ba5a68cca2de": "Hittades inte",
+  "2553476032678b72": "Röst · Transkriberingsslutpunkt",
+  "e1b34bf4126746f4": "Transkriberingsslutpunkt",
+  "a458ef0fada61c52": [
+    "Diktering i den här miljön går till ",
+    ["url"],
+    " i stället för till en lokal modell."
+  ],
+  "585dbeaa16ebfaea": "Skicka den här miljöns diktering till en OpenAI-kompatibel slutpunkt i stället för till en lokal modell.",
+  "310a53ce52fc6280": "Sparad; lämna tomt för att behålla den",
+  "8536c096408c9e01": "Ändra",
+  "caf92721748cf4ab": "Modell (valfritt)",
+  "a5d2e8fbe9bac047": "API-nyckel (valfritt)",
+  "f96a4014f76b120e": [["model"], " · transkriberingsslutpunkt"]
 }

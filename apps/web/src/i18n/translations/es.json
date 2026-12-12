@@ -23517,5 +23517,18 @@
   ],
   "5567ba5f3873663b": ["No se puede previsualizar este archivo: ", ["path"]],
   "aefbd715cfbc258a": "Este hilo no tiene carpeta de proyecto, así que no se pueden abrir rutas relativas.",
-  "7e42ba5a68cca2de": "No encontrado"
+  "7e42ba5a68cca2de": "No encontrado",
+  "2553476032678b72": "Voz · Endpoint de transcripción",
+  "e1b34bf4126746f4": "Endpoint de transcripción",
+  "a458ef0fada61c52": [
+    "El dictado en este entorno va a ",
+    ["url"],
+    " en lugar de a un modelo local."
+  ],
+  "585dbeaa16ebfaea": "Envía el dictado de este entorno a un endpoint compatible con OpenAI en lugar de a un modelo local.",
+  "310a53ce52fc6280": "Guardada; déjalo vacío para conservarla",
+  "8536c096408c9e01": "Cambiar",
+  "caf92721748cf4ab": "Modelo (opcional)",
+  "a5d2e8fbe9bac047": "Clave de API (opcional)",
+  "f96a4014f76b120e": [["model"], " · endpoint de transcripción"]
 }

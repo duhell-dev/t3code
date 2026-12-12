@@ -120,6 +120,7 @@ import { toastManager } from "../ui/toast";
 import { MicrophoneOrderList } from "./MicrophoneOrderList";
 import { MicrophoneTest } from "./MicrophoneTest";
 import { CloudVoiceConfiguration, OpenRouterDictationModel } from "./CloudVoiceConfiguration";
+import { SpeechEndpointRow } from "./SpeechEndpointRow";
 import { ModelBenchmarks, orderSpeechLanguages } from "./SpeechModelComparison";
 import { languageLabel, SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { filterSpeechModels, type SpeechModelSort } from "./speechModelBrowser";
@@ -852,7 +853,8 @@ function SpeechEngineRows({
   const gt = useGT();
   const settings = useClientSettings();
   const { run, controlsDisabled, status } = catalog;
-  if (!status?.supported) return null;
+  // An endpoint transcribes instead; the local engine has nothing to control.
+  if (!status?.supported || status.endpoint !== undefined) return null;
   const supported = status;
   return (
     <>
@@ -976,6 +978,13 @@ function SpeechModelSummaryRow({
       <SettingsRow
         title={title}
         description={gt`This environment can’t transcribe audio: ${{ reason: status.reason }}.`}
+      />
+    );
+  if (status.endpoint !== undefined)
+    return (
+      <SettingsRow
+        title={title}
+        description={gt`${{ model: status.model }} · transcription endpoint`}
       />
     );
   // With nothing installed, offer what first-use setup would: a model that hears their language.
@@ -1721,6 +1730,15 @@ export function VoiceSettingsPanel() {
             prepared={prepared}
             language={settings.speechLanguage}
             catalog={catalog}
+          />
+        ) : null}
+        {prepared ? (
+          <SpeechEndpointRow
+            key={prepared.environmentId}
+            environmentId={prepared.environmentId}
+            onSaved={() =>
+              void catalog.run(gt`Could not load transcription models`, async () => {})
+            }
           />
         ) : null}
         {!destination.cloudProvider && !destination.device && catalog.loading ? (

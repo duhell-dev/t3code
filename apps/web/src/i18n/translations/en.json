@@ -23217,5 +23217,18 @@
   ],
   "5567ba5f3873663b": ["This file cannot be previewed: ", ["path"]],
   "aefbd715cfbc258a": "This thread has no project folder, so relative paths cannot be opened.",
-  "7e42ba5a68cca2de": "Not found"
+  "7e42ba5a68cca2de": "Not found",
+  "2553476032678b72": "Voice · Transcription endpoint",
+  "e1b34bf4126746f4": "Transcription endpoint",
+  "a458ef0fada61c52": [
+    "Dictation on this environment goes to ",
+    ["url"],
+    " instead of a local model."
+  ],
+  "585dbeaa16ebfaea": "Send this environment’s dictation to an OpenAI-compatible endpoint instead of a local model.",
+  "310a53ce52fc6280": "Saved; leave empty to keep it",
+  "8536c096408c9e01": "Change",
+  "caf92721748cf4ab": "Model (optional)",
+  "a5d2e8fbe9bac047": "API key (optional)",
+  "f96a4014f76b120e": [["model"], " · transcription endpoint"]
 }

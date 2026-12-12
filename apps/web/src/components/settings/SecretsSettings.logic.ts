@@ -124,5 +124,9 @@ export function secretProviderUses(
           ]
         : [];
     }),
+    ...(isSecretReference(settings.cloudSpeechCredentials.endpoint) &&
+    settings.cloudSpeechCredentials.endpoint.provider === providerId
+      ? [{ id: "voice:endpoint", label: resolve(msg`Voice · Transcription endpoint`) }]
+      : []),
   ];
 }

@@ -297,6 +297,8 @@ const SupportedSpeechStatus = Schema.Struct({
   modelUnloadTimeout: SpeechModelUnloadTimeout,
   modelLoadState: Schema.optionalKey(Schema.Literals(["unloaded", "loaded", "busy"])),
   gpuDevices: Schema.Array(SpeechGpuDevice),
+  /** Set when an OpenAI-compatible endpoint transcribes instead of a local model: its host. */
+  endpoint: Schema.optionalKey(Schema.String),
 });
 const SupportedSpeechStatusWire = SupportedSpeechStatus.mapFields((fields) => ({
   ...fields,

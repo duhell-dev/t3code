@@ -7,6 +7,7 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
+  type ServerSettingsPatch,
   type SettingsSecretValue,
   SimlockDeviceHostConfig,
   TextGeneratorConfig,
@@ -307,6 +308,7 @@ const providerSecretDestinations = new Map<string, readonly [secret: string, url
 export function withoutRedirectedSecrets(
   current: ServerSettings,
   next: ServerSettings,
+  patch?: ServerSettingsPatch,
 ): ServerSettings {
   const kept = (secret: unknown, saved: unknown) =>
     secret === SECRET_REDACTED ||
@@ -329,8 +331,19 @@ export function withoutRedirectedSecrets(
       : entry;
   };
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
+  // The transcription endpoint key lives apart from its address, so a patch that moves only the
+  // address would otherwise carry the saved key along. Only a key typed with the move goes along.
+  const endpointKey = patch?.cloudSpeechCredentials?.endpoint;
+  const endpointMoved =
+    destination(current.speechEndpoint.url) !== destination(next.speechEndpoint.url) &&
+    (endpointKey === undefined ||
+      kept(endpointKey, current.cloudSpeechCredentials.endpoint) ||
+      kept(next.cloudSpeechCredentials.endpoint, current.cloudSpeechCredentials.endpoint));
   return {
     ...next,
+    cloudSpeechCredentials: endpointMoved
+      ? { ...next.cloudSpeechCredentials, endpoint: "" }
+      : next.cloudSpeechCredentials,
     providerInstances: Object.fromEntries(
       Object.entries(next.providerInstances).map(([instanceId, instance]) => {
         const fields = providerSecretDestinations.get(instance.driver);

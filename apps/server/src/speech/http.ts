@@ -8,6 +8,8 @@ import {
   EnvironmentAuthenticatedPrincipal,
   EnvironmentHttpApi,
   type EnvironmentSpeechModels,
+  type EnvironmentSpeechStatus,
+  type SpeechEndpointSettings,
   type SpeechSynthesisCatalog,
   EnvironmentVoiceBodyLimit,
   requiredScopesForServerSettingsPatch,
@@ -100,6 +102,32 @@ const withoutCatalogHostPaths = Effect.fnUntraced(function* (catalog: SpeechSynt
   };
 });
 
+/** What clients see while an OpenAI-compatible endpoint transcribes instead of a local model. */
+function endpointSpeechStatus(endpoint: SpeechEndpointSettings): EnvironmentSpeechStatus {
+  let host = endpoint.url;
+  try {
+    host = new URL(endpoint.url).host;
+  } catch {}
+  const name = endpoint.model ? `${endpoint.model} · ${host}` : host;
+  return {
+    supported: true,
+    state: "ready",
+    modelId: "endpoint",
+    model: name,
+    size: 0,
+    // Whole recordings only: the endpoint has no live stream, and the local model must not stand in.
+    supportsStreaming: false,
+    supportsBufferedStreaming: false,
+    supportsTranslation: false,
+    supportsLanguageDetection: true,
+    acceleration: "auto",
+    benchmarkTier: "accelerated",
+    modelUnloadTimeout: "never",
+    gpuDevices: [],
+    endpoint: host,
+  };
+}
+
 const OPENROUTER_CALLBACK_PATH = "/api/voice/cloud/openrouter/callback";
 
 /** OpenRouter returns only to https, or to this machine over http. */
@@ -138,6 +166,16 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
+    const endpoint = cloud.endpoint.pipe(
+      Effect.catch((error) => failEnvironmentInternal("internal_error", error)),
+    );
+    // Untraced: it runs inside each handler's own span.
+    const orEndpointStatus = Effect.fnUntraced(function* <E, R>(
+      local: Effect.Effect<EnvironmentSpeechStatus, E, R>,
+    ) {
+      const target = yield* endpoint;
+      return target ? endpointSpeechStatus(target) : yield* local;
+    });
     const openRouter = yield* OpenRouterSignIn.OpenRouterSignIn;
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const local = yield* LocalSpeechSynthesis.LocalSpeechSynthesis;
@@ -396,13 +434,14 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         "status",
         Effect.fn("environment.voice.status")(function* (args) {
           yield* guard(args.endpoint.identifier);
-          return yield* speech.status.pipe(mapSpeechError);
+          return yield* orEndpointStatus(speech.status.pipe(mapSpeechError));
         }),
       )
       .handle(
         "prepareModel",
         Effect.fn("environment.voice.prepareModel")(function* (args) {
           yield* guard(args.endpoint.identifier);
+          if (yield* endpoint) return;
           yield* speech.prepareModel.pipe(mapSpeechError);
         }),
       )
@@ -471,14 +510,18 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         "updateAcceleration",
         Effect.fn("environment.voice.updateAcceleration")(function* (args) {
           yield* guard(args.endpoint.identifier, AuthSettingsWriteScope);
-          return yield* speech.updateAcceleration(args.payload.acceleration).pipe(mapSpeechError);
+          return yield* orEndpointStatus(
+            speech.updateAcceleration(args.payload.acceleration).pipe(mapSpeechError),
+          );
         }),
       )
       .handle(
         "updateModelUnloadTimeout",
         Effect.fn("environment.voice.updateModelUnloadTimeout")(function* (args) {
           yield* guard(args.endpoint.identifier, AuthSettingsWriteScope);
-          return yield* speech.updateModelUnloadTimeout(args.payload.timeout).pipe(mapSpeechError);
+          return yield* orEndpointStatus(
+            speech.updateModelUnloadTimeout(args.payload.timeout).pipe(mapSpeechError),
+          );
         }),
       )
       .handle(
@@ -487,6 +530,19 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           yield* guard(args.endpoint.identifier);
           const decoded = parseAudio(args.payload);
           if (Option.isNone(decoded)) return yield* failEnvironmentInvalidRequest("invalid_audio");
+          if (yield* endpoint) {
+            const text = yield* cloud
+              .transcribeEndpoint(decoded.value.pcm, decoded.value.options)
+              .pipe(
+                Effect.catchTags({
+                  ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+                  SpeechInvalidAudioError: () => failEnvironmentInvalidRequest("invalid_audio"),
+                  SpeechEndpointError: (error) =>
+                    failEnvironmentInternal("internal_error", error, error.message),
+                }),
+              );
+            return { text };
+          }
           const text = yield* speech
             .transcribe(decoded.value.pcm, decoded.value.options)
             .pipe(mapSpeechError);

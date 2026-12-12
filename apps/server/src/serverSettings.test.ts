@@ -1028,6 +1028,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: SECRET_REDACTED,
           openrouter: "",
           elevenlabs: SECRET_REDACTED,
+          endpoint: "",
         });
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
@@ -1073,6 +1074,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           xai: "literal-fixture",
           openrouter: "",
           elevenlabs: usageReference,
+          endpoint: "",
         });
         assert.deepEqual(echoed.easDeviceHosts[0]?.accessToken, easReference);
         assert.deepEqual(echoed.simlockDeviceHosts[0]?.agentToken, simlockReference);
@@ -1232,6 +1234,60 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect("the transcription endpoint key goes only to the address it was saved for", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const saved = "https://speech.test/v1/audio/transcriptions";
+      const update = (patch: Parameters<typeof service.updateSettings>[0]) =>
+        service
+          .updateSettings(patch)
+          .pipe(Effect.map((settings) => settings.cloudSpeechCredentials.endpoint));
+
+      yield* service.updateSettings({
+        speechEndpoint: { url: saved },
+        cloudSpeechCredentials: { endpoint: "saved-fixture" },
+      });
+      // The same address, written differently, keeps it; so does a model change.
+      assert.equal(
+        yield* update({ speechEndpoint: { url: `${saved}/`, model: "m" } }),
+        "saved-fixture",
+      );
+      assert.equal(
+        yield* update({
+          speechEndpoint: { url: saved },
+          cloudSpeechCredentials: { endpoint: SECRET_REDACTED },
+        }),
+        "saved-fixture",
+      );
+      // Moving only the address, or echoing the redacted key with a move, drops it.
+      assert.equal(
+        yield* update({
+          speechEndpoint: { url: "https://elsewhere.test/v1/audio/transcriptions" },
+        }),
+        "",
+      );
+      yield* service.updateSettings({
+        speechEndpoint: { url: saved },
+        cloudSpeechCredentials: { endpoint: "saved-fixture" },
+      });
+      assert.equal(
+        yield* update({
+          speechEndpoint: { url: "https://elsewhere.test/v1/audio/transcriptions" },
+          cloudSpeechCredentials: { endpoint: SECRET_REDACTED },
+        }),
+        "",
+      );
+      // A key typed together with the new address goes along.
+      assert.equal(
+        yield* update({
+          speechEndpoint: { url: saved },
+          cloudSpeechCredentials: { endpoint: "typed-fixture" },
+        }),
+        "typed-fixture",
+      );
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("removing a secret provider unsets every field that read from it", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
@@ -1313,6 +1369,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         xai: work,
         openrouter: "",
         elevenlabs: "",
+        endpoint: "",
       });
       assert.equal(removed.easDeviceHosts[0]?.accessToken, "");
       assert.deepEqual(Object.keys(removed.secretProviders), ["work"]);
@@ -1327,6 +1384,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.xai",
         "cloudSpeechCredentials.openrouter",
         "cloudSpeechCredentials.elevenlabs",
+        "cloudSpeechCredentials.endpoint",
         "easDeviceHosts.[].accessToken",
         "simlockDeviceHosts.[].agentToken",
         "usageLimitSources.*.managementKey",

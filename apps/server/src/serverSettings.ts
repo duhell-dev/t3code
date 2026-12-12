@@ -1532,6 +1532,7 @@ const make = Effect.gen(function* () {
             current,
             withEchoedSecretReferences(current, yield* update(current)),
           ),
+          patch,
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
