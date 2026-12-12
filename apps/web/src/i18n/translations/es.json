@@ -8444,6 +8444,7 @@
   "5c6a6009aedbf1d0": "Seleccionar todo",
   "24c98c5086b8e76e": "No seleccionar ninguno",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
+  "d5fee41d56b41893": "Extracto de archivo",
   "ebabfd5ade14ab44": "Comentario de revisión",
   "46514921584caa25": [
     [
@@ -9389,8 +9390,16 @@
   "3f14c9a413fb5094": "Acortar selección",
   "66181bbbc33b88fc": "Citar",
   "b6b373dd217d8ca9": "Preguntar en chat lateral",
+  "b4e94c16db1d9373": "subagente",
+  "a296bc3c238859b9": "comando",
+  "b6ef047cb7b6c0dd": "monitor",
+  "c3395b0598ed5d35": "tarea en segundo plano",
+  "87d9fff2bd603dde": "Comando",
+  "014fa4b777e09303": "Esperando",
+  "d3287679a6193a80": "En ejecución",
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalles",
+  "16dc67f5429d8bae": "Trabajo en segundo plano",
   "cd4d7b3556bc9fdf": "La imagen pegada aún no ha terminado de copiarse. Vuelve a pegarla en un momento.",
   "3a630343c380cc91": "La salida de la terminal no se puede añadir a la respuesta de una pregunta.",
   "f18898795b277134": "Responde o descarta primero la pregunta y luego añádelo al chat.",
@@ -9466,6 +9475,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "618698958b0620de": [
+    "Iniciado por un agente en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " a través de un entorno vinculado."
   ],
   "01b498bc46bc79d1": ["Vista previa de ", ["name"]],
   "8efcc803cb1c777c": "Vista previa de la imagen",
@@ -10401,6 +10418,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Deteniendo...",
+  "4bf9327818b58241": "Detener",
   "b39e709c216e32ce": [
     "Este hilo se ejecutó por última vez en ",
     {
@@ -12182,6 +12200,7 @@
   "3c36a7c887389a2b": "Falló la captura de pantalla. Vuelve a intentarlo.",
   "d42b8c628ac8a27d": "Respuesta de plegado de Android inesperada.",
   "c586847a4804bd0e": ["Falló el comando de plegado (", ["status"], ")."],
+  "1d693f240f41851d": "Citar",
   "f3722f25e8b86480": "Eliminar comentario",
   "af7899e312a4e8a6": "Añade un comentario…",
   "2460963f1dc69e20": ["Comentar las líneas ", ["rangeLabel"]],
@@ -12385,6 +12404,9 @@
     },
     ". Revisa la ruta del enlace o busca el archivo en Archivos."
   ],
+  "dcb66ca96253d444": "Citar selección en el cuadro de mensaje",
+  "d1e9fedec3944e77": "Comentar la selección",
+  "742ebcf8df19d4d8": "Comentar",
   "a88409ec4e4a99a3": "No se pudo cargar la fuente.",
   "e57f07999371a29c": "Las vistas previas de fuentes están limitadas a 10 MB.",
   "2e6b284aee404f34": "La fuente no está disponible.",
@@ -17833,6 +17855,7 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
+  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
@@ -23284,6 +23307,10 @@
   "39b83a62239554fc": "Restablecer la dirección de las barras de límites de uso al valor predeterminado",
   "1d28859f957f9a4b": "Usado",
   "4817dcff4ca87b3a": ["Debería haberse usado un ", ["elapsed"], "% a estas alturas"],
+  "291741e84bb0c0fd": "Redimensionar imágenes adjuntas",
+  "0385e3e3daecde0e": "Escala las imágenes adjuntas a un máximo de 2000px en el lado más largo. Desactívalo para conservar las dimensiones originales hasta 10 MB; algunos proveedores rechazan imágenes muy grandes en hilos largos. Se guarda en este dispositivo.",
+  "1665f300c7036112": "Restablecer el redimensionamiento de imágenes adjuntas al valor predeterminado",
+  "299583213d216715": "redimensionar escalar reducir 2000px original resolución completa foto captura subir editor",
   "ade31d8f3cd4a6ba": [
     "Copiar enlace de ",
     [
@@ -23393,6 +23420,13 @@
     ],
     ")"
   ],
+  "00965e5fc25107db": ["Interrumpir (", ["shortcut"], ")"],
+  "d01cbbcbbb3545c6": "Subir",
+  "020d18c320e5dd3f": "Bajar",
+  "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " en caché"],
+  "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
+  "a9de1f058a7e1f55": ["Salida: ", ["tokens"]],
+  "eaf3beb8101eccd9": "Ninguna opción seleccionada",
   "ff4374c12d770c48": ["A las ", ["time"]],
   "722a5b544ef91e8b": "Sign in with Tailscale",
   "613a5378d40c04c3": "Open",

@@ -8476,6 +8476,7 @@
   "5c6a6009aedbf1d0": "Selecionar tudo",
   "24c98c5086b8e76e": "Selecionar nenhum",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
+  "d5fee41d56b41893": "Trecho do arquivo",
   "ebabfd5ade14ab44": "Comentário de revisão",
   "46514921584caa25": [
     [
@@ -9429,8 +9430,16 @@
   "3f14c9a413fb5094": "Encurtar seleção",
   "66181bbbc33b88fc": "Citar",
   "b6b373dd217d8ca9": "Perguntar no chat paralelo",
+  "b4e94c16db1d9373": "subagente",
+  "a296bc3c238859b9": "comando",
+  "b6ef047cb7b6c0dd": "monitor",
+  "c3395b0598ed5d35": "tarefa em segundo plano",
+  "87d9fff2bd603dde": "Comando",
+  "014fa4b777e09303": "Aguardando",
+  "d3287679a6193a80": "Executando",
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalhes",
+  "16dc67f5429d8bae": "Trabalho em segundo plano",
   "cd4d7b3556bc9fdf": "A imagem colada ainda não terminou de ser copiada. Cole novamente em instantes.",
   "3a630343c380cc91": "A saída do terminal não pode ser adicionada à resposta de uma pergunta.",
   "f18898795b277134": "Responda ou dispense a pergunta primeiro e depois adicione ao chat.",
@@ -9506,6 +9515,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "618698958b0620de": [
+    "Iniciada por um agente em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " por meio de um ambiente vinculado."
   ],
   "01b498bc46bc79d1": ["Pré-visualizar ", ["name"]],
   "8efcc803cb1c777c": "Pré-visualizar imagem",
@@ -10442,6 +10459,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Parando...",
+  "4bf9327818b58241": "Parar",
   "b39e709c216e32ce": [
     "Esta thread rodou por último em ",
     {
@@ -12216,6 +12234,7 @@
   "3c36a7c887389a2b": "Falha na captura de tela. Tente novamente.",
   "d42b8c628ac8a27d": "Resposta inesperada da dobra do Android.",
   "c586847a4804bd0e": ["Falha no comando de dobrar (", ["status"], ")."],
+  "1d693f240f41851d": "Citar",
   "f3722f25e8b86480": "Excluir comentário",
   "af7899e312a4e8a6": "Adicione um comentário…",
   "2460963f1dc69e20": ["Comentar as linhas ", ["rangeLabel"]],
@@ -12427,6 +12446,9 @@
     },
     ". Verifique o caminho do link ou localize o arquivo em Arquivos."
   ],
+  "dcb66ca96253d444": "Citar seleção no editor de mensagens",
+  "d1e9fedec3944e77": "Comentar seleção",
+  "742ebcf8df19d4d8": "Comentar",
   "a88409ec4e4a99a3": "Não foi possível carregar a fonte.",
   "e57f07999371a29c": "As pré-visualizações de fontes são limitadas a 10 MB.",
   "2e6b284aee404f34": "A fonte não está disponível.",
@@ -17870,6 +17892,7 @@
   "f3615838d74a4416": "Redefinir o pull automático padrão para o padrão",
   "0cea10482d460bc6": "Redefinir pull automático para desativado",
   "4151c479194b4590": "Pull automático padrão",
+  "afcc7d5b90debb54": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "ad503706e1739f5f": "Redefinir a remoção de créditos de agentes para o padrão",
   "657c5f528413deee": "Manter créditos de agentes",
   "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
@@ -23292,6 +23315,10 @@
   "39b83a62239554fc": "Redefinir a direção das barras de limite de uso para o padrão",
   "1d28859f957f9a4b": "Usado",
   "4817dcff4ca87b3a": [["elapsed"], "% usado até agora"],
+  "291741e84bb0c0fd": "Redimensionar imagens anexadas",
+  "0385e3e3daecde0e": "Redimensiona imagens anexadas para no máximo 2000px no lado maior. Desative para manter as dimensões originais até 10 MB; alguns provedores rejeitam imagens grandes em threads longas. Salvo neste dispositivo.",
+  "1665f300c7036112": "Redefinir o redimensionamento de imagens anexadas para o padrão",
+  "299583213d216715": "redimensionar reduzir 2000px original resolução total foto captura envio compositor",
   "ade31d8f3cd4a6ba": [
     "Copiar link ",
     [
@@ -23401,6 +23428,13 @@
     ],
     ")"
   ],
+  "00965e5fc25107db": ["Interromper (", ["shortcut"], ")"],
+  "d01cbbcbbb3545c6": "Mover para cima",
+  "020d18c320e5dd3f": "Mover para baixo",
+  "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " em cache"],
+  "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
+  "a9de1f058a7e1f55": ["Saída: ", ["tokens"]],
+  "eaf3beb8101eccd9": "Nenhuma opção selecionada",
   "ff4374c12d770c48": ["Às ", ["time"]],
   "722a5b544ef91e8b": "Sign in with Tailscale",
   "613a5378d40c04c3": "Open",
