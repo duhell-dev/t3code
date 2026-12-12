@@ -23625,5 +23625,21 @@
   "8536c096408c9e01": "Ändern",
   "caf92721748cf4ab": "Modell (optional)",
   "a5d2e8fbe9bac047": "API-Schlüssel (optional)",
-  "f96a4014f76b120e": [["model"], " · Transkriptions-Endpunkt"]
+  "f96a4014f76b120e": [["model"], " · Transkriptions-Endpunkt"],
+  "a07488fdfbebf2b9": "Die Verdichtung konnte nicht geändert werden",
+  "186d942bbad94bf7": "Verdichtung steht an",
+  "36e7ec020c444452": [
+    "Claude Code verdichtet den Kontext bei etwa ",
+    ["tokens"],
+    " Tokens. Schieb es auf, um diese Arbeit erst fertigzumachen."
+  ],
+  "c4efd2baf49a8003": "Aufschieben",
+  "c1437e145d79c8ab": "Aufgeschoben bis nach der nächsten Antwort",
+  "f6e7d9e45b78b11d": "Das Kontextfenster war voll, deshalb hat Claude Code trotzdem verdichtet.",
+  "74648264e942a036": "Claude Code verdichtet, sobald diese Antwort fertig ist.",
+  "7ee5fa67effd776f": "Rückgängig",
+  "24a724c3055e9929": "Verdichtet gleich",
+  "88a07ca7980dc0b9": "T3 Code verdichtet, solange der Zwischenspeicher noch warm ist. Schickst du jetzt eine Nachricht, wird vorher verdichtet.",
+  "48ec49ff4c027b43": "Nochmal aufschieben",
+  "5cd8058dff6e1e7b": ["Verdichtet in ", ["time"]]
 }

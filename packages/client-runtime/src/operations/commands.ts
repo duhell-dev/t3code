@@ -686,6 +686,20 @@ export const setThreadAutoSettle = Effect.fn("EnvironmentCommands.setThreadAutoS
   });
 });
 
+export interface SetThreadCompactionDeferralInput extends ThreadCommandInput {
+  readonly deferred: boolean;
+}
+export const setThreadCompactionDeferral = Effect.fn(
+  "EnvironmentCommands.setThreadCompactionDeferral",
+)(function* (input: SetThreadCompactionDeferralInput) {
+  return yield* dispatch({
+    type: "thread.compaction-deferral.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    deferred: input.deferred,
+  });
+});
+
 export const reorderPinnedThread = Effect.fn("EnvironmentCommands.reorderPinnedThread")(function* (
   input: ReorderPinnedThreadInput,
 ) {

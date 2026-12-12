@@ -246,6 +246,7 @@ import {
 } from "./ThreadForkService.ts";
 import { newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
+import { advanceCompactionDeferral, setCompactionDeferral } from "./CompactionDeferral.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -737,6 +738,8 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.snooze":
     case "thread.unsnooze":
     case "thread.auto-settle.set":
+    case "thread.compaction-deferral.set":
+    case "thread.compaction-deferral.advance":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -4854,6 +4857,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.snooze"
           | "thread.unsnooze"
           | "thread.auto-settle.set"
+          | "thread.compaction-deferral.set"
+          | "thread.compaction-deferral.advance"
           | "thread.pin"
           | "thread.unpin"
           | "thread.pin.reorder"
@@ -5637,6 +5642,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: unchanged ? thread.updatedAt : now,
           };
         }
+        case "thread.compaction-deferral.set":
+          return setCompactionDeferral(thread, command.deferred, now);
+        case "thread.compaction-deferral.advance":
+          return advanceCompactionDeferral(thread, command.deferredAt, command.compactAt);
         case "thread.pin": {
           const alreadyPinned = thread.pinnedAt != null;
           const promotes = thread.settledOverride === "settled" || thread.snoozedUntil != null;
@@ -6208,6 +6217,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    if (command.type === "thread.compaction-deferral.advance" && updatedThread === thread) return;
     const eventType = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -6224,6 +6234,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.unsnoozed" as const;
         case "thread.auto-settle.set":
           return "thread.auto-settle-set" as const;
+        // An existing event type, so clients without this feature still apply the thread.
+        case "thread.compaction-deferral.set":
+        case "thread.compaction-deferral.advance":
+          return "thread.metadata-updated" as const;
         case "thread.pin":
           return "thread.pinned" as const;
         case "thread.unpin":
@@ -18076,6 +18090,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.snooze":
       case "thread.unsnooze":
       case "thread.auto-settle.set":
+      case "thread.compaction-deferral.set":
+      case "thread.compaction-deferral.advance":
       case "thread.pin":
       case "thread.unpin":
       case "thread.pin.reorder":

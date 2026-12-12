@@ -23559,5 +23559,21 @@
   "8536c096408c9e01": "Alterar",
   "caf92721748cf4ab": "Modelo (opcional)",
   "a5d2e8fbe9bac047": "Chave de API (opcional)",
-  "f96a4014f76b120e": [["model"], " · endpoint de transcrição"]
+  "f96a4014f76b120e": [["model"], " · endpoint de transcrição"],
+  "a07488fdfbebf2b9": "Could not change the compaction",
+  "186d942bbad94bf7": "Compaction is coming up",
+  "36e7ec020c444452": [
+    "Claude Code compacts the context at about ",
+    ["tokens"],
+    " tokens. Defer it to finish this work first."
+  ],
+  "c4efd2baf49a8003": "Defer",
+  "c1437e145d79c8ab": "Deferred until after the next reply",
+  "f6e7d9e45b78b11d": "The context window was full, so Claude Code compacted anyway.",
+  "74648264e942a036": "Claude Code compacts once that reply is done.",
+  "7ee5fa67effd776f": "Undo",
+  "24a724c3055e9929": "Compacting shortly",
+  "88a07ca7980dc0b9": "T3 Code compacts while the cache is still warm. A message you send now compacts first.",
+  "48ec49ff4c027b43": "Defer again",
+  "5cd8058dff6e1e7b": ["Compacts in ", ["time"]]
 }

@@ -8,6 +8,11 @@ import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts"
 import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
+  ClaudeCompactionDeferrals,
+  isCompactionBlockedByHook,
+  preCompactDecision,
+} from "./ClaudeCompactionDeferrals.ts";
+import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
@@ -2853,6 +2858,8 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  /** Answers Claude Code's automatic compactions, which a deferral blocks. */
+  readonly onPreCompact?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -3029,7 +3036,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(deviceInstructions ||
+    browserInstructions ||
+    input.onStop !== undefined ||
+    input.onPreCompact !== undefined
       ? {
           hooks: {
             ...(deviceInstructions || browserInstructions
@@ -3051,6 +3061,9 @@ export function makeClaudeQueryOptions(input: {
                 }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.onPreCompact === undefined
+              ? {}
+              : { PreCompact: [{ matcher: "auto", hooks: [input.onPreCompact] }] }),
           },
         }
       : {}),
@@ -6785,6 +6798,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const compactionDeferrals = yield* ClaudeCompactionDeferrals;
   const { attachmentsDir, fileSystem, path, random, idAllocator, queryRunner } = adapterOptions;
   const loadModelCatalog = (
     adapterOptions.modelCatalog ?? Effect.succeed(BUNDLED_CLAUDE_MODEL_CATALOG)
@@ -13082,6 +13096,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // The CLI reports a compaction it aborted for our interrupt as failed.
             const failed =
               message.compact_result === "failed" &&
+              !isCompactionBlockedByHook(message.compact_error) &&
               !(yield* Ref.get(interruptedTurns)).has(context.providerTurnId);
             if (message.compact_result !== undefined) {
               context.compactionFailure = failed ? { message: message.compact_error } : null;
@@ -13135,6 +13150,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               (message.subtype === "status" && message.status === "compacting"))
           ) {
             if (message.subtype === "status" && context.compaction?.status === "running") return;
+            // A deferral blocks this attempt. One Claude Code runs anyway reports its boundary.
+            if (
+              message.subtype === "status" &&
+              !isCompactionCommandMessage({ role: "user", ...context.input.message }) &&
+              (yield* compactionDeferrals.blocksAutoCompaction(context.input.threadId))
+            )
+              return;
             const now = yield* DateTime.now;
             const nativeItemId = message.uuid;
             const compaction =
@@ -15225,6 +15247,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );
+          const onPreCompact: HookCallback = (hookInput) =>
+            runPromise(
+              hookInput.hook_event_name === "PreCompact"
+                ? compactionDeferrals
+                    .blocksAutoCompaction(turnInput.threadId)
+                    .pipe(Effect.map((deferred) => preCompactDecision(hookInput, deferred)))
+                : Effect.succeed({}),
+            );
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
@@ -15510,6 +15540,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            onPreCompact,
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

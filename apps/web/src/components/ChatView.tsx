@@ -1,6 +1,6 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useGT, useMessages, plural, part as gtPart } from "gt-react";
+import { useGT, useLocale, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -73,6 +73,10 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
+import { compactionDeferralBannerItem } from "./chat/CompactionDeferralBanner";
+import { deriveCompactionDeferralNotice } from "@t3tools/client-runtime/state/compaction-deferral";
+import { toServerClock } from "@t3tools/client-runtime/clock";
+import * as DateTime from "effect/DateTime";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import {
@@ -586,6 +590,7 @@ function createPromptHistoryReader(input: {
 export default function ChatView(props: ChatViewProps) {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useLocale();
   const {
     environmentId,
     threadId,
@@ -616,6 +621,9 @@ export default function ChatView(props: ChatViewProps) {
     };
   }, [routeThreadKey]);
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+    reportFailure: false,
+  });
+  const setCompactionDeferral = useOrchestrationCommand(threadEnvironment.setCompactionDeferral, {
     reportFailure: false,
   });
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
@@ -3092,6 +3100,44 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
+  const compactionDeferral = serverProjection?.thread.compactionDeferral ?? null;
+  const compactionDeferralNotice =
+    isServerThread && canOperateThread && multipleModelSelections === null
+      ? deriveCompactionDeferralNotice({
+          driver: activeProviderThread?.driver,
+          deferral: compactionDeferral,
+          usedTokens: activeContextWindow?.usedTokens,
+          autoCompactThreshold: activeContextWindow?.autoCompactThreshold,
+          latestCompactionAtMs: serverVisibleTurnItems.reduce<number | null>(
+            (latest, { item }) =>
+              item.type === "compaction" && item.status === "completed" && item.startedAt !== null
+                ? Math.max(latest ?? 0, DateTime.toEpochMillis(item.startedAt))
+                : latest,
+            null,
+          ),
+          compacting: isCompacting,
+          nowMs: toServerClock(environmentId, Date.parse(`${nowMinute}:00Z`)),
+        })
+      : null;
+  const compactionDeferralItem =
+    compactionDeferralNotice === null || activeThreadShell === null
+      ? null
+      : compactionDeferralBannerItem(
+          {
+            notice: compactionDeferralNotice,
+            environmentId,
+            compactAt: compactionDeferral?.compactAt ?? null,
+            locale,
+            onChange: async (deferred) => {
+              const result = await setCompactionDeferral({
+                environmentId,
+                input: { threadId: activeThreadShell.id, deferred },
+              });
+              if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+            },
+          },
+          messages,
+        );
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3143,6 +3189,7 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
+    const compactionDeferralItems = compactionDeferralItem === null ? [] : [compactionDeferralItem];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -3171,6 +3218,7 @@ export default function ChatView(props: ChatViewProps) {
         ...usageLimitsItems,
         ...projectCloneItems,
         ...freshSessionItems,
+        ...compactionDeferralItems,
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
@@ -3184,6 +3232,7 @@ export default function ChatView(props: ChatViewProps) {
       ...usageLimitsItems,
       ...projectCloneItems,
       ...freshSessionItems,
+      ...compactionDeferralItems,
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,

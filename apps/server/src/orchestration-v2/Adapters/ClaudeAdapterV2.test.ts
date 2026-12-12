@@ -111,6 +111,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import { ClaudeCompactionDeferrals } from "./ClaudeCompactionDeferrals.ts";
 import {
   claudeCompactionCutPoint,
   claudePreparedCompactionTail,
@@ -340,6 +341,19 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.equal(options.permissionMode, expected);
     assert.isUndefined(options.extraArgs?.["permission-mode"]);
     assert.isUndefined(options.extraArgs?.["dangerously-skip-permissions"]);
+  });
+
+  it("answers only automatic compactions with the PreCompact hook", () => {
+    const onPreCompact = () => Promise.resolve({});
+    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+      nativeThreadId: "native-pre-compact",
+      resume: false,
+      cwd: "/workspace",
+      settings: DEFAULT_CLAUDE_SETTINGS,
+      onPreCompact,
+    });
+    assert.deepEqual(options.hooks?.PreCompact, [{ matcher: "auto", hooks: [onPreCompact] }]);
   });
 
   it("passes the thread's other folders and every --add-dir and --plugin-dir launch directory to Claude", () => {
@@ -10260,6 +10274,82 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           });
         }
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("leaves a compaction a deferral blocked out of the timeline", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarness;
+      const observeCompactions = Effect.fnUntraced(function* (uuid: string) {
+        yield* Queue.offer(
+          harness.sdkMessages,
+          claudeSdkFrame({
+            type: "system",
+            subtype: "informational",
+            content: "Context checkpoint",
+            level: "warning",
+            session_id: WAKE_NATIVE_SESSION,
+            uuid,
+          }),
+        );
+        yield* Queue.take(harness.systemNoticeReceipts);
+        return harness.events.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [event.turnItem]
+            : [],
+        );
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("claude-deferred-compact-attempt"),
+          text: "Continue working.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "status",
+          status: "compacting",
+          uuid: "00000000-0000-4000-8000-000000000911",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "status",
+          status: null,
+          compact_result: "failed",
+          compact_error: "skipped: Compaction blocked by PreCompact hook: [callback]: deferred",
+          uuid: "00000000-0000-4000-8000-000000000912",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      assert.isEmpty(yield* observeCompactions("00000000-0000-4000-8000-000000000913"));
+      // A full window compacts despite the block, and that compaction shows.
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "compact_boundary",
+          compact_metadata: { trigger: "auto", pre_tokens: 1500, post_tokens: 400 },
+          uuid: "00000000-0000-4000-8000-000000000914",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      const forced = yield* observeCompactions("00000000-0000-4000-8000-000000000915");
+      assert.lengthOf(forced, 1);
+      assert.equal(forced[0]?.status, "completed");
+      assert.isEmpty(harness.terminalEvents());
+    }).pipe(
+      Effect.provideService(ClaudeCompactionDeferrals, {
+        blocksAutoCompaction: () => Effect.succeed(true),
+      }),
+      Effect.scoped,
+      Effect.provide(layerAdapterTest),
+    ),
   );
 
   it.effect("shows automatic compaction before its boundary and completes the same item", () =>

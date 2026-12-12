@@ -527,6 +527,20 @@ export const OrchestrationV2LimitRecoveryUpdate = Schema.Struct({
 export type OrchestrationV2LimitRecoveryUpdate = typeof OrchestrationV2LimitRecoveryUpdate.Type;
 
 /**
+ * The user put off Claude Code's automatic compaction. While `compactAt` is unset it is blocked
+ * until the next turn ends; then T3 Code compacts at `compactAt` unless deferred again or a turn
+ * starts first.
+ */
+export const ThreadCompactionDeferral = Schema.Struct({
+  deferredAt: IsoDateTime,
+  compactAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+});
+export type ThreadCompactionDeferral = typeof ThreadCompactionDeferral.Type;
+
+/** How long after the turn ends T3 Code waits before it compacts a deferred thread. */
+export const COMPACTION_DEFERRAL_GRACE_MS = 2 * 60_000;
+
+/**
  * `openedAt` is the latest open time for recency sorting.
  * `score` is an open count that halves every two weeks, as of `scoredAt ?? openedAt`.
  * `picks` stores lowercase palette queries, newest first.
@@ -628,6 +642,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
+  compactionDeferral: Schema.optional(Schema.NullOr(ThreadCompactionDeferral)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3871,6 +3886,13 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     enabled: Schema.Boolean,
   }),
+  /** Defers Claude Code's automatic compaction until the next turn ends, or undoes that. */
+  Schema.Struct({
+    type: Schema.Literal("thread.compaction-deferral.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    deferred: Schema.Boolean,
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.pin"),
     commandId: CommandId,
@@ -4307,6 +4329,14 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
+  // Moves a deferral on once its turn ended: to a grace period ending at compactAt, or away.
+  Schema.Struct({
+    type: Schema.Literal("thread.compaction-deferral.advance"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    deferredAt: IsoDateTime,
+    compactAt: Schema.NullOr(IsoDateTime),
+  }),
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({
     type: Schema.Literal("run.output.submit"),
