@@ -15,11 +15,13 @@ concurrency:
   group: sync-upstream
   cancel-in-progress: false
 
-# Der einzige Job mit SYNC_TOKEN außer `tag` in duhell-release.yml. Er macht nur
+# Der einzige Job mit SYNC_SSH_KEY außer `tag` in duhell-release.yml. Er macht nur
 # git und gh: kein install, kein build, kein Code aus dem Original. Einzige
 # Ausnahme ist der fork-eigene Konflikt-Auflöser (Python, nur Standardbibliothek),
 # und der kommt aus duhell vor dem Merge. Bleibt das so, kann Code aus dem
-# Original das Token nicht sehen.
+# Original den Schlüssel nicht sehen.
+# SYNC_SSH_KEY ist ein Deploy-Key mit Schreibrecht nur für dieses Repository. Er läuft
+# nicht ab, darf Workflow-Dateien pushen, und sein Push startet den Release-Lauf.
 jobs:
   sync:
     if: github.repository != 'pingdotgg/t3code'
@@ -29,14 +31,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       # gh nimmt ohne -R den Remote "upstream" (das Original) statt "origin". Jeder gh-Aufruf
       # nennt das Repository deshalb ausdrücklich.
-      # Leer, solange kein SYNC_TOKEN hinterlegt ist (siehe DUHELL.md).
-      HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
+      # Leer, solange kein SYNC_SSH_KEY hinterlegt ist (siehe DUHELL.md).
+      HAS_SYNC_KEY: ${{ secrets.SYNC_SSH_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: duhell
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          # Mit Schlüssel holt und pusht checkout über SSH, ohne über HTTPS mit dem Standard-Token.
+          ssh-key: ${{ secrets.SYNC_SSH_KEY }}
 
       - name: Configure git
         run: |
@@ -105,9 +108,9 @@ jobs:
           fi
 
       # Ein Push mit dem Standard-Token startet keine Workflows; daher hier ausdrücklich.
-      # Mit SYNC_TOKEN löst der Push den Release-Lauf schon selbst aus.
+      # Mit SYNC_SSH_KEY löst der Push den Release-Lauf schon selbst aus.
       - name: Trigger duHell release
-        if: steps.merge.outputs.changed == 'true' && env.HAS_SYNC_TOKEN != 'true'
+        if: steps.merge.outputs.changed == 'true' && env.HAS_SYNC_KEY != 'true'
         run: gh workflow run duhell-release.yml --ref duhell -R "$GITHUB_REPOSITORY"
 
       - name: Open issue when workflow permission is missing
@@ -118,7 +121,7 @@ jobs:
           if [ "$open" = "0" ]; then
             gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "Das Original hat Dateien unter \`.github/workflows/\` geändert. Das Standard-Token von GitHub Actions darf solche Änderungen nicht pushen, deshalb wurde heute nichts übernommen (main und duhell unverändert, kein Release).
 
-          Abhilfe (einmalig, etwa zwei Minuten): ein Fine-grained Personal Access Token nur für das Repository \`duhell-dev/t3code\` mit den Rechten **Contents: Read and write** und **Workflows: Read and write** anlegen und hier als Actions-Secret **SYNC_TOKEN** hinterlegen (Settings → Secrets and variables → Actions). Danach diesen Lauf neu starten. Schritt für Schritt: DUHELL.md, Abschnitt \"Token für den Abgleich\".
+          Abhilfe: einen Deploy-Key mit Schreibrecht für dieses Repository anlegen (Settings → Deploy keys, \"Allow write access\") und den privaten Schlüssel als Actions-Secret **SYNC_SSH_KEY** hinterlegen (Settings → Secrets and variables → Actions). Danach diesen Lauf neu starten. Siehe DUHELL.md, Abschnitt \"Upstream sync\".
 
           Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi

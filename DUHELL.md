@@ -12,7 +12,7 @@ Both workflows run on a self-hosted runner with the labels `self-hosted, linux, 
 the queue. Every build runs upstream code and its npm dependencies, so:
 
 - Build jobs have read-only permissions and get no secrets.
-- `SYNC_TOKEN` is only used by the `sync` job and the release `tag` job. Both run git and the
+- `SYNC_SSH_KEY` is only used by the `sync` job and the release `tag` job. Both run git and the
   GitHub API only, no install, no build, no upstream code. The one exception is the fork's own
   conflict resolver in the `sync` job, read from `duhell` before the merge. Keep it that way.
 - In the release workflow only `publish` may write (`contents: write`). It uploads the built files and runs
@@ -24,9 +24,10 @@ the queue. Every build runs upstream code and its npm dependencies, so:
 `.github/workflows/sync-upstream.yml` runs every 2 hours, started from outside by
 `workflow_dispatch` (GitHub stopped creating scheduled runs for this fork). It mirrors upstream
 into `main`, merges `main` into `duhell` and pushes, which starts a release build. It needs the
-`SYNC_TOKEN` secret (fine-grained, this repository only, Contents and Workflows read/write);
-without it, upstream changes under `.github/workflows/` cannot be pushed and the run opens an issue
-instead. Conflicts in the translation catalogs and in `agentContextBudget.json`, which almost
+`SYNC_SSH_KEY` secret: the private half of a deploy key with write access to this repository
+only. It does not expire, may push changes under `.github/workflows/`, and its pushes start
+workflows. Without it, upstream changes under `.github/workflows/` cannot be pushed and the run
+opens an issue instead. Conflicts in the translation catalogs and in `agentContextBudget.json`, which almost
 every sync runs into, are resolved by `.github/duhell/resolve-sync-conflicts.py` (taken from
 `duhell` before the merge, standard library only). Any other conflict opens an issue and changes
 nothing. To resolve it by hand, merge `origin/main` into `duhell` locally and run

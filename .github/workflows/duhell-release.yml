@@ -14,8 +14,8 @@
 # Läuft auf dem eigenen Runner (ein frischer Container je Job). Jeder Bau führt
 # Code aus dem Original samt npm-Abhängigkeiten aus, daher:
 # - Bauende Jobs haben nur Leserechte und sehen kein Secret.
-# - SYNC_TOKEN steht nur im Job `tag`, der nichts aus dem Repo ausführt und
-#   keine Artefakte lädt (nur gh api).
+# - SYNC_SSH_KEY steht nur im Job `tag`, der nichts aus dem Repo ausführt und
+#   keine Artefakte lädt (nur git und gh api).
 # - Nur `publish` darf schreiben; er lädt die fertigen Dateien hoch und führt
 #   ebenfalls keinen Repo-Code aus.
 # Windows wird nur auf Linux gebaut, ohne Prüflauf auf einem Windows-Rechner.
@@ -276,7 +276,7 @@ jobs:
   # Windows-Installer über den Desktop-Workflow des Originals, unsigniert
   # (ohne Azure-Geheimnisse schaltet er die Signierung selbst ab). Wartet auf
   # den Linux-CLI-Job, dessen Archiv als WSL-Laufzeit in die App kommt.
-  # Ohne `secrets:` bekommt der Bau kein Secret (SYNC_TOKEN bleibt draußen), ohne
+  # Ohne `secrets:` bekommt der Bau kein Secret (SYNC_SSH_KEY bleibt draußen), ohne
   # verify_runner fällt sein Windows-Prüfjob weg. `runner` ist ein einzelner
   # String (release-desktop.yml setzt ihn direkt in runs-on), daher nur das
   # eindeutige Label des eigenen Runners.
@@ -306,10 +306,10 @@ jobs:
       cli_archive: false
       save_pnpm_store: false
 
-  # Einziger Job mit SYNC_TOKEN: reine GitHub-API, kein Checkout, kein
-  # Artefakt, kein Repo-Code. Das Token braucht das Workflow-Recht, weil ein Tag
-  # auf einen Commit mit geänderten Original-Workflows sonst abgelehnt wird
-  # (185da9f14c). Erst nach allen Bauten, damit kein Tag ohne Release entsteht.
+  # Einziger Job mit SYNC_SSH_KEY: holt nur den einen Commit und pusht den Tag,
+  # kein Checkout, kein Artefakt, kein Repo-Code. Das Standard-Token darf keinen
+  # Tag auf einen Commit mit geänderten Original-Workflows setzen (185da9f14c),
+  # ein Deploy-Key mit Schreibrecht darf das. Erst nach allen Bauten, damit kein Tag ohne Release entsteht.
   tag:
     name: Tag anlegen
     needs: [meta, cli, desktop_win]
@@ -328,15 +328,27 @@ jobs:
       - name: Tag anlegen
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SYNC_SSH_KEY: ${{ secrets.SYNC_SSH_KEY }}
+          # Von GitHub veröffentlichter Host-Schlüssel (api.github.com/meta, ssh_keys).
+          GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
         run: |
           set -euo pipefail
-          [[ -n "$GH_TOKEN" ]] || { echo "SYNC_TOKEN fehlt (DUHELL.md)." >&2; exit 1; }
+          [[ -n "$SYNC_SSH_KEY" ]] || { echo "SYNC_SSH_KEY fehlt (DUHELL.md)." >&2; exit 1; }
           tag="v$VERSION"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             echo "Tag $tag gibt es schon."
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null
+            dir="$RUNNER_TEMP/tag"
+            rm -rf "$dir"
+            mkdir -m 700 "$dir"
+            trap 'rm -rf "$dir"' EXIT
+            (umask 077; printf '%s\n' "$SYNC_SSH_KEY" > "$dir/key"; printf '%s\n' "$GITHUB_HOST_KEY" > "$dir/known_hosts")
+            export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/known_hosts"
+            remote="git@github.com:$GITHUB_REPOSITORY.git"
+            git init -q "$dir/repo"
+            git -C "$dir/repo" fetch -q --depth=1 "$remote" "$SHA"
+            git -C "$dir/repo" push -q "$remote" "$SHA:refs/tags/$tag"
             echo "Tag $tag auf $SHA angelegt."
           fi
 
