@@ -88,8 +88,8 @@ export interface IssuedBearerSession {
 // MCP client tokens are restricted to /mcp; HTTP API and WebSocket RPC would bypass their access cap.
 const MCP_CLIENT_SUBJECT = "mcp-client";
 // duhell: links and clients between the owner's own machines are a permanent setup, like an SSH key.
-// They stay until revoked under Connections; idle time no longer ends them (Kaan, 11.12.2026: pairings from
-// 11.11. expired on every machine at once). Pairing codes themselves stay short-lived.
+// They stay until revoked under Connections; idle time no longer ends them (pairings made on one day
+// once all expired on every machine at once). Pairing codes themselves stay short-lived.
 const PERMANENT_SESSION_LIFETIME = Duration.days(3650);
 const MCP_CLIENT_SESSION_TTL = PERMANENT_SESSION_LIFETIME;
 // A peer link's session moves back out to its full lifetime when a call finds it this far
