@@ -640,6 +640,7 @@ describe("SERVER_SETTINGS_DEFAULTS_DIGEST", () => {
         "cloudSpeechCredentials",
         "observability",
         "sourceControlWritingStyle",
+        "speechEndpoint", // duhell: Transkriptions-Endpunkt
         "storageCleanup",
       ],
       legacy: [
