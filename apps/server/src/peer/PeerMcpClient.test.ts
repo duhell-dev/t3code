@@ -265,6 +265,8 @@ it.effect("keeps the expiry the peer answers with, so a used link outlives its f
       const client = Context.get(context, PeerMcpClient.PeerMcpClient);
       const linked = yield* linkTo(links, b);
       const day = 24 * 60 * 60 * 1000;
+      const LIFE_DAYS = 3650;
+      const LIFE = LIFE_DAYS * day;
       const call = client.call({
         environmentId: box.environmentId,
         tool: "probe",
@@ -281,19 +283,20 @@ it.effect("keeps the expiry the peer answers with, so a used link outlives its f
         Effect.map((sessions) => sessions[0]?.expiresAt.epochMilliseconds),
       );
       const linkedAt = linked.linkedAt.epochMilliseconds;
-      expect(yield* storedExpiry).toBe(linkedAt + 30 * day);
+      expect(yield* storedExpiry).toBe(linkedAt + LIFE);
 
       yield* TestClock.adjust("20 days");
       yield* call;
-      expect(yield* expiryThere).toBe(linkedAt + 50 * day);
-      expect(yield* storedExpiry).toBe(linkedAt + 50 * day);
+      expect(yield* expiryThere).toBe(linkedAt + 20 * day + LIFE);
+      expect(yield* storedExpiry).toBe(linkedAt + 20 * day + LIFE);
 
-      yield* TestClock.adjust("20 days");
+      // Ten days past the first lifetime: only the renewal keeps the link.
+      yield* TestClock.adjust(`${LIFE_DAYS - 10} days`);
       expect(yield* call).toEqual({ modes: "" });
-      expect(yield* storedExpiry).toBe(linkedAt + 70 * day);
+      expect(yield* storedExpiry).toBe(linkedAt + LIFE + 10 * day + LIFE);
 
       // Idle for the whole window, the link expires on both sides.
-      yield* TestClock.adjust("30 days");
+      yield* TestClock.adjust(`${LIFE_DAYS} days`);
       expect((yield* call.pipe(Effect.flip)).code).toBe("capability_denied");
       expect((yield* links.list)[0]?.status).toBe("expired");
       expect(yield* b.linkedSessions).toEqual([]);
