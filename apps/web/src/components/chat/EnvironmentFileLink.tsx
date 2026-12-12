@@ -66,7 +66,9 @@ export function EnvironmentFileLinkChip(props: {
       return;
     }
     if (props.threadRef) {
-      useRightPanelStore.getState().openFile(props.threadRef, path, position.line, environmentId);
+      useRightPanelStore
+        .getState()
+        .openFile(props.threadRef, path, position.line, undefined, environmentId);
       return;
     }
     toastManager.add(

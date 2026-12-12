@@ -5,6 +5,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import type { ReactNode } from "react";
@@ -33,7 +34,11 @@ export function BackgroundWorkList(props: {
   readonly threadId: ThreadId;
   readonly rows: ReadonlyArray<BackgroundWorkRow>;
   readonly turnItems: ThreadStructure["turnItems"];
-  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
 }) {
   const gt = useGT();
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
@@ -63,7 +68,11 @@ function BackgroundWorkListRow(props: {
   readonly threadId: ThreadId;
   readonly turnItems: ThreadStructure["turnItems"];
   readonly streamsOutput: boolean;
-  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
 }) {
   const { row, onOpenThread } = props;
   const { task } = row;
@@ -87,7 +96,7 @@ function BackgroundWorkListRow(props: {
   const startedAtMs = row.startedAtMs;
   const openProps =
     row.childThreadId !== undefined
-      ? { onClick: () => onOpenThread(row.childThreadId!) }
+      ? trigger((intent) => onOpenThread(row.childThreadId!, undefined, intent))
       : opener
         ? trigger(opener.open, { panel: opener.mode === "linked" })
         : null;

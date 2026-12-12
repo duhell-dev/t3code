@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalConsole:off - CI runs it with plain Node, before any install.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch, effecttsgo/global-console -- CI runs it with plain Node, before any install.
 // duhell: release notes for a fork build (.github/workflows/duhell-release.yml). They carry the
 // highlights of every upstream nightly merged since the previous fork release plus the fork's own
 // `Highlight:` commit trailers, in the form clients read (packages/shared/src/releaseHighlights.ts).

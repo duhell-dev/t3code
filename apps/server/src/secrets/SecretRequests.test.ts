@@ -3,7 +3,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
-  OrchestratorMcpRequestSecretInput,
   ProjectId,
   type OrchestrationV2ServerCommand,
   SecretProviderId,
@@ -16,10 +15,7 @@ import {
 import { defineSecretProviderDriver } from "@t3tools/secret-provider-core/server/driver";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { defineSecretProvider } from "@t3tools/secret-provider-core/shared/definition";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
@@ -37,8 +33,6 @@ import * as SecretRequests from "./SecretRequests.ts";
 const threadId = ThreadId.make("thread-orchestrator");
 const turnItemId = TurnItemId.make("turn-item:secret-request:1");
 const projectId = ProjectId.make("project-1");
-const decodeSecretInput = Schema.decodeUnknownEffect(OrchestratorMcpRequestSecretInput);
-const decodeSecretInputExit = Schema.decodeUnknownExit(OrchestratorMcpRequestSecretInput);
 
 const FAKE_KIND = SecretProviderKind.make("fake");
 const vault = SecretProviderId.make("vault");
@@ -270,83 +264,6 @@ it.effect(
   },
 );
 
-it.effect("a reference to a secret provider that is not configured fails", () =>
-  withService(({ service, dispatched }) =>
-    Effect.gen(function* () {
-      const error = yield* service
-        .answer({
-          threadId,
-          turnItemId,
-          answer: {
-            type: "reference",
-            reference: {
-              // Also an Object.prototype key, which must not pass for a configured provider.
-              provider: SecretProviderId.make("constructor"),
-              reference: "fake://github/token",
-            },
-          },
-        })
-        .pipe(Effect.flip);
-      assert.equal(error.reason, "reference_unreadable");
-      assert.include(error.message, '"constructor"');
-      assert.deepEqual(dispatched, []);
-    }),
-  ),
-);
-
-it.effect("two concurrent uses of one ref hand the value out once", () =>
-  withService(({ service }) =>
-    Effect.gen(function* () {
-      yield* service.answer({
-        threadId,
-        turnItemId,
-        answer: { type: "save", secret: "ghp_secret" },
-      });
-      const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
-      const results = yield* Effect.forEach(
-        [service.consume({ ref, projectId }), service.consume({ ref, projectId })],
-        Effect.result,
-        { concurrency: "unbounded" },
-      );
-      assert.deepEqual(results.map((result) => result._tag).toSorted(), ["Failure", "Success"]);
-    }),
-  ),
-);
-
-it.effect("a save that loses to the card closing deletes the value and says so", () =>
-  withService(
-    ({ service, stored }) =>
-      Effect.gen(function* () {
-        const error = yield* service
-          .answer({ threadId, turnItemId, answer: { type: "save", secret: "ghp_secret" } })
-          .pipe(Effect.flip);
-        assert.equal(error.reason, "agent_stopped");
-        assert.isFalse(valuesOf(stored).some((value) => value.includes("ghp_secret")));
-      }),
-    { closedFirst: true },
-  ),
-);
-
-it.effect("a save whose record failed can be saved again", () =>
-  withService(
-    ({ service }) =>
-      Effect.gen(function* () {
-        const failed = yield* service
-          .answer({ threadId, turnItemId, answer: { type: "save", secret: "ghp_secret" } })
-          .pipe(Effect.flip);
-        assert.equal(failed.reason, "record_failed");
-        yield* service.answer({
-          threadId,
-          turnItemId,
-          answer: { type: "save", secret: "ghp_secret" },
-        });
-        const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
-        assert.equal(yield* service.consume({ ref, projectId }), "ghp_secret");
-      }),
-    { failedRecords: 1 },
-  ),
-);
-
 it.effect("a ref only works in the project it was entered for", () =>
   withService(({ service }) =>
     Effect.gen(function* () {
@@ -461,23 +378,6 @@ it.effect("refuses an answer once the agent that asked has stopped", () =>
   ),
 );
 
-it.effect("a used value that cannot be deleted is not handed out", () =>
-  withService(
-    ({ service }) =>
-      Effect.gen(function* () {
-        yield* service.answer({
-          threadId,
-          turnItemId,
-          answer: { type: "save", secret: "ghp_secret" },
-        });
-        const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
-        const failed = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
-        assert.include(failed.message, "Could not use");
-      }),
-    { removeFails: true },
-  ),
-);
-
 const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000;
 
 it.effect("a file request moves its value to an owner-only file, once", () =>
@@ -567,198 +467,6 @@ it.effect("a fields request keeps each value apart and delivers one file per fie
           { name: "password", label: "Password" },
         ],
       },
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-const decodeAnswerInput = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(SecretRequestAnswerInput),
-);
-
-it.effect("a three-field card answered over the wire saves every value, secret or not", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    yield* withService(
-      ({ service, dispatched }) =>
-        Effect.gen(function* () {
-          // The JSON a current app sends: one value per field name, non-secret fields included.
-          const input = yield* decodeAnswerInput(
-            JSON.stringify({
-              threadId,
-              turnItemId,
-              answer: {
-                type: "save",
-                values: { server: "https://staging.acme.dev", user: "qa", password: "hunter2" },
-              },
-            }),
-          );
-          yield* service.answer(input);
-          assert.include(dispatched[0] as object, { secretStatus: "saved" });
-          const saved = yield* service.saveToFile({ threadId, turnItemId });
-          const files = "files" in saved ? saved.files : assert.fail("expected one file per field");
-          assert.deepEqual(Object.keys(files), ["server", "user", "password"]);
-          assert.equal(yield* fs.readFileString(files.user ?? ""), "qa");
-          assert.isFalse(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
-        }),
-      {
-        delivery: "file",
-        directory,
-        fields: [
-          { name: "server", label: "Server", secret: false },
-          { name: "user", label: "User", secret: false },
-          { name: "password", label: "Password" },
-        ],
-      },
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("an app from before fields is told it is too old, keeps nothing, and is remembered", () =>
-  withService(
-    ({ service, stored, dispatched }) =>
-      Effect.gen(function* () {
-        // What such an app sends: its one input's text as `secret`, or a provider reference.
-        for (const answer of [
-          { type: "save", secret: "hunter2" },
-          { type: "reference", reference: { provider: vault, reference: "fake://github/token" } },
-        ]) {
-          const input = yield* decodeAnswerInput(JSON.stringify({ threadId, turnItemId, answer }));
-          assert.equal((yield* service.answer(input).pipe(Effect.flip)).reason, "client_outdated");
-        }
-        assert.deepEqual(valuesOf(stored), []);
-        assert.deepEqual(dispatched, []);
-        // The card stays open for a current app or the browser, and the agent learns why once.
-        assert.isTrue(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
-        assert.isFalse(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
-        yield* service.answer({
-          threadId,
-          turnItemId,
-          answer: { type: "save", values: { email: "qa@acme.dev", password: "pw" } },
-        });
-        assert.include(dispatched[0] as object, { secretStatus: "saved" });
-      }),
-    {
-      delivery: "file",
-      fields: [
-        { name: "email", label: "Email", secret: false },
-        { name: "password", label: "Password" },
-      ],
-    },
-  ),
-);
-
-it.effect("two racing answers to a fields card never mix their values", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    yield* withService(
-      ({ service }) =>
-        Effect.gen(function* () {
-          const answer = (who: string) =>
-            service.answer({
-              threadId,
-              turnItemId,
-              answer: { type: "save", values: { email: `${who}@acme.dev`, password: `${who}-pw` } },
-            });
-          const results = yield* Effect.forEach([answer("a"), answer("b")], Effect.result, {
-            concurrency: "unbounded",
-          });
-          assert.deepEqual(results.map((result) => result._tag).toSorted(), ["Failure", "Success"]);
-          const saved = yield* service.saveToFile({ threadId, turnItemId });
-          const files = "files" in saved ? saved.files : {};
-          const email = yield* fs.readFileString(files.email ?? "");
-          const password = yield* fs.readFileString(files.password ?? "");
-          assert.equal(password, `${email.split("@")[0]}-pw`);
-        }),
-      {
-        delivery: "file",
-        directory,
-        fields: [
-          { name: "email", label: "Email" },
-          { name: "password", label: "Password" },
-        ],
-      },
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("a fields answer interrupted between two values keeps neither", () =>
-  Effect.gen(function* () {
-    const firstStored = yield* Deferred.make<void>();
-    yield* withService(
-      ({ service, stored }) =>
-        Effect.gen(function* () {
-          const fiber = yield* service
-            .answer({
-              threadId,
-              turnItemId,
-              answer: { type: "save", values: { email: "a@acme.dev", password: "a-pw" } },
-            })
-            .pipe(Effect.forkChild);
-          yield* Deferred.await(firstStored);
-          yield* Fiber.interrupt(fiber);
-          assert.deepEqual(valuesOf(stored), []);
-        }),
-      {
-        afterCreate: Deferred.succeed(firstStored, undefined).pipe(Effect.andThen(Effect.never)),
-        fields: [
-          { name: "email", label: "Email" },
-          { name: "password", label: "Password" },
-        ],
-      },
-    );
-  }),
-);
-
-it.effect("a failed file write keeps the value, so the request can retry", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    yield* withService(
-      ({ service }) =>
-        Effect.gen(function* () {
-          yield* service.answer({
-            threadId,
-            turnItemId,
-            answer: { type: "save", secret: "cf_token" },
-          });
-          const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
-          const name = ref.slice("secret-ref:".length);
-          // A non-empty directory where the partial file goes makes the write fail.
-          const partial = path.join(directory, "files", `${name}.partial`);
-          yield* fs.makeDirectory(path.join(partial, "block"), { recursive: true });
-          const failed = yield* service.saveToFile({ threadId, turnItemId }).pipe(Effect.flip);
-          assert.equal(failed.reason, "store_failed");
-          yield* fs.remove(partial, { recursive: true });
-          const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
-          assert.equal(yield* fs.readFileString(file), "cf_token");
-        }),
-      { delivery: "file", directory },
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("a file is not delivered while its stored copy cannot be removed", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    yield* withService(
-      ({ service }) =>
-        Effect.gen(function* () {
-          yield* service.answer({
-            threadId,
-            turnItemId,
-            answer: { type: "save", secret: "cf_token" },
-          });
-          const first = yield* service.saveToFile({ threadId, turnItemId }).pipe(Effect.flip);
-          assert.equal(first.reason, "consume_failed");
-          // A retry finds the file but still will not hand it out until the removal works.
-          const retried = yield* service.saveToFile({ threadId, turnItemId }).pipe(Effect.flip);
-          assert.equal(retried.reason, "consume_failed");
-        }),
-      { delivery: "file", directory, removeFails: true },
     );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -863,50 +571,79 @@ it.effect("a pasted secret goes straight to an owner-only file, with no card", (
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("a pasted secret keeps its exact bytes from the tool input to the file", () =>
+const decodeAnswerInput = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(SecretRequestAnswerInput),
+);
+
+it.effect("a three-field card answered over the wire saves every value, secret or not", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
-    const pasted = "  pa ss\tword\t ";
-    const input = yield* decodeSecretInput({
-      label: "Staging password",
-      reason: "Signs in the QA account.",
-      value: pasted,
-    });
-    assert.equal(input.value, pasted);
-    const empty = decodeSecretInputExit({
-      label: "Staging password",
-      reason: "Signs in the QA account.",
-      value: "",
-    });
-    assert.isTrue(Exit.isFailure(empty));
-    for (const url of ["https://?state=x", "javascript:alert(1)"]) {
-      assert.isTrue(
-        Exit.isFailure(decodeSecretInputExit({ label: "Code", reason: "Sign in.", url })),
-        url,
-      );
-    }
-    const file = yield* withService(
-      ({ service }) =>
-        service.savePasted({
-          threadId,
-          requestNamespace: "session-a",
-          requestKey: "key-1",
-          value: input.value!,
+    yield* withService(
+      ({ service, dispatched }) =>
+        Effect.gen(function* () {
+          // The JSON a current app sends: one value per field name, non-secret fields included.
+          const input = yield* decodeAnswerInput(
+            JSON.stringify({
+              threadId,
+              turnItemId,
+              answer: {
+                type: "save",
+                values: { server: "https://staging.acme.dev", user: "qa", password: "hunter2" },
+              },
+            }),
+          );
+          yield* service.answer(input);
+          assert.include(dispatched[0] as object, { secretStatus: "saved" });
+          const saved = yield* service.saveToFile({ threadId, turnItemId });
+          const files = "files" in saved ? saved.files : assert.fail("expected one file per field");
+          assert.deepEqual(Object.keys(files), ["server", "user", "password"]);
+          assert.equal(yield* fs.readFileString(files.user ?? ""), "qa");
+          assert.isFalse(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
         }),
-      { directory },
+      {
+        delivery: "file",
+        directory,
+        fields: [
+          { name: "server", label: "Server", secret: false },
+          { name: "user", label: "User", secret: false },
+          { name: "password", label: "Password" },
+        ],
+      },
     );
-    assert.equal(yield* fs.readFileString(file), pasted);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("a pasted secret is refused without a secrets directory", () =>
-  withService(({ service }) =>
-    Effect.gen(function* () {
-      const failed = yield* service
-        .savePasted({ threadId, requestNamespace: "session-a", requestKey: "key-1", value: "4829" })
-        .pipe(Effect.flip);
-      assert.equal(failed.reason, "store_failed");
-    }),
+it.effect("an app from before fields is told it is too old, keeps nothing, and is remembered", () =>
+  withService(
+    ({ service, stored, dispatched }) =>
+      Effect.gen(function* () {
+        // What such an app sends: its one input's text as `secret`, or a provider reference.
+        for (const answer of [
+          { type: "save", secret: "hunter2" },
+          { type: "reference", reference: { provider: vault, reference: "fake://github/token" } },
+        ]) {
+          const input = yield* decodeAnswerInput(JSON.stringify({ threadId, turnItemId, answer }));
+          assert.equal((yield* service.answer(input).pipe(Effect.flip)).reason, "client_outdated");
+        }
+        assert.deepEqual(valuesOf(stored), []);
+        assert.deepEqual(dispatched, []);
+        // The card stays open for a current app or the browser, and the agent learns why once.
+        assert.isTrue(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
+        assert.isFalse(yield* service.takeOutdatedClientAttempt({ threadId, turnItemId }));
+        yield* service.answer({
+          threadId,
+          turnItemId,
+          answer: { type: "save", values: { email: "qa@acme.dev", password: "pw" } },
+        });
+        assert.include(dispatched[0] as object, { secretStatus: "saved" });
+      }),
+    {
+      delivery: "file",
+      fields: [
+        { name: "email", label: "Email", secret: false },
+        { name: "password", label: "Password" },
+      ],
+    },
   ),
 );

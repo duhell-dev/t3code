@@ -22,10 +22,6 @@ type Children = { children?: ReactNode };
 vi.mock("react-native", () => ({
   View: ({ children }: Children) => <div>{children}</div>,
 }));
-vi.mock("gt-react-native", () => ({
-  useGT: () => (text: string) => text,
-  useMessages: () => (text: string) => text,
-}));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/ui/AppText", () => ({

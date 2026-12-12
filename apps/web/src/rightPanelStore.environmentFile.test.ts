@@ -18,7 +18,7 @@ beforeEach(() => {
 describe("file tabs on another environment", () => {
   it("keeps the environment on the tab and apart from the same path here", () => {
     const store = useRightPanelStore.getState();
-    store.openFile(ref, "/tmp/x.png", undefined, "env-workstation" as EnvironmentId);
+    store.openFile(ref, "/tmp/x.png", undefined, undefined, "env-workstation" as EnvironmentId);
     const other = selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, ref);
     expect(other).toMatchObject({
       kind: "file",
@@ -33,7 +33,9 @@ describe("file tabs on another environment", () => {
   });
 
   it("treats the thread's own environment as no environment", () => {
-    useRightPanelStore.getState().openFile(ref, "/tmp/x.png", 3, "env-thread" as EnvironmentId);
+    useRightPanelStore
+      .getState()
+      .openFile(ref, "/tmp/x.png", 3, undefined, "env-thread" as EnvironmentId);
     expect(
       selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, ref),
     ).toMatchObject({ id: "file:/tmp/x.png", revealLine: 3 });

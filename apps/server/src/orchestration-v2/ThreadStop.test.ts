@@ -682,23 +682,18 @@ it.effect("a task left running by Stop still wakes its parent when it finishes",
     const delivery = cohort?.delivery;
     assert.deepEqual(delivery?.taskIds, [task.id]);
 
-    // With the stopped run over, the wake starts at once; the user's message still waits.
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      createdBy: "agent",
-      creationSource: "server",
-      commandId: CommandId.make("wake:stop-then-result"),
-      threadId: parentThreadId,
-      messageId: delivery!.messageId,
-      text: "Delegated task completed",
-      attachments: [],
-      dispatchMode: { type: "queue_after_active" },
-      delegatedCompletion: {
-        parentRunId: parentRun.id,
-        generation: delivery!.generation,
-        taskIds: delivery!.taskIds,
-      },
-    });
+    // With the stopped run over, the server sends the wake itself; the user's message still waits.
+    const eventSink = yield* EventSink.EventSinkV2;
+    yield* eventSink
+      .stream({ threadId: parentThreadId, afterSequence: 0, eventType: "run.created" })
+      .pipe(
+        Stream.filter(
+          (stored) =>
+            stored.event.type === "run.created" &&
+            stored.event.payload.userMessageId === delivery!.messageId,
+        ),
+        Stream.runHead,
+      );
     yield* orchestrator.resumeQueuedRuns;
     assert.deepEqual((yield* threadState(parentThreadId)).runs, [
       "interrupted",
