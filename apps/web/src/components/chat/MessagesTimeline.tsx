@@ -539,6 +539,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     readonly opening: boolean;
     readonly at: "line" | "top";
   } | null>(null);
+  // A jump stopped short of the line leaves the reader at the oldest loaded row. Earlier history
+  // waits for their own next gesture there, not for the scroll that put them there.
+  const [catchUpStoppedFor, setCatchUpStoppedFor] = useState<string | null>(null);
   // The oldest loaded entry when the jump last asked for a page; the next waits for it to move.
   const catchUpPageRequestedAtRef = useRef<string | null>(null);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
@@ -813,6 +816,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const timelineCatchUp = reading.catchUp;
   const catchUpLineRowId = timelineCatchUp?.lineRowId ?? null;
   const noteReaderInteraction = useStableCallback(() => reading.noteInteraction());
+  const releaseCatchUpStop = useStableCallback(() => setCatchUpStoppedFor(null));
   // A shrinking bottom inset is a layout settle: it can reveal an earlier row whose measured
   // height the animated follow only chases, so the end follows instantly until new rows land.
   const [insetShrink, setInsetShrink] = useState({
@@ -1207,7 +1211,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     settlingListIdentity !== null ||
     findActive ||
     citationPositioning ||
-    anchoredEndSpace !== undefined;
+    anchoredEndSpace !== undefined ||
+    catchUpStoppedFor === listIdentityKey;
   const historyAutoLoadRef = useRef<ThreadHistoryAutoLoadState>(
     INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
   );
@@ -1686,6 +1691,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? preserveReadingPosition(scrollNode, shouldPreserveReadingPosition)
       : undefined;
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
+      if (navigation.source !== "command" && navigation.source !== "scroll") releaseCatchUpStop();
       if (
         (navigation.source === "wheel" || navigation.source === "key") &&
         navigation.direction === "up" &&
@@ -1888,6 +1894,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
     if (activeCatchUpJump !== null) return;
     catchUpPageRequestedAtRef.current = null;
+    setCatchUpStoppedFor(null);
     setCatchUpJump({ identity: listIdentityKey, opening });
   });
   if (activeCatchUpJump !== null) {
@@ -1911,6 +1918,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const stopCatchUpJump = () => {
     if (activeCatchUpJump === null) return;
     setCatchUpJump(null);
+    setCatchUpStoppedFor(listIdentityKey);
     // Stopped short of the line: show the oldest loaded unread rather than the end, which reads all.
     setCatchUpLanding({ identity: listIdentityKey, opening: activeCatchUpJump.opening, at: "top" });
   };

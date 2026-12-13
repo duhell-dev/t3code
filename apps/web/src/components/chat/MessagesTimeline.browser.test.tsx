@@ -2949,6 +2949,31 @@ describe("MessagesTimeline catch-up", () => {
     await vi.waitFor(() => expect(loads).toHaveLength(2));
   });
 
+  it("loads earlier history again on the reader's own scroll after a stopped jump", async () => {
+    const { props } = setupCatchUp();
+    const loads: Array<() => void> = [];
+    await using screen = await renderElement(
+      <AppAtomRegistryProvider>
+        <Paged
+          timeline={props}
+          pages={[[said(5, "Seen"), ...range(11, 13)], range(14, 16)]}
+          loaded={range(17, 19)}
+          onLoadEarlier={(release) => loads.push(release)}
+        />
+      </AppAtomRegistryProvider>,
+    );
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    await click(screen.button("Stop loading"));
+    await act(async () => loads[0]!());
+    await vi.waitFor(() => expect(screen.buttons("Jump to new")).toHaveLength(1));
+    expect(loads).toHaveLength(1);
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    // The reader scrolls up to the top themselves.
+    await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 })));
+    await act(() => viewport.scrollTo({ top: 0 }));
+    await vi.waitFor(() => expect(loads).toHaveLength(2));
+  });
+
   it("keeps the bar out of the timeline, so Load earlier turns and the first row stay uncovered", async () => {
     const { props } = setupCatchUp();
     await using screen = await renderElement(
