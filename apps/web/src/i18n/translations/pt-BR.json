@@ -8828,7 +8828,6 @@
   "f5abe37d221769d7": "Novo grupo…",
   "78b96e6088c4cb45": "Remover do grupo",
   "53f81ff92ff07943": "ID da thread",
-  "5d17cc8341b19ee1": "Link da thread",
   "f9849d33b5718e2e": "Desafixar",
   "1d0c0c1419decff5": "Fixar",
   "7e902de2e09b5afc": "Despertar",
@@ -23622,5 +23621,6 @@
   "66825eec862c9c1c": "Ative apenas o que você quiser testar. Você pode desativar qualquer um deles aqui depois.",
   "454bb336dd9f898e": "Voltar",
   "0cba1f5dd57f69fe": "Entendi",
-  "7fb7ec3e37bcad13": "Não foi possível salvar. Tente novamente."
+  "7fb7ec3e37bcad13": "Não foi possível salvar. Tente novamente.",
+  "dbffeb94bb6f66bb": "Copiar outros"
 }
