@@ -13459,7 +13459,14 @@
   "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
   "4ae50f4e814f3569": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. Tryck länge på en tråd för att lägga till den i en grupp, eller på en grupps rubrik för att byta namn på den eller dela upp den.",
   "47cd1f3aafc890ef": [
-    ["count", "plural", { "one": [["shown"], " tråd"], "other": [["shown"], " trådar"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " tråd"],
+        "other": [["shown"], " trådar"]
+      }
+    ]
   ],
   "079c938b15263152": [
     [
@@ -14030,5 +14037,13 @@
     "Tråden har ingen projektmapp för att lösa ",
     ["path"],
     ". Be om en absolut sökväg."
-  ]
+  ],
+  "dea49c81fa97b424": "Labs-funktioner är inte stabila",
+  "1e238b283c385d38": "Slå bara på det du vill prova. Du kan stänga av dem här senare.",
+  "2d4a87c5a5983b82": "Jag förstår",
+  "73620f3c287e81a6": "Fortfarande under utveckling",
+  "0c4be7438a3bdded": "Funktionerna här kan ändras eller försvinna i vilken uppdatering som helst.",
+  "7d2f836f6eff012a": "Saker kan gå sönder",
+  "a5c40a364c408a84": "Vissa påverkar dina trådar och datorer, så räkna med en del skavanker.",
+  "d0a912f64f4ba86f": "Du bestämmer"
 }
