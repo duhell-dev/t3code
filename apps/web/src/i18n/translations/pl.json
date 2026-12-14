@@ -61,10 +61,12 @@
     ["organization"],
     " nie pozwala na polecenia układu worktree projektów."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Przygotowuj kontekst, gdy agent pracuje z ",
     ["providers"],
-    ". W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
+    ". W przypadku ",
+    ["openCode"],
+    " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez T3 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
   ],
   "5d32a2f2dc3fa825": "Użyj domyślnej",
   "9166fb07e13f1ba7": "Gdy wrócisz",
@@ -10389,6 +10391,7 @@
   "3f14c9a413fb5094": "Skróć zaznaczenie",
   "66181bbbc33b88fc": "Zacytuj",
   "b6b373dd217d8ca9": "Zapytaj w czacie bocznym",
+  "9aea90dd2673afd1": "Zmień wysokość danych wyjściowych polecenia",
   "2188eee8f81b0f51": "Otwórz subagenta",
   "b90e87f4b7125237": "Szczegóły",
   "cd4d7b3556bc9fdf": "Wklejony obraz nie został jeszcze w pełni skopiowany. Wklej go ponownie za chwilę.",
@@ -16870,6 +16873,11 @@
     ]
   ],
   "095a31bac63ac346": "Nie można zaktualizować pull requestu wątku",
+  "9ac86d9a92dfda2c": "bieżący",
+  "bbfee7d6375fc94b": [["position"], " z ", ["count"]],
+  "f52752fa2ecef485": "Bieżący",
+  "1def7da6605df6de": "Ostatnie wątki",
+  "8e36744e6d4d7f62": "Puść, aby otworzyć",
   "8ea93270a64cab1d": "Szukaj w zawartości projektu…",
   "3a69e037cacc240b": ["Szukaj w zawartości plików w ", ["project"]],
   "add8167a1410648f": "Rozróżniaj wielkość liter",
@@ -18806,6 +18814,8 @@
   "2f33fd4ba878579a": "Kolejka: Wyślij pierwszą wiadomość w kolejce",
   "f86dc7ceaa1160a9": "Kolejka: Edytuj ostatnią wiadomość w kolejce",
   "7becdc6f3255bcdb": "Panel boczny: Przełącz",
+  "a18ad75272919742": "Ostatnie wątki: Następny",
+  "ce5ca2a15e248983": "Ostatnie wątki: Poprzedni",
   "1f7a97cb2d7aeefd": "Nawigacja: Wstecz",
   "c772c85d5f2f8eea": "Nawigacja: Naprzód",
   "4cedf35251137750": "Terminal: Przełącz",
@@ -25091,18 +25101,7 @@
   "1d0c0c1419decff5": "Przypnij",
   "aefb74928bd5de6a": "Dokończ",
   "4412f47232ce48f8": "Przekaż",
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["shown"], " wątki z pull requestem"],
-        "many": [["shown"], " wątków z pull requestem"],
-        "one": [["shown"], " wątek z pull requestem"],
-        "other": [["shown"], " wątku z pull requestem"]
-      }
-    ]
-  ],
+  "5ca008b1629ffacb": ["Pull requesty: ", ["count"]],
   "41c31c6ea26aba37": "Organizuj",
   "cdba86ce40c29852": "Przekaż",
   "1957ad8996a70911": [
@@ -25135,6 +25134,26 @@
   "454bb336dd9f898e": "Wróć",
   "0cba1f5dd57f69fe": "Rozumiem",
   "7fb7ec3e37bcad13": "Nie udało się zapisać. Spróbuj ponownie.",
+  "a1cf50ddc345b7f3": "Przeszukaj zarchiwizowane wątki",
+  "7396d44bd1e6a2d7": "Wyczyść wyszukiwanie",
+  "17465962a6b31078": "Brak pasujących zarchiwizowanych wątków",
+  "bf48d23c0e9359d6": "Spróbuj innego tytułu, projektu albo środowiska.",
+  "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
+  "c38ec1ad5100c82e": "Wymagana ręczna aktualizacja",
+  "bfd4ecb7c3b3287e": "Otwórz stronę pobierania",
+  "f463760dbdf1e4fa": [
+    "Zaktualizuj ręcznie T3 Code do wersji ",
+    ["version"],
+    " na tym komputerze."
+  ],
+  "280f5129804c69ed": [["label"], " (opcjonalnie)"],
+  "025dcc42eb22e58a": "Otwieraj wątki od ostatniej wiadomości",
+  "3b2d9ef9d4799c03": "Otwieranie wątków",
+  "a4b4399b75cd2179": "Pokazuje Twoją ostatnią wiadomość u góry, a odpowiedź pod nią, zamiast przewijać na koniec.",
+  "1b8cfc667adcf52e": "Przywróć domyślne otwieranie wątków od ostatniej wiadomości",
+  "e49e4b1059a2797c": "przewijanie pozycja kotwica skok dół koniec ostatnia wiadomość odpowiedź początek czytanie",
+  "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
+  "6b499328e2821246": "Wczytaj pominięte elementy",
   "ff4374c12d770c48": ["Stan na ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Na ", ["machine"], ", tutaj niepołączone: ", ["path"]],
@@ -25323,25 +25342,5 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new",
-  "a1cf50ddc345b7f3": "Przeszukaj zarchiwizowane wątki",
-  "7396d44bd1e6a2d7": "Wyczyść wyszukiwanie",
-  "17465962a6b31078": "Brak pasujących zarchiwizowanych wątków",
-  "bf48d23c0e9359d6": "Spróbuj innego tytułu, projektu albo środowiska.",
-  "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
-  "c38ec1ad5100c82e": "Wymagana ręczna aktualizacja",
-  "bfd4ecb7c3b3287e": "Otwórz stronę pobierania",
-  "f463760dbdf1e4fa": [
-    "Zaktualizuj ręcznie T3 Code do wersji ",
-    ["version"],
-    " na tym komputerze."
-  ],
-  "280f5129804c69ed": [["label"], " (opcjonalnie)"],
-  "025dcc42eb22e58a": "Otwieraj wątki od ostatniej wiadomości",
-  "3b2d9ef9d4799c03": "Otwieranie wątków",
-  "a4b4399b75cd2179": "Pokazuje Twoją ostatnią wiadomość u góry, a odpowiedź pod nią, zamiast przewijać na koniec.",
-  "1b8cfc667adcf52e": "Przywróć domyślne otwieranie wątków od ostatniej wiadomości",
-  "e49e4b1059a2797c": "przewijanie pozycja kotwica skok dół koniec ostatnia wiadomość odpowiedź początek czytanie",
-  "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
-  "6b499328e2821246": "Wczytaj pominięte elementy"
+  "3921cceee05d5540": "What's new"
 }

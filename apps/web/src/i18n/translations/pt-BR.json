@@ -58,10 +58,12 @@
     ["organization"],
     " não permite comandos de layout de worktree de projetos."
   ],
-  "7f077a6f7a5a8548": [
+  "b13dfb8a465528df": [
     "Prepara o contexto enquanto o agente trabalha com ",
     ["providers"],
-    ". Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
+    ". No ",
+    ["openCode"],
+    ", as alterações entram em vigor na próxima vez que o T3 Code iniciar o servidor. Nos testes com o Codex, as pausas caíram de 7–8 segundos para cerca de 20 ms. O Codex requer compactação remota v2 e aplica as alterações no próximo turno."
   ],
   "5d32a2f2dc3fa825": "Usar padrão",
   "9166fb07e13f1ba7": "Quando você voltar",
@@ -9451,6 +9453,7 @@
   "3f14c9a413fb5094": "Encurtar seleção",
   "66181bbbc33b88fc": "Citar",
   "b6b373dd217d8ca9": "Perguntar no chat paralelo",
+  "9aea90dd2673afd1": "Ajustar a altura da saída do comando",
   "2188eee8f81b0f51": "Abrir subagente",
   "b90e87f4b7125237": "Detalhes",
   "cd4d7b3556bc9fdf": "A imagem colada ainda não terminou de ser copiada. Cole novamente em instantes.",
@@ -15540,6 +15543,11 @@
     ]
   ],
   "095a31bac63ac346": "Não foi possível atualizar o pull request da thread",
+  "9ac86d9a92dfda2c": "atual",
+  "bbfee7d6375fc94b": [["position"], " de ", ["count"]],
+  "f52752fa2ecef485": "Atual",
+  "1def7da6605df6de": "Threads recentes",
+  "8e36744e6d4d7f62": "Solte para abrir",
   "8ea93270a64cab1d": "Pesquisar no conteúdo do projeto…",
   "3a69e037cacc240b": ["Pesquisar no conteúdo dos arquivos de ", ["project"]],
   "add8167a1410648f": "Diferenciar maiúsculas e minúsculas",
@@ -17382,6 +17390,8 @@
   "2f33fd4ba878579a": "Fila: enviar primeira mensagem da fila",
   "f86dc7ceaa1160a9": "Fila: editar última mensagem da fila",
   "7becdc6f3255bcdb": "Barra lateral: alternar",
+  "a18ad75272919742": "Threads recentes: próxima",
+  "ce5ca2a15e248983": "Threads recentes: anterior",
   "1f7a97cb2d7aeefd": "Navegação: voltar",
   "c772c85d5f2f8eea": "Navegação: avançar",
   "4cedf35251137750": "Terminal: alternar",
@@ -23419,16 +23429,7 @@
   "1d0c0c1419decff5": "Fixar",
   "aefb74928bd5de6a": "Concluir",
   "4412f47232ce48f8": "Transferir",
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["shown"], " thread com pull request"],
-        "other": [["shown"], " threads com pull request"]
-      }
-    ]
-  ],
+  "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "41c31c6ea26aba37": "Organizar",
   "cdba86ce40c29852": "Transferir",
   "1957ad8996a70911": [
@@ -23461,6 +23462,26 @@
   "454bb336dd9f898e": "Voltar",
   "0cba1f5dd57f69fe": "Entendi",
   "7fb7ec3e37bcad13": "Não foi possível salvar. Tente novamente.",
+  "a1cf50ddc345b7f3": "Pesquisar threads arquivadas",
+  "7396d44bd1e6a2d7": "Limpar pesquisa",
+  "17465962a6b31078": "Nenhuma thread arquivada correspondente",
+  "bf48d23c0e9359d6": "Tente outro título, projeto ou ambiente.",
+  "50423d47fe8e463f": "Esta cópia não pode instalar atualizações. Execute o AppImage diretamente ou instale o pacote .deb no Ubuntu ou Debian.",
+  "c38ec1ad5100c82e": "Atualização manual necessária",
+  "bfd4ecb7c3b3287e": "Abrir página de downloads",
+  "f463760dbdf1e4fa": [
+    "Atualize o T3 Code manualmente para a versão ",
+    ["version"],
+    " nesta máquina."
+  ],
+  "280f5129804c69ed": [["label"], " (opcional)"],
+  "025dcc42eb22e58a": "Abrir conversas na sua última mensagem",
+  "3b2d9ef9d4799c03": "Abrir conversas",
+  "a4b4399b75cd2179": "Mostra sua última mensagem no topo com a resposta abaixo, em vez de pular para o fim.",
+  "1b8cfc667adcf52e": "Redefinir abrir conversas na sua última mensagem para o padrão",
+  "e49e4b1059a2797c": "rolagem posição âncora pular baixo fim última mensagem resposta início ler",
+  "f2e105ed82b1ed6f": "Carregando itens ignorados…",
+  "6b499328e2821246": "Carregar itens ignorados",
   "ff4374c12d770c48": ["Às ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Em ", ["machine"], ", não conectado aqui: ", ["path"]],
@@ -23635,25 +23656,5 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new",
-  "a1cf50ddc345b7f3": "Pesquisar threads arquivadas",
-  "7396d44bd1e6a2d7": "Limpar pesquisa",
-  "17465962a6b31078": "Nenhuma thread arquivada correspondente",
-  "bf48d23c0e9359d6": "Tente outro título, projeto ou ambiente.",
-  "50423d47fe8e463f": "Esta cópia não pode instalar atualizações. Execute o AppImage diretamente ou instale o pacote .deb no Ubuntu ou Debian.",
-  "c38ec1ad5100c82e": "Atualização manual necessária",
-  "bfd4ecb7c3b3287e": "Abrir página de downloads",
-  "f463760dbdf1e4fa": [
-    "Atualize o T3 Code manualmente para a versão ",
-    ["version"],
-    " nesta máquina."
-  ],
-  "280f5129804c69ed": [["label"], " (opcional)"],
-  "025dcc42eb22e58a": "Abrir conversas na sua última mensagem",
-  "3b2d9ef9d4799c03": "Abrir conversas",
-  "a4b4399b75cd2179": "Mostra sua última mensagem no topo com a resposta abaixo, em vez de pular para o fim.",
-  "1b8cfc667adcf52e": "Redefinir abrir conversas na sua última mensagem para o padrão",
-  "e49e4b1059a2797c": "rolagem posição âncora pular baixo fim última mensagem resposta início ler",
-  "f2e105ed82b1ed6f": "Carregando itens ignorados…",
-  "6b499328e2821246": "Carregar itens ignorados"
+  "3921cceee05d5540": "What's new"
 }

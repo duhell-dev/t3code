@@ -42,13 +42,9 @@ function formatCompactElapsedSeconds(totalSeconds: number, resolve: MessageResol
   return formatElapsedSeconds(seconds, resolve);
 }
 
-export function AgentElapsed({
-  agent,
-  compact = false,
-}: {
-  agent: Pick<RuntimeSubagent, "status" | "startedAt" | "completedAt">;
-  compact?: boolean;
-}) {
+type Timing = Pick<RuntimeSubagent, "status" | "startedAt" | "completedAt">;
+
+export function AgentElapsed({ agent, compact = false }: { agent: Timing; compact?: boolean }) {
   const m = useMessages();
   const format = compact ? formatCompactElapsedSeconds : formatElapsedSeconds;
   const live = isOrchestrationV2WorkActive(agent.status);
