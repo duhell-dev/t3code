@@ -36,6 +36,7 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
 import { isMacPlatform } from "~/lib/utils";
 import { BackgroundWorkList, type BackgroundWorkRow } from "./BackgroundWorkList";
+import { UserExclamationIcon } from "../UserExclamationIcon";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -221,25 +222,52 @@ export function runStopNowItem(input: {
   };
 }
 
-/** Background commands and subagents, for the end of the timeline. */
-export function backgroundWorkNowItem(
-  input: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId;
-    readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
-    readonly turnItems: ThreadStructure["turnItems"];
-    /** The run is live; the composer's Stop ends it with this work, so the line offers none. */
-    readonly runIsLive: boolean;
-    readonly stopDisabled: boolean;
-    readonly stopping: boolean;
-    readonly onStop: () => Promise<void>;
-    readonly onOpenThread: (
-      threadId: ThreadId,
-      environmentId?: EnvironmentId,
-      intent?: SideThreadOpenIntent,
-    ) => void;
-  },
+/**
+ * Background commands and subagents, for the end of the timeline. Work only the user can finish
+ * gets its own line, so it never hides among dev servers and watchers.
+ */
+export function backgroundWorkNowItems(
+  input: BackgroundWorkNowInput,
   resolve: MessageResolver = m,
+): { readonly userAction: ThreadNowItem | null; readonly background: ThreadNowItem | null } {
+  const forUser = input.tasks.filter((task) => task.needsUserAction === true);
+  const background = input.tasks.filter((task) => task.needsUserAction !== true);
+  return {
+    // One Stop interrupts the whole run, so it goes on one line only.
+    userAction: backgroundWorkNowItem(
+      { ...input, tasks: forUser, showStop: background.length === 0 },
+      true,
+      resolve,
+    ),
+    background: backgroundWorkNowItem(
+      { ...input, tasks: background, showStop: true },
+      false,
+      resolve,
+    ),
+  };
+}
+
+interface BackgroundWorkNowInput {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+  readonly turnItems: ThreadStructure["turnItems"];
+  /** The run is live; the composer's Stop ends it with this work, so the line offers none. */
+  readonly runIsLive: boolean;
+  readonly stopDisabled: boolean;
+  readonly stopping: boolean;
+  readonly onStop: () => Promise<void>;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
+}
+
+function backgroundWorkNowItem(
+  input: BackgroundWorkNowInput & { readonly showStop: boolean },
+  forUser: boolean,
+  resolve: MessageResolver,
 ): ThreadNowItem | null {
   const { onOpenThread } = input;
   const presentation = presentPendingBackgroundWork(input.tasks, resolve);
@@ -275,26 +303,34 @@ export function backgroundWorkNowItem(
     <T context="verb, stops all background work of a thread">Stop all</T>
   );
   return {
-    id: `background-work:${input.threadId}`,
-    icon: rows.every(isCommand) ? <TerminalIcon /> : <CircleDashedIcon />,
+    id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
+    icon: forUser ? (
+      <UserExclamationIcon className="text-info-foreground" />
+    ) : rows.every(isCommand) ? (
+      <TerminalIcon />
+    ) : (
+      <CircleDashedIcon />
+    ),
     // The count names the work; the expanded list names each task once.
-    title:
-      only && typeof only.label !== "string" ? (
-        <>
-          {presentation.waiting ? (
-            <T>
-              Waiting · <Var>{only.label}</Var>
-            </T>
-          ) : (
-            <T>
-              Running · <Var>{only.label}</Var>
-            </T>
-          )}
-        </>
-      ) : (
-        presentation.title
-      ),
-    description: only?.activity ?? undefined,
+    title: forUser ? (
+      <T>Waiting on you</T>
+    ) : only && typeof only.label !== "string" ? (
+      <>
+        {presentation.waiting ? (
+          <T>
+            Waiting · <Var>{only.label}</Var>
+          </T>
+        ) : (
+          <T>
+            Running · <Var>{only.label}</Var>
+          </T>
+        )}
+      </>
+    ) : (
+      presentation.title
+    ),
+    // Work waiting on the user says what it is right on the line; the rest shows its activity.
+    description: forUser ? (only ? only.label : presentation.title) : (only?.activity ?? undefined),
     details: (
       <BackgroundWorkList
         environmentId={input.environmentId}
@@ -309,7 +345,7 @@ export function backgroundWorkNowItem(
         {startedAtMs === null ? null : (
           <span ref={tickLiveDuration(startedAtMs, m)} className="tabular-nums" />
         )}
-        {input.runIsLive ? null : (
+        {input.runIsLive || !input.showStop ? null : (
           <SharedTooltipTrigger
             render={
               <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()} />
