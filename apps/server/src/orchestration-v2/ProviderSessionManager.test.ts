@@ -50,9 +50,9 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   codexViewedIdlePolicy,
-  CodexProviderCapabilitiesV2,
+  CodexProviderCapabilities,
   normalizeCodexThreadLoadModelSelection,
-} from "./Adapters/CodexAdapterV2.ts";
+} from "./Adapters/CodexAdapter.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -266,7 +266,7 @@ const layerGatedToolCallSweepProjectionStore = (sweeps: ToolCallSweepGate) =>
     }),
   ).pipe(Layer.provide(layerTestStores));
 
-const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
+const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilities;
 const ExclusiveCapabilities: OrchestrationV2ProviderCapabilities = {
   ...CodexCapabilities,
   sessions: {
@@ -283,7 +283,7 @@ interface TestProviderRuntimeState {
   readonly unloadedNativeThreadIds: ReadonlyArray<string>;
   readonly eventQueues: ReadonlyMap<
     string,
-    Queue.Queue<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>
+    Queue.Queue<ProviderAdapter.ProviderAdapterEvent, Cause.Done>
   >;
 }
 
@@ -306,7 +306,7 @@ const runtimePolicy = {
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: process.cwd(),
-} satisfies ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+} satisfies ProviderAdapter.ProviderAdapterRuntimePolicy;
 
 function makeProviderSession(input: {
   readonly providerSessionId: ProviderSessionId;
@@ -451,7 +451,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     readonly runtimeIdleTimeoutMs?: number;
     readonly hangSessionScopeClose?: boolean;
     readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
-    readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>;
+    readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterTurnInput>>;
     readonly interruptTurn?: Effect.Effect<void>;
     readonly beforeUnload?: Effect.Effect<void>;
     readonly unloads?: Queue.Queue<string>;
@@ -463,7 +463,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
   } = {},
 ) {
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-  const recordTurn = (turn: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+  const recordTurn = (turn: ProviderAdapter.ProviderAdapterTurnInput) =>
     (options.turnInputs === undefined
       ? Effect.void
       : Ref.update(options.turnInputs, (turns) => [...turns, turn])
@@ -494,7 +494,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       ),
     ),
   );
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: ProviderInstanceId.make("codex"),
     driver: CODEX_DRIVER,
     viewedIdlePolicy: codexViewedIdlePolicy,
@@ -518,7 +518,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           yield* Ref.update(options.mcpConfigs, (configs) => [...configs, mcpConfig]);
         }
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent, Cause.Done>();
         let session: OrchestrationV2ProviderSession = {
           ...makeProviderSession({
             providerSessionId: input.providerSessionId,
@@ -631,7 +631,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           readThreadSnapshot: () => unimplemented("readThreadSnapshot unused in test"),
           rollbackThread: () => unimplemented("rollbackThread unused in test"),
           forkThread: () => unimplemented("forkThread unused in test"),
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
       }),
   });
 });
@@ -668,7 +668,7 @@ function layerTest(input: {
   readonly runtimeIdleTimeoutMs?: number;
   readonly hangSessionScopeClose?: boolean;
   readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
-  readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>;
+  readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterTurnInput>>;
   readonly interruptTurn?: Effect.Effect<void>;
   readonly beforeUnload?: Effect.Effect<void>;
   readonly unloads?: Queue.Queue<string>;
@@ -2178,7 +2178,7 @@ it.effect.each([
           name: string;
           providerThread: OrchestrationV2ProviderThread;
           selection: ModelSelection;
-          policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+          policy: ProviderAdapter.ProviderAdapterRuntimePolicy;
         }>;
         for (const { name, providerThread, selection, policy } of reloadCases) {
           const before = (yield* Ref.get(state)).resumeCount;
@@ -2458,7 +2458,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
-      const turnInputs = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>(
+      const turnInputs = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterTurnInput>>(
         [],
       );
       const strippedProject = ProjectId.make("project-provider-session-manager-no-credits");
@@ -2485,7 +2485,7 @@ it.effect(
             runtimePolicy,
           });
           const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
-          const turn: ProviderAdapter.ProviderAdapterV2TurnInput = {
+          const turn: ProviderAdapter.ProviderAdapterTurnInput = {
             appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
             threadId,
             runId,
