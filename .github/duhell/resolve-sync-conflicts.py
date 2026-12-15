@@ -18,6 +18,9 @@ any other conflicted file still exits 1 and the caller aborts the merge.
 - apps/server/src/provider/agentContextBudget.json: measured byte counts.
   Each value becomes fork + (upstream - base), i.e. both growths add up.
   Only a test reads this file; the next measurement corrects it.
+- Files listed in .github/duhell/fork-removed.txt: the fork deleted them on
+  purpose. When upstream changes one, the conflict is resolved by keeping it
+  deleted. A listed file that the fork has again is left as a conflict.
 
 Standard library only. It reads git index stages and writes the resolved
 files; it never runs code from the repository.
@@ -31,6 +34,7 @@ import sys
 
 TRANSLATIONS = "apps/*/src/i18n/translations/*.json"
 BUDGET = "apps/server/src/provider/agentContextBudget.json"
+REMOVED_LIST = ".github/duhell/fork-removed.txt"
 MISSING = object()
 
 
@@ -111,11 +115,25 @@ def merge_budget(base: str, ours: str, theirs: str) -> str:
     return json.dumps(out, indent=2) + "\n"
 
 
+def fork_removed() -> set[str]:
+    try:
+        with open(REMOVED_LIST, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return set()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
 def main() -> int:
     conflicted = [p for p in git("diff", "--name-only", "--diff-filter=U").splitlines() if p]
     if not conflicted:
         print("no conflicts")
         return 0
+    removed = fork_removed()
+    for path in [p for p in conflicted if p in removed and stage(2, p) is None]:
+        git("rm", "--quiet", "--", path)
+        conflicted.remove(path)
+        print(f"kept deleted {path}")
     other = [p for p in conflicted if p != BUDGET and not fnmatch.fnmatch(p, TRANSLATIONS)]
     data = [p for p in conflicted if p not in other]
     # en.json first: the locale catalogs of the same app are trimmed to its keys.
