@@ -4,11 +4,11 @@ import {
   formatCompactionCountdown,
   type CompactionDeferralNotice,
 } from "@t3tools/client-runtime/state/compaction-deferral";
-import { msg, useGT } from "gt-react";
+import { mSource, msg, useGT, useMessages } from "gt-react";
 import { ArchiveRestoreIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -40,6 +40,7 @@ function DeferralAction({
   readonly label: string;
   readonly onChange: (deferred: boolean) => Promise<void>;
 }) {
+  const m = useMessages();
   const [pending, setPending] = useState(false);
   const change = async () => {
     setPending(true);
@@ -72,7 +73,7 @@ export function compactionDeferralBannerItem(
     readonly locale: string;
     readonly onChange: (deferred: boolean) => Promise<void>;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ComposerBannerStackItem {
   const { notice, onChange } = input;
   const base = {
