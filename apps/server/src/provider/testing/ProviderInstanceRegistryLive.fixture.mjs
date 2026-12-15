@@ -10,6 +10,8 @@ if (process.argv.includes("--version")) {
   process.stdout.write("claude 2.1.219\n");
   process.exit(0);
 }
+// A setup token signs in without the profile scope that `get_usage` needs.
+const setupToken = process.env.T3_CLAUDE_SETUP_TOKEN !== undefined;
 const loginMarker = process.env.T3_CLAUDE_LOGIN_MARKER;
 const signedOut = loginMarker !== undefined && !NodeFS.existsSync(loginMarker);
 if (process.env.T3_CLAUDE_PROBE_LOG)
@@ -20,6 +22,15 @@ lines.on("line", (line) => {
   if (message.type !== "control_request") return;
   if (message.request?.subtype === "get_usage" && process.env.T3_CLAUDE_USAGE_LOG)
     NodeFS.appendFileSync(process.env.T3_CLAUDE_USAGE_LOG, "usage\n");
+  if (message.request?.subtype === "get_usage" && setupToken) {
+    process.stdout.write(
+      JSON.stringify({
+        type: "control_response",
+        response: { subtype: "error", request_id: message.request_id, error: "missing scope" },
+      }) + "\n",
+    );
+    return;
+  }
   if (message.request?.subtype === "get_usage" && signedOut) {
     process.stdout.write(
       JSON.stringify({
@@ -117,9 +128,11 @@ lines.on("line", (line) => {
           models: [],
           output_style: "default",
           available_output_styles: ["default"],
-          account: signedOut
-            ? { tokenSource: "none", apiProvider: "firstParty" }
-            : { email: "test@example.com", subscriptionType: "pro", tokenSource: "oauth" },
+          account: setupToken
+            ? { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }
+            : signedOut
+              ? { tokenSource: "none", apiProvider: "firstParty" }
+              : { email: "test@example.com", subscriptionType: "pro", tokenSource: "oauth" },
         },
       },
     }) + "\n",
