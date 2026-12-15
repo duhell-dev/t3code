@@ -1166,9 +1166,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
       scroll: scrollNode.scrollTop,
       scrollLength: scrollNode.clientHeight,
     });
-    // Following the end counts too, so a growing streamed row does not read as a scroll away.
+    // Following keeps the end once reached, so a growing streamed row does not read as a scroll
+    // away. Only once reached: a scroll to the end follows from its first frame, and reading
+    // there would drop the catch-up bar and restart the list's smooth scroll as a jump.
     // LegendList re-arms its flag when its opening scroll ends, after a jump released follow.
-    const atEnd = isAtEnd === true || (liveFollowEnabled && state.isFollowingEnd === true);
+    const following = liveFollowEnabled && state.isFollowingEnd === true;
     const line =
       lineRowId === null
         ? null
@@ -1183,13 +1185,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
       lineInView =
         bounds.bottom > viewport.top && bounds.top < viewport.bottom - contentInsetEndAdjustment;
     }
-    setReaderView((current) =>
-      current.identity === listIdentityKey &&
-      current.atEnd === atEnd &&
-      current.lineInView === lineInView
+    setReaderView((current) => {
+      const atEnd =
+        isAtEnd === true || (following && current.identity === listIdentityKey && current.atEnd);
+      return current.identity === listIdentityKey &&
+        current.atEnd === atEnd &&
+        current.lineInView === lineInView
         ? current
-        : { identity: listIdentityKey, atEnd, lineInView },
-    );
+        : { identity: listIdentityKey, atEnd, lineInView };
+    });
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1922,6 +1926,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
+  // The bar above the list moves the scroll node's top edge; the offset follows, so the rows stay
+  // where the reader sees them. A bar that leaves because the reader reached the end needs
+  // nothing: the browser's clamp keeps the end, and a write would cut a smooth scroll landing there.
+  const keepRowsStillForCatchUpBar = useStableCallback((delta: number) => {
+    const scrollNode = listRef.current?.getScrollableNode();
+    if (!scrollNode || delta === 0) return;
+    const atEnd = resolveTimelineIsAtEnd({
+      contentLength: scrollNode.scrollHeight,
+      scroll: scrollNode.scrollTop,
+      scrollLength: scrollNode.clientHeight,
+    });
+    if (delta < 0 && atEnd) return;
+    const releaseScrollHold = viewportRef.current?.holdProgrammaticScroll();
+    scrollNode.scrollTop += delta;
+    requestAnimationFrame(() => releaseScrollHold?.());
+  });
   const catchUpLineIndex =
     catchUpLineRowId === null ? -1 : rows.findIndex((row) => row.id === catchUpLineRowId);
   const scrollToCatchUpLine = useStableCallback((opening: boolean) => {
@@ -2121,6 +2141,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   setCatchUpJump(null);
                   reading.markRead();
                 }}
+                onHeightChange={keepRowsStillForCatchUpBar}
               />
             ) : null}
             {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&

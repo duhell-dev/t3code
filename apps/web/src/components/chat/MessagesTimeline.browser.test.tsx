@@ -2830,16 +2830,25 @@ describe("MessagesTimeline catch-up", () => {
     screen.container.querySelector<HTMLElement>('[role="status"]');
   const line = (screen: { container: HTMLElement }) =>
     screen.container.querySelector<HTMLElement>("[data-thread-catch-up-line]");
-  // Jumping releases follow, as ChatView's follow state does.
-  function Following(props: TimelineProps) {
+  // Jumping and wheeling up release follow, as ChatView's follow state does.
+  function Following({
+    followEnd,
+    ...props
+  }: TimelineProps & { readonly followEnd?: { current: (() => void) | null } }) {
     const [follow, setFollow] = useState(true);
+    if (followEnd) followEnd.current = () => setFollow(true);
     return (
       <MessagesTimeline
         {...props}
         liveFollowEnabled={follow}
         onViewportAttach={(viewport) =>
           viewport.subscribe((navigation) => {
-            if (navigation.source === "command" && navigation.releasesFollow) setFollow(false);
+            if (
+              (navigation.source === "command" && navigation.releasesFollow) ||
+              (navigation.source === "wheel" && navigation.direction === "up")
+            ) {
+              setFollow(false);
+            }
           })
         }
       />
@@ -3055,6 +3064,57 @@ describe("MessagesTimeline catch-up", () => {
     await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 })));
     await act(() => viewport.scrollTo({ top: 0 }));
     await vi.waitFor(() => expect(loads).toHaveLength(2));
+  });
+
+  it("keeps the rows still while the bar comes and goes above them", async () => {
+    const { props, reading } = setupCatchUp();
+    const entries = [said(5, long("Seen one")), said(6, long("Seen two")), said(7, long("Seen"))];
+    await using screen = await renderCatchUp(props, entries);
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    await vi.waitFor(() => expect(reading()).toMatchObject({ caughtUp: true }));
+    await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -400 })));
+    await act(async () => viewport.scrollTo({ top: viewport.scrollTop - 600 }));
+    await vi.waitFor(() => expect(reading()).toMatchObject({ caughtUp: false }));
+    const rowTop = () =>
+      screen.container.querySelector('[data-timeline-row-id="entry-m6"]')!.getBoundingClientRect()
+        .top;
+    const before = rowTop();
+    // A reply lands while the reader is up in the thread: the bar comes in above the list.
+    await screen.rerender(catchUpTimeline(props, [...entries, said(14, "Landed")]));
+    await vi.waitFor(() => expect(bar(screen)).not.toBeNull());
+    expect(rowTop()).toBe(before);
+    await click(screen.button("Mark as read"));
+    expect(bar(screen)).toBeNull();
+    expect(rowTop()).toBe(before);
+  });
+
+  it("keeps the bar until a scroll to the end arrives there", async () => {
+    const { props, reading } = setupCatchUp();
+    const followEnd = { current: null as (() => void) | null };
+    const timeline = { ...props, followEnd };
+    const entries = [said(5, long("Seen one")), said(6, long("Seen two")), said(7, long("Seen"))];
+    await using screen = await renderCatchUp(timeline, entries);
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    await vi.waitFor(() => expect(reading()).toMatchObject({ caughtUp: true }));
+    await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -400 })));
+    await act(async () => viewport.scrollTo({ top: 0 }));
+    await vi.waitFor(() => expect(reading()).toMatchObject({ caughtUp: false }));
+    await screen.rerender(catchUpTimeline(timeline, [...entries, said(14, "Landed")]));
+    await vi.waitFor(() => expect(bar(screen)).not.toBeNull());
+    let leftAt: number | null = null;
+    const watch = new MutationObserver(() => {
+      if (leftAt === null && bar(screen) === null) {
+        leftAt = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+      }
+    });
+    watch.observe(screen.container, { childList: true, subtree: true });
+    using _watch = { [Symbol.dispose]: () => watch.disconnect() };
+    // Scroll to end: follow comes back first, then the list scrolls there.
+    await act(async () => followEnd.current!());
+    await act(async () => void props.listRef.current!.scrollToEnd({ animated: true }));
+    await vi.waitFor(() => expect(reading()).toMatchObject({ caughtUp: true, unreadCount: 0 }));
+    expect(leftAt).not.toBeNull();
+    expect(leftAt).toBeLessThanOrEqual(40);
   });
 
   it("keeps the bar out of the timeline, so Load earlier turns and the first row stay uncovered", async () => {

@@ -1,5 +1,8 @@
 import { part, plural, useGT } from "gt-react";
 import { ArrowUpIcon, CheckIcon } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
+
+import { observeResize } from "~/lib/observeResize";
 
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -22,8 +25,32 @@ export function ThreadCatchUpBar(props: {
   readonly onJump: () => void;
   readonly onStopJump: () => void;
   readonly onMarkRead: () => void;
+  /**
+   * The bar takes its height from the timeline below it, so every row moves as it comes, goes or
+   * rewraps. Gets the change in height, the last one while the bar is still in the document.
+   */
+  readonly onHeightChange: (delta: number) => void;
 }) {
   const gt = useGT();
+  const barRef = useRef<HTMLDivElement>(null);
+  const { onHeightChange } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports the bar's own layout to the scroll node under it, before paint
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    let height = bar.offsetHeight;
+    onHeightChange(height);
+    const stopObserving = observeResize(bar, () => {
+      const next = bar.offsetHeight;
+      if (next === height) return;
+      onHeightChange(next - height);
+      height = next;
+    });
+    return () => {
+      stopObserving();
+      onHeightChange(-height);
+    };
+  }, [onHeightChange]);
   const summary = props.beforeLoaded
     ? gt`${plural(
         { count: props.unreadCount },
@@ -41,6 +68,7 @@ export function ThreadCatchUpBar(props: {
       )}`;
   return (
     <div
+      ref={barRef}
       className="flex shrink-0 justify-center ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
       data-thread-catch-up-bar="true"
     >
