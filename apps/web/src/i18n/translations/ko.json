@@ -22445,5 +22445,13 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "82f9c0abe09645d8": "조직 내부 전용",
+  "aaf0205650343691": ["조직 ", ["owner"]],
+  "70118ace603c042e": "내 계정",
+  "0b4f33f70f093da9": [["owner"], "의 개인 계정"],
+  "66d2cde73169a5e9": "이 컴퓨터에만 있음, 원격 없음",
+  "83a4fc1cfa80cafa": [["host"], "에 있음"],
+  "1201441dc17923e7": ["저장소 ", ["name"], ": ", ["description"]],
+  "7e9756c206a36d27": "로컬 전용"
 }

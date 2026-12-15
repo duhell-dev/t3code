@@ -151,6 +151,7 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "thread.unsnooze":
     case "thread.auto-settle.set":
     case "thread.compaction-deferral.set":
+    case "thread.repository-pin.set":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":

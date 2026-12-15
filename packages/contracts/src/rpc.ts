@@ -511,6 +511,8 @@ import {
   SourceControlAppAccess,
   SourceControlAppAccessInput,
   SourceControlStarredInput,
+  SourceControlRepositoryOrigin,
+  SourceControlRepositoryOriginInput,
   SourceControlSignInError,
   SourceControlSignInInput,
   SourceControlSignInPrompt,
@@ -772,6 +774,7 @@ export const WS_METHODS = {
   sourceControlAppAccess: "sourceControl.appAccess",
   sourceControlStarred: "sourceControl.starred",
   sourceControlStar: "sourceControl.star",
+  sourceControlRepositoryOrigin: "sourceControl.repositoryOrigin",
   projectCloneStart: "projectClone.start",
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
@@ -1727,6 +1730,13 @@ const WsSourceControlAppAccessRpc = Rpc.make(WS_METHODS.sourceControlAppAccess, 
 const WsSourceControlStarredRpc = Rpc.make(WS_METHODS.sourceControlStarred, {
   payload: SourceControlStarredInput,
   success: Schema.Boolean,
+  error: EnvironmentAuthorizationError,
+});
+
+// Null for a folder without a remote; `facts` is null when the host could not say.
+const WsSourceControlRepositoryOriginRpc = Rpc.make(WS_METHODS.sourceControlRepositoryOrigin, {
+  payload: SourceControlRepositoryOriginInput,
+  success: Schema.NullOr(SourceControlRepositoryOrigin),
   error: EnvironmentAuthorizationError,
 });
 
@@ -2861,6 +2871,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSourceControlSignInCancelRpc,
   WsSourceControlAppAccessRpc,
   WsSourceControlStarredRpc,
+  WsSourceControlRepositoryOriginRpc,
   WsSourceControlStarRpc,
   WsProjectCloneStartRpc,
   WsProjectCloneCancelRpc,

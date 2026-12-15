@@ -24,6 +24,7 @@ import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
+import { ThreadRepositoryOriginRow } from "./ThreadRepositoryOrigin";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import {
   ThreadDetailsContext,
@@ -258,6 +259,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           branch:
             show.branch || show.pullRequests ? (
               <>
+                {show.branch && props.gitCwd !== null ? (
+                  <ThreadRepositoryOriginRow
+                    environmentId={props.environmentId}
+                    cwd={props.gitCwd}
+                    fallbackName={
+                      props.activeProjectName ?? props.gitCwd.split(/[\\/]/).pop() ?? ""
+                    }
+                  />
+                ) : null}
                 {show.branch ? (
                   <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
                 ) : null}

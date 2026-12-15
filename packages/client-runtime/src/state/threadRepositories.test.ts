@@ -24,6 +24,8 @@ import {
   rewindFileRestore,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
   isRelativePathInsideFolder,
+  keptThreadRepositories,
+  projectRepositoryPins,
   threadChangedRepositories,
   threadGitRepositories,
   threadRepositoryScopes,
@@ -261,6 +263,72 @@ describe("threadRepositorySections", () => {
         ],
       }),
     ).toEqual([{ repositoryPath: "/work/shared", name: "shared" }]);
+  });
+});
+
+describe("projectRepositoryPins", () => {
+  it("keeps repositories inside the project or a tracked folder and drops the rest", () => {
+    const inside = { repositoryPath: "/work/app/packages/ui", name: "ui" };
+    const tracked = { repositoryPath: "/srv/widgets", name: "widgets" };
+    const gone = { repositoryPath: "/srv/untracked", name: "untracked" };
+    const prefix = { repositoryPath: "/work/app-other", name: "app-other" };
+    const project = { workspaceRoot: "/work/app", trackedFolders: [{ path: "/srv/widgets/" }] };
+    expect(projectRepositoryPins([inside, tracked, gone, prefix], project)).toEqual([
+      inside,
+      tracked,
+    ]);
+    const kept = [inside, tracked];
+    expect(projectRepositoryPins(kept, project)).toBe(kept);
+    expect(
+      projectRepositoryPins([{ repositoryPath: "C:\\work\\app\\lib", name: "lib" }], {
+        workspaceRoot: "C:\\work\\app",
+      }),
+    ).toHaveLength(1);
+  });
+});
+
+describe("keptThreadRepositories", () => {
+  const widgets = { repositoryPath: "/work/widgets", name: "widgets" };
+  const app = { repositoryPath: "/work/app", name: "app" };
+  const project = { workspaceRoot: "/work/main", trackedFolders: [{ path: "/work/widgets" }] };
+
+  it("reads a started thread's repositories from the server, not from this session", () => {
+    expect(
+      keptThreadRepositories({
+        isServerThread: true,
+        serverPins: [widgets, app],
+        draftPins: [app],
+        project: null,
+      }),
+    ).toEqual([widgets, app]);
+    // A fresh mount after a reload has no session state, only the projection.
+    expect(
+      keptThreadRepositories({
+        isServerThread: true,
+        serverPins: [widgets],
+        draftPins: [],
+        project,
+      }),
+    ).toEqual([widgets]);
+    expect(
+      keptThreadRepositories({
+        isServerThread: true,
+        serverPins: undefined,
+        draftPins: [app],
+        project,
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps a draft's repositories for the session and drops ones outside the project", () => {
+    expect(
+      keptThreadRepositories({
+        isServerThread: false,
+        serverPins: null,
+        draftPins: [widgets, app],
+        project,
+      }),
+    ).toEqual([widgets]);
   });
 });
 

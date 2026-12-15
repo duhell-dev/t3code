@@ -28,6 +28,7 @@ import {
   type RuntimeMode,
   type RuntimeRequestId,
   type ThreadGroup,
+  type ThreadRepositoryPin,
   type ThreadId,
   type ThreadToolOverrides,
   type ThreadEnvMode,
@@ -705,6 +706,22 @@ export const setThreadCompactionDeferral = Effect.fn(
     deferred: input.deferred,
   });
 });
+
+export interface SetThreadRepositoryPinInput extends ThreadCommandInput {
+  readonly repository: ThreadRepositoryPin;
+  readonly pinned: boolean;
+}
+export const setThreadRepositoryPin = Effect.fn("EnvironmentCommands.setThreadRepositoryPin")(
+  function* (input: SetThreadRepositoryPinInput) {
+    return yield* dispatch({
+      type: "thread.repository-pin.set",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      repository: input.repository,
+      pinned: input.pinned,
+    });
+  },
+);
 
 export const reorderPinnedThread = Effect.fn("EnvironmentCommands.reorderPinnedThread")(function* (
   input: ReorderPinnedThreadInput,

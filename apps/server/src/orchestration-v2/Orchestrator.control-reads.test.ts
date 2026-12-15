@@ -649,6 +649,60 @@ it.effect("mark unread leaves a future snooze untouched", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("keeps a thread's added repositories in its projection for every client", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const create = (id: string) =>
+      orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`create-${id}`),
+        threadId: ThreadId.make(id),
+        projectId: ProjectId.make("project:repository-pins"),
+        title: id,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+    const threadId = ThreadId.make("thread:repository-pins");
+    const otherId = ThreadId.make("thread:repository-pins-other");
+    yield* create(threadId);
+    yield* create(otherId);
+    const widgets = { repositoryPath: "/work/widgets", name: "widgets" };
+    const app = { repositoryPath: "/work/app", name: "app" };
+    let step = 0;
+    const setPin = (repository: typeof widgets, pinned: boolean) =>
+      orchestrator.dispatch({
+        type: "thread.repository-pin.set",
+        commandId: CommandId.make(`repository-pin-${(step += 1)}`),
+        threadId,
+        repository,
+        pinned,
+      });
+
+    yield* setPin(widgets, true);
+    yield* setPin(app, true);
+    yield* setPin(widgets, true);
+    assert.deepEqual((yield* projections.getThreadProjection(threadId)).thread.repositoryPins, [
+      widgets,
+      app,
+    ]);
+
+    yield* setPin(widgets, false);
+    yield* setPin(widgets, false);
+    // Read back from the stored projection, as a reload or another device does.
+    assert.deepEqual((yield* projections.getThreadProjection(threadId)).thread.repositoryPins, [
+      app,
+    ]);
+    assert.deepEqual((yield* projections.getThread(threadId)).repositoryPins, [app]);
+    assert.isUndefined((yield* projections.getThreadProjection(otherId)).thread.repositoryPins);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect(
   "dispatches metadata, queue resume and request controls without hydrating unrelated history",
   () =>

@@ -22618,5 +22618,13 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "82f9c0abe09645d8": "組織内限定",
+  "aaf0205650343691": ["組織 ", ["owner"]],
+  "70118ace603c042e": "自分のアカウント",
+  "0b4f33f70f093da9": [["owner"], " の個人アカウント"],
+  "66d2cde73169a5e9": "このマシンのみ、リモートなし",
+  "83a4fc1cfa80cafa": [["host"], " 上"],
+  "1201441dc17923e7": ["リポジトリ ", ["name"], ": ", ["description"]],
+  "7e9756c206a36d27": "ローカルのみ"
 }
