@@ -593,6 +593,50 @@ export function unpinThreadRepository(
   return next.length === pinned.length ? pinned : next;
 }
 
+function isSameOrInside(path: string, root: string): boolean {
+  const normalize = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/u, "");
+  const child = normalize(path);
+  const parent = normalize(root);
+  return parent.length > 0 && (child === parent || child.startsWith(`${parent}/`));
+}
+
+/**
+ * The repositories a thread keeps that still belong to its project: inside the project folder
+ * or one of the folders it tracks. Others, such as a folder the project no longer tracks, drop
+ * out without a word.
+ */
+export function projectRepositoryPins(
+  pinned: ReadonlyArray<PinnedThreadRepository>,
+  project: {
+    readonly workspaceRoot: string;
+    readonly trackedFolders?: ReadonlyArray<{ readonly path: string }> | undefined;
+  },
+): ReadonlyArray<PinnedThreadRepository> {
+  const roots = [project.workspaceRoot, ...(project.trackedFolders ?? []).map((f) => f.path)];
+  const kept = pinned.filter((entry) =>
+    roots.some((root) => isSameOrInside(entry.repositoryPath, root)),
+  );
+  return kept.length === pinned.length ? pinned : kept;
+}
+
+/**
+ * The repositories a thread shows besides the ones it changed. A started thread keeps them on
+ * the server, so every client and every reload reads the same list; only a draft, which the
+ * server does not know yet, keeps them for the session.
+ */
+export function keptThreadRepositories(input: {
+  readonly isServerThread: boolean;
+  /** `thread.repositoryPins` from the thread's projection. */
+  readonly serverPins: ReadonlyArray<PinnedThreadRepository> | null | undefined;
+  readonly draftPins: ReadonlyArray<PinnedThreadRepository>;
+  readonly project: Parameters<typeof projectRepositoryPins>[1] | null;
+}): ReadonlyArray<PinnedThreadRepository> {
+  const kept = input.isServerThread ? (input.serverPins ?? NO_KEPT_REPOSITORIES) : input.draftPins;
+  return input.project === null ? kept : projectRepositoryPins(kept, input.project);
+}
+
+const NO_KEPT_REPOSITORIES: ReadonlyArray<PinnedThreadRepository> = Object.freeze([]);
+
 /** The tracked Git repositories a thread can still add: not its own folder, not shown yet. */
 export function pinnableThreadRepositories(input: {
   readonly folders: ReadonlyArray<Pick<WorkspaceFolder, "path" | "name" | "state">>;

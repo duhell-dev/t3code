@@ -38,6 +38,12 @@ export function createSourceControlEnvironmentAtoms<R, E>(
       label: "environment-data:source-control:star",
       tag: WS_METHODS.sourceControlStar,
     }),
+    // The server keeps the host's answer for hours, so reopening a panel asks nothing new.
+    repositoryOrigin: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:source-control:repository-origin",
+      tag: WS_METHODS.sourceControlRepositoryOrigin,
+      staleTimeMs: 15 * 60_000,
+    }),
     repository: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:source-control:repository",
       tag: WS_METHODS.sourceControlLookupRepository,

@@ -100,6 +100,7 @@ import * as ServerSettings from "../src/serverSettings.ts";
 import * as SourceControlDiscovery from "../src/sourceControl/SourceControlDiscovery.ts";
 import * as SourceControlRepositoryService from "../src/sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "../src/sourceControl/SourceControlSignIn.ts";
+import * as RepositoryOrigin from "../src/sourceControl/RepositoryOrigin.ts";
 import * as BuiltInDrivers from "../src/sourceControl/builtInDrivers.ts";
 import * as StorageCleanup from "../src/storageCleanup.ts";
 import * as AnalyticsService from "../src/telemetry/AnalyticsService.ts";
@@ -1245,6 +1246,10 @@ export const layerWsRpcTestDefaults = Layer.mergeAll(
       starred: unusedMethod,
       star: unusedMethod,
     }),
+  ),
+  Layer.succeed(
+    RepositoryOrigin.RepositoryOrigin,
+    RepositoryOrigin.RepositoryOrigin.of({ origin: unusedMethod }),
   ),
   Layer.succeed(
     StorageCleanup.StorageCleanup,

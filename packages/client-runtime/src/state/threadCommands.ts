@@ -62,6 +62,7 @@ import {
   reorderActiveThread,
   setThreadAutoSettle,
   setThreadCompactionDeferral,
+  setThreadRepositoryPin,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -383,6 +384,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setCompactionDeferral: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-compaction-deferral",
       execute: setThreadCompactionDeferral,
+      scheduler,
+      concurrency,
+    }),
+    setRepositoryPin: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-repository-pin",
+      execute: setThreadRepositoryPin,
       scheduler,
       concurrency,
     }),

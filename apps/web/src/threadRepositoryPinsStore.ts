@@ -11,7 +11,10 @@ const NO_PINS: ReadonlyArray<PinnedThreadRepository> = Object.freeze([]);
 const pinsKey = (ref: ScopedThreadRef) => `${ref.environmentId}\u0000${ref.threadId}`;
 
 interface ThreadRepositoryPinsStore {
-  /** Kept for the session only: a reload shows the repositories the thread changed. */
+  /**
+   * For a draft only, kept for the session. A started thread keeps its repositories on the
+   * server (`thread.repositoryPins`).
+   */
   readonly pinsByThread: Readonly<Record<string, ReadonlyArray<PinnedThreadRepository>>>;
   readonly pin: (ref: ScopedThreadRef, repository: PinnedThreadRepository) => void;
   readonly unpin: (ref: ScopedThreadRef, repositoryPath: string) => void;

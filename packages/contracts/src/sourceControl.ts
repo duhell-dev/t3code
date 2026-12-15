@@ -246,6 +246,34 @@ export const SourceControlStarredInput = Schema.Struct({
 });
 export type SourceControlStarredInput = typeof SourceControlStarredInput.Type;
 
+/** What the server's forge account can see about a repository, when the host can say. */
+export const SourceControlRepositoryFacts = Schema.Struct({
+  visibility: Schema.Literals(["public", "private", "internal"]),
+  ownerKind: Schema.Literals(["user", "organization"]),
+  /** The owner is the account the server is signed in with. */
+  ownedByViewer: Schema.Boolean,
+});
+export type SourceControlRepositoryFacts = typeof SourceControlRepositoryFacts.Type;
+
+export const SourceControlRepositoryOriginInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+});
+export type SourceControlRepositoryOriginInput = typeof SourceControlRepositoryOriginInput.Type;
+
+/**
+ * Where a checkout's repository lives: the host and `owner/name` its remote names, plus `facts`
+ * when the host answered. Null for a folder without a remote.
+ */
+export const SourceControlRepositoryOrigin = Schema.Struct({
+  provider: SourceControlProviderKind,
+  host: Schema.optional(TrimmedNonEmptyString),
+  owner: Schema.optional(TrimmedNonEmptyString),
+  name: Schema.optional(TrimmedNonEmptyString),
+  webUrl: Schema.optional(TrimmedNonEmptyString),
+  facts: Schema.NullOr(SourceControlRepositoryFacts),
+});
+export type SourceControlRepositoryOrigin = typeof SourceControlRepositoryOrigin.Type;
+
 export class SourceControlSignInError extends Schema.TaggedError<SourceControlSignInError>()(
   "SourceControlSignInError",
   {

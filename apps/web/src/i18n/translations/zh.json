@@ -22089,5 +22089,13 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "82f9c0abe09645d8": "仅限组织内部",
+  "aaf0205650343691": ["组织 ", ["owner"]],
+  "70118ace603c042e": "你自己的账户",
+  "0b4f33f70f093da9": [["owner"], " 的个人账户"],
+  "66d2cde73169a5e9": "仅在本机，没有远程仓库",
+  "83a4fc1cfa80cafa": ["位于 ", ["host"]],
+  "1201441dc17923e7": ["仓库 ", ["name"], "：", ["description"]],
+  "7e9756c206a36d27": "仅本地"
 }

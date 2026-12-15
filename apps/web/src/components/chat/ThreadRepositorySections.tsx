@@ -1,6 +1,7 @@
 import {
   addableTaskFolderRepositories,
   pinnableThreadRepositories,
+  keptThreadRepositories,
   repositorySectionSummary,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
   threadChangedRepositories,
@@ -9,6 +10,7 @@ import {
   type ThreadRepositorySections as RepositorySections,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -34,10 +36,12 @@ import { memo, useState } from "react";
 import { m } from "~/i18n/messages";
 import { textDirection } from "~/textDirection";
 import { cn } from "~/lib/utils";
-import { useQuietThreadProjection } from "~/state/entities";
+import { useProject, useQuietThreadProjection } from "~/state/entities";
 import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+import { threadEnvironment } from "~/state/threads";
 import { vcsEnvironment } from "~/state/vcs";
 import { useThreadRepositoryPins, useThreadRepositoryPinsStore } from "~/threadRepositoryPinsStore";
 
@@ -45,6 +49,12 @@ import { GitActionsControl } from "../GitActionsControl";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import {
+  RepositoryOriginMarks,
+  repositoryOriginName,
+  useRepositoryOrigin,
+  useRepositoryOriginDescription,
+} from "./ThreadRepositoryOrigin";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
@@ -93,11 +103,21 @@ const RepositorySection = memo(function RepositorySection(props: {
     }),
   );
   const summary = repositorySectionSummary(status.data);
+  const origin = useRepositoryOrigin(props.threadRef.environmentId, props.cwd);
+  const originDescription = useRepositoryOriginDescription(origin ?? null);
+  const displayName = repositoryOriginName(origin) ?? props.name;
   const expandable = props.showActions || props.removable;
   const expanded = props.expanded && expandable;
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const bodyId = `thread-repository-${props.sectionKey}`;
   const gt = useGT();
+  // A kept repository whose folder is gone or no longer a repository drops out quietly.
+  if (
+    props.removable &&
+    ((status.data === null && status.error !== null) || summary?.isRepository === false)
+  ) {
+    return null;
+  }
 
   return (
     <div
@@ -123,8 +143,8 @@ const RepositorySection = memo(function RepositorySection(props: {
           aria-hidden
         />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span dir={textDirection(props.name)} className="max-w-2/3 shrink-0 truncate">
-            {props.name}
+          <span dir={textDirection(displayName)} className="max-w-3/4 shrink-0 truncate">
+            {displayName}
           </span>
           <span className="min-w-0 truncate font-normal text-muted-foreground">
             {summary === null
@@ -157,6 +177,9 @@ const RepositorySection = memo(function RepositorySection(props: {
             </span>
           ) : null}
         </span>
+        {origin !== undefined ? (
+          <RepositoryOriginMarks origin={origin} tooltip={originDescription} showPlace />
+        ) : null}
       </ThreadDetailsControl>
       {expanded ? (
         <div id={bodyId} className="flex flex-col ps-4">
@@ -249,9 +272,35 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     threadId: props.threadId,
   };
   const structure = useQuietThreadProjection(props.isServerThread ? threadRef : null);
-  const pinned = useThreadRepositoryPins(threadRef);
-  const pin = useThreadRepositoryPinsStore((state) => state.pin);
-  const unpin = useThreadRepositoryPinsStore((state) => state.unpin);
+  const draftPins = useThreadRepositoryPins(threadRef);
+  const pinDraft = useThreadRepositoryPinsStore((state) => state.pin);
+  const unpinDraft = useThreadRepositoryPinsStore((state) => state.unpin);
+  const setRepositoryPin = useOrchestrationCommand(threadEnvironment.setRepositoryPin, {
+    label: "thread repository pin",
+  });
+  const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
+  const pinned = keptThreadRepositories({
+    isServerThread: props.isServerThread,
+    serverPins: structure?.projection.thread.repositoryPins,
+    draftPins,
+    project,
+  });
+  const pin = (repository: { repositoryPath: string; name: string }) => {
+    if (!props.isServerThread) return pinDraft(threadRef, repository);
+    void setRepositoryPin({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId, repository, pinned: true },
+    });
+  };
+  const unpin = (repositoryPath: string) => {
+    if (!props.isServerThread) return unpinDraft(threadRef, repositoryPath);
+    const repository = pinned.find((entry) => entry.repositoryPath === repositoryPath);
+    if (repository === undefined) return;
+    void setRepositoryPin({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId, repository, pinned: false },
+    });
+  };
   const { canReadFiles } = useFilesystemReadAccess(props.environmentId);
   const [showAll, setShowAll] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -303,7 +352,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     ? { threadId: props.threadId }
     : { projectId: props.projectId };
   const toggle = (key: string) => setExpandedKey((current) => (current === key ? null : key));
-  const remove = (key: string) => unpin(threadRef, key);
+  const remove = (key: string) => unpin(key);
   const renderSection = (section: ThreadRepositorySection, index: number) => (
     <RepositorySection
       key={section.key}
@@ -374,7 +423,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
                     void addWorktree(repository);
                     return;
                   }
-                  pin(threadRef, repository);
+                  pin(repository);
                   // Pins beyond the visible few would land folded away, out of sight.
                   if (pinned.length >= THREAD_REPOSITORY_SECTIONS_VISIBLE) setShowAll(true);
                   setExpandedKey(repository.repositoryPath);

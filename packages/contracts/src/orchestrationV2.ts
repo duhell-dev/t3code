@@ -539,6 +539,14 @@ export const ThreadCompactionDeferral = Schema.Struct({
 });
 export type ThreadCompactionDeferral = typeof ThreadCompactionDeferral.Type;
 
+/** A tracked repository the user added to a thread's details, kept for every client. */
+export const ThreadRepositoryPin = Schema.Struct({
+  /** The tracked folder's path on the thread's machine. */
+  repositoryPath: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+});
+export type ThreadRepositoryPin = typeof ThreadRepositoryPin.Type;
+
 /** How long after the turn ends T3 Code waits before it compacts a deferred thread. */
 export const COMPACTION_DEFERRAL_GRACE_MS = 2 * 60_000;
 
@@ -658,6 +666,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   compactionDeferral: Schema.optional(Schema.NullOr(ThreadCompactionDeferral)),
+  repositoryPins: Schema.optional(Schema.Array(ThreadRepositoryPin)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3717,6 +3726,14 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     deferred: Schema.Boolean,
+  }),
+  /** Adds a tracked repository to the thread's details, or removes it. */
+  Schema.Struct({
+    type: Schema.Literal("thread.repository-pin.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    repository: ThreadRepositoryPin,
+    pinned: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pin"),

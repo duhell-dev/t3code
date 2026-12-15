@@ -252,6 +252,7 @@ import {
 import { newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import { advanceCompactionDeferral, setCompactionDeferral } from "./CompactionDeferral.ts";
+import { setThreadRepositoryPin } from "./ThreadRepositoryPins.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
@@ -764,6 +765,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.unsnooze":
     case "thread.auto-settle.set":
     case "thread.compaction-deferral.set":
+    case "thread.repository-pin.set":
     case "thread.compaction-deferral.advance":
     case "thread.pin":
     case "thread.unpin":
@@ -4959,6 +4961,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.unsnooze"
           | "thread.auto-settle.set"
           | "thread.compaction-deferral.set"
+          | "thread.repository-pin.set"
           | "thread.compaction-deferral.advance"
           | "thread.pin"
           | "thread.unpin"
@@ -5767,6 +5770,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         case "thread.compaction-deferral.set":
           return setCompactionDeferral(thread, command.deferred, now);
+        case "thread.repository-pin.set":
+          return setThreadRepositoryPin(thread, command.repository, command.pinned);
         case "thread.compaction-deferral.advance":
           return advanceCompactionDeferral(thread, command.deferredAt, command.compactAt);
         case "thread.pin": {
@@ -6359,6 +6364,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.auto-settle-set" as const;
         // An existing event type, so clients without this feature still apply the thread.
         case "thread.compaction-deferral.set":
+        case "thread.repository-pin.set":
         case "thread.compaction-deferral.advance":
           return "thread.metadata-updated" as const;
         case "thread.pin":
@@ -18361,6 +18367,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.unsnooze":
       case "thread.auto-settle.set":
       case "thread.compaction-deferral.set":
+      case "thread.repository-pin.set":
       case "thread.compaction-deferral.advance":
       case "thread.pin":
       case "thread.unpin":

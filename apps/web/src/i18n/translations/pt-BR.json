@@ -23739,5 +23739,13 @@
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
   "a28dff6e4d10f8e1": "Got it",
-  "3921cceee05d5540": "What's new"
+  "3921cceee05d5540": "What's new",
+  "82f9c0abe09645d8": "Interno à organização",
+  "aaf0205650343691": ["Organização ", ["owner"]],
+  "70118ace603c042e": "Sua própria conta",
+  "0b4f33f70f093da9": ["Conta pessoal de ", ["owner"]],
+  "66d2cde73169a5e9": "Só nesta máquina, sem remoto",
+  "83a4fc1cfa80cafa": ["Em ", ["host"]],
+  "1201441dc17923e7": ["Repositório ", ["name"], ": ", ["description"]],
+  "7e9756c206a36d27": "Somente local"
 }
