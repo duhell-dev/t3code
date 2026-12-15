@@ -9271,9 +9271,17 @@
   "3f14c9a413fb5094": "Shorten selection",
   "66181bbbc33b88fc": "Cite",
   "b6b373dd217d8ca9": "Ask in side chat",
+  "b4e94c16db1d9373": "subagent",
+  "a296bc3c238859b9": "command",
+  "b6ef047cb7b6c0dd": "monitor",
+  "c3395b0598ed5d35": "background task",
   "9aea90dd2673afd1": "Resize command output",
+  "87d9fff2bd603dde": "Command",
+  "014fa4b777e09303": "Waiting",
+  "d3287679a6193a80": "Running",
   "2188eee8f81b0f51": "Open subagent",
   "b90e87f4b7125237": "Details",
+  "16dc67f5429d8bae": "Background work",
   "cd4d7b3556bc9fdf": "The pasted image has not finished copying. Paste again in a moment.",
   "3a630343c380cc91": "Terminal output can't be added to a question answer.",
   "f18898795b277134": "Answer or dismiss the question first, then add it to chat.",
@@ -9349,6 +9357,14 @@
       "i": 1,
       "v": "v"
     }
+  ],
+  "618698958b0620de": [
+    "Started by an agent on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " through a linked environment."
   ],
   "01b498bc46bc79d1": ["Preview ", ["name"]],
   "8efcc803cb1c777c": "Preview image",
@@ -10272,6 +10288,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Stopping...",
+  "4bf9327818b58241": "Stop",
   "b39e709c216e32ce": [
     "This thread last ran on ",
     {
@@ -17663,6 +17680,7 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
+  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
@@ -23262,6 +23280,68 @@
       }
     ]
   ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Set a Home Screen widget ", ["count"], " time"],
+        "other": ["Set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to set a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to set Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listed Home Screen widgets ", ["count"], " time"],
+        "other": ["Listed Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to list Home Screen widgets ", ["count"], " time"],
+        "other": ["Tried to list Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Deleted a Home Screen widget ", ["count"], " time"],
+        "other": ["Deleted Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to delete a Home Screen widget ", ["count"], " time"],
+        "other": ["Tried to delete Home Screen widgets ", ["count"], " times"]
+      }
+    ]
+  ],
+  "c9dfe145a351c5d0": "Home Screen widget",
+  "f50e3d0a2b067ba7": "Home Screen widgets aren't supported on this platform. The next version of the T3 Code phone app can add this widget.",
   "ff4374c12d770c48": ["As of ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["On ", ["machine"], ", not connected here: ", ["path"]],
