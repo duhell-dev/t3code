@@ -1608,8 +1608,16 @@ export default function ChatView(props: ChatViewProps) {
     threadHasStarted(activeThread),
   );
   const selectedProviderByThreadId = composerModelSelectionApplies ? composerActiveProvider : null;
+  // A handoff can start in the detail projection before the shell catches up.
+  const composerThreadModelSelection =
+    serverProjection &&
+    serverProjection.thread.modelSelection.instanceId !== activeThread?.modelSelection.instanceId &&
+    serverLatestRun?.requestedAt &&
+    serverLatestRun.requestedAt > (activeThread?.latestRun?.requestedAt ?? "")
+      ? serverProjection.thread.modelSelection
+      : activeThread?.modelSelection;
   const threadProvider =
-    activeThread?.modelSelection.instanceId ??
+    composerThreadModelSelection?.instanceId ??
     activeProjectDefaultModelSelection?.instanceId ??
     null;
   const lockedProvider = deriveLockedProvider({
@@ -2996,7 +3004,7 @@ export default function ChatView(props: ChatViewProps) {
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
   const pendingHandoffSelection =
     (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
-    activeThread?.modelSelection;
+    composerThreadModelSelection;
   const pendingHandoffSelectionUsable = providerInstanceEntries.some(
     (entry) =>
       entry.instanceId === pendingHandoffSelection?.instanceId &&
@@ -4521,7 +4529,7 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
-                                activeThreadModelSelection={activeThread?.modelSelection}
+                                activeThreadModelSelection={composerThreadModelSelection}
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}

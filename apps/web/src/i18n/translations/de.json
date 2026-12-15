@@ -9508,17 +9508,9 @@
   "3f14c9a413fb5094": "Auswahl kürzen",
   "66181bbbc33b88fc": "Zitieren",
   "b6b373dd217d8ca9": "Im Nebenchat fragen",
-  "b4e94c16db1d9373": "Subagent",
-  "a296bc3c238859b9": "Befehl",
-  "b6ef047cb7b6c0dd": "Monitor",
-  "c3395b0598ed5d35": "Hintergrundaufgabe",
   "9aea90dd2673afd1": "Höhe der Befehlsausgabe ändern",
-  "87d9fff2bd603dde": "Befehl",
-  "014fa4b777e09303": "Wartet",
-  "d3287679a6193a80": "Läuft",
   "2188eee8f81b0f51": "Subagent öffnen",
   "b90e87f4b7125237": "Details",
-  "16dc67f5429d8bae": "Hintergrundarbeit",
   "cd4d7b3556bc9fdf": "Das eingefügte Bild ist noch nicht vollständig kopiert. Füge es gleich noch einmal ein.",
   "3a630343c380cc91": "Terminal-Ausgabe kann nicht zu einer Antwort auf eine Frage hinzugefügt werden.",
   "f18898795b277134": "Beantworte oder verwirf zuerst die Frage und füge sie dann zum Chat hinzu.",
@@ -9594,14 +9586,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Von einem Agenten auf ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " über eine verknüpfte Umgebung gestartet."
   ],
   "01b498bc46bc79d1": ["Vorschau von ", ["name"]],
   "8efcc803cb1c777c": "Bildvorschau",
@@ -10561,7 +10545,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Wird gestoppt...",
-  "4bf9327818b58241": "Stoppen",
   "b39e709c216e32ce": [
     "Dieser Thread lief zuletzt auf ",
     {
@@ -13744,7 +13727,17 @@
   "ec4bf0bce12d6b9c": "Wird verknüpft...",
   "3e42814d5a07cf27": "Verknüpfen",
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " möchte mergen in ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " möchte mergen in ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "0132728080519974": [
     [
@@ -15316,7 +15309,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -15345,10 +15345,24 @@
   "5f029a6440de2840": "Verknüpfte Elemente nicht verfügbar",
   "f4c3f09d10b451b3": "Die Umgebung des Threads ist nicht verfügbar.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " verknüpft"], "other": [["count"], " verknüpft"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpft"],
+        "other": [["count"], " verknüpft"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " offen"], "other": [["count"], " offen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offen"],
+        "other": [["count"], " offen"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Beobachtet: Der Agent wird geweckt, wenn Checks fertig sind, jemand kommentiert oder der Branch Konflikte hat",
   "15a560968264b0ed": "Öffnen",
@@ -15448,6 +15462,7 @@
   "7b11edc242a29002": "Im Review",
   "5fdab46eb9ca236f": "Verfasst",
   "bfe64d19a9ab2aa8": "Merge-Bereitschaft",
+  "414c9ade40857df8": "Nummer",
   "b6edb2d330721604": "Wartet auf mich",
   "331f9006b4859f9c": "Neueste angezeigt",
   "982b7558f3bba684": "Älteste angezeigt",
@@ -16044,7 +16059,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -17979,7 +18003,6 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
-  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
@@ -23717,6 +23740,25 @@
   ],
   "c9dfe145a351c5d0": "Home-Bildschirm-Widget",
   "f50e3d0a2b067ba7": "Home-Bildschirm-Widgets werden auf dieser Plattform nicht unterstützt. Die nächste Version der T3 Code-App für Handys kann dieses Widget hinzufügen.",
+  "a0a40e4f3b7652dd": [["label"], ": Einträge"],
+  "6bfbb7478e35f0f6": "Wörterbuch",
+  "08af79b31299d04c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
   "ff4374c12d770c48": ["Stand ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Auf ", ["machine"], ", hier nicht verbunden: ", ["path"]],
