@@ -200,6 +200,20 @@ describe("extractTerminalLinks", () => {
   });
 
   it.each([
+    ["Died at app.pl line 3.", "app.pl", "app.pl:3"],
+    [
+      "Can't call method on undefined value at Helper.pm line 12, <STDIN> line 1.",
+      "Helper.pm",
+      "Helper.pm:12",
+    ],
+  ])("opens the file of the Perl diagnostic %j at its line", (line, path, text) => {
+    const start = line.indexOf(path);
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text, start, end: start + path.length },
+    ]);
+  });
+
+  it.each([
     ["test_app.py:12: AssertionError", "test_app.py:12"],
     ['app.py:12: error: Name "x" is not defined  [name-defined]', "app.py:12"],
     ["app.py:12: DeprecationWarning: datetime.utcnow() is deprecated", "app.py:12"],
@@ -236,6 +250,18 @@ describe("extractTerminalLinks", () => {
     expect(extractTerminalLinks(line)).toEqual([
       { kind: "path", text, start, end: start + text.length },
     ]);
+  });
+
+  it("opens the Java file in a javac diagnostic at its line", () => {
+    expect(
+      extractTerminalLinks(
+        "Main.java:3: error: incompatible types: String cannot be converted to int",
+      ),
+    ).toEqual([{ kind: "path", text: "Main.java:3", start: 0, end: 11 }]);
+  });
+
+  it("leaves a Java file name without a line message unlinked", () => {
+    expect(extractTerminalLinks("see Main.java:3 for details")).toEqual([]);
   });
 
   it.each([
