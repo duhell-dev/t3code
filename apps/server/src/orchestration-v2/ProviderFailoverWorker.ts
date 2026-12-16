@@ -43,6 +43,11 @@ import {
   type FailoverRun,
   type InstanceHealth,
 } from "./ProviderFailover.ts";
+import {
+  makeSwitchAttempts,
+  SWITCH_FAILED_SIGNAL,
+  SWITCH_WAIT_SIGNAL,
+} from "./ProviderFailoverSwitch.ts";
 
 /** Failures older than this neither move threads nor mark instances exhausted. */
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -51,6 +56,7 @@ const NOTICE_SIGNALS = [
   "provider-failover-stop",
   "provider-failover-resume",
   "provider-failover-return",
+  SWITCH_FAILED_SIGNAL,
 ];
 
 const affectsFailover = (event: OrchestrationV2DomainEvent) =>
@@ -72,9 +78,14 @@ const makeSweep = Effect.gen(function* () {
   // Instance id -> epoch ms. Kept across sweeps so a thread that already moved on still tells
   // the others; rebuilt from failed runs after a restart.
   const exhaustedUntil = new Map<string, number>();
+  const switches = makeSwitchAttempts();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
-      affectsFailover(event) ? due.invalidate : Effect.void,
+      affectsFailover(event) ||
+      // Background work ending shows on the provider thread; a waiting switch retries then.
+      (event.type === "provider-thread.updated" && switches.nudge(event.threadId))
+        ? due.invalidate
+        : Effect.void,
     ),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
@@ -85,6 +96,7 @@ const makeSweep = Effect.gen(function* () {
     readonly signal: string;
     readonly title: string;
     readonly message: string;
+    readonly level?: "error";
   }) {
     const now = yield* DateTime.now;
     const commandId = CommandId.make(`${input.signal}:${input.run.id}`);
@@ -106,6 +118,7 @@ const makeSweep = Effect.gen(function* () {
       updatedAt: now,
       type: "system_notice",
       message: input.message,
+      ...(input.level === undefined ? {} : { level: input.level }),
     };
     yield* eventSink.write({
       commandId,
@@ -124,11 +137,46 @@ const makeSweep = Effect.gen(function* () {
     });
   });
 
+  /** Switches the thread through the waiting attempts; null means switched. */
+  const switchThread = Effect.fn("ProviderFailoverWorker.switchThread")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly run: OrchestrationV2Run;
+    readonly signal: string;
+    readonly from: string;
+    readonly to: string;
+    readonly modelSelection: OrchestrationV2Run["modelSelection"];
+    readonly waitNoticed: boolean;
+    readonly nowMs: number;
+    readonly displayName: (instanceId: string) => string;
+  }) {
+    const { threadId, run } = input;
+    const outcome = yield* switches.attempt({
+      key: `${input.signal}:${run.id}`,
+      threadId,
+      commandPrefix: `${input.signal}-switch:${run.id}`,
+      nowMs: input.nowMs,
+      from: input.displayName(input.from),
+      to: input.displayName(input.to),
+      waitNoticed: input.waitNoticed,
+      dispatch: (commandId) =>
+        threads.dispatch({
+          type: "provider.switch",
+          commandId,
+          threadId,
+          modelSelection: input.modelSelection,
+        }),
+      notice: (notice) => writeNotice({ threadId, run, ...notice }),
+    });
+    return outcome.type === "switched" ? null : outcome;
+  });
+
   const carryOut = Effect.fn("ProviderFailoverWorker.carryOut")(function* (input: {
     readonly threadId: ThreadId;
     readonly decision: FailoverDecision;
     readonly runs: ReadonlyMap<string, OrchestrationV2Run>;
     readonly modelSelection: OrchestrationV2Run["modelSelection"];
+    readonly waitNoticedRunIds: ReadonlySet<string>;
+    readonly nowMs: number;
     readonly displayName: (instanceId: string) => string;
     readonly isPaid: (instanceId: string) => boolean;
   }) {
@@ -154,7 +202,7 @@ const makeSweep = Effect.gen(function* () {
         title: "Provider failover stopped",
         message,
       });
-      return;
+      return null;
     }
     const target = ProviderInstanceId.make(decision.to);
     // Model and options stay; only the instance changes (same path as t3_thread_configure).
@@ -169,12 +217,18 @@ const makeSweep = Effect.gen(function* () {
         cause: decision.cause,
       });
       if (decision.to !== decision.from) {
-        yield* threads.dispatch({
-          type: "provider.switch",
-          commandId: CommandId.make(`provider-failover-resume:${decision.failedRunId}`),
+        const blocked = yield* switchThread({
           threadId,
+          run,
+          signal: "provider-failover-resume",
+          from: decision.from,
+          to: decision.to,
           modelSelection,
+          waitNoticed: input.waitNoticedRunIds.has(run.id),
+          nowMs: input.nowMs,
+          displayName,
         });
+        if (blocked !== null) return blocked;
       }
       yield* writeNotice({
         threadId,
@@ -195,7 +249,7 @@ const makeSweep = Effect.gen(function* () {
         createdBy: "agent",
         creationSource: "server",
       });
-      return;
+      return null;
     }
     if (decision.type === "switch") {
       const run = input.runs.get(decision.failedRunId)!;
@@ -206,12 +260,18 @@ const makeSweep = Effect.gen(function* () {
         to: decision.to,
         cause: decision.cause,
       });
-      yield* threads.dispatch({
-        type: "provider.switch",
-        commandId: CommandId.make(`provider-failover-switch:${decision.failedRunId}`),
+      const blocked = yield* switchThread({
         threadId,
+        run,
+        signal: "provider-failover",
+        from: decision.from,
+        to: decision.to,
         modelSelection,
+        waitNoticed: input.waitNoticedRunIds.has(run.id),
+        nowMs: input.nowMs,
+        displayName,
       });
+      if (blocked !== null) return blocked;
       yield* writeNotice({
         threadId,
         run,
@@ -237,7 +297,7 @@ const makeSweep = Effect.gen(function* () {
         createdBy: "agent",
         creationSource: "server",
       });
-      return;
+      return null;
     }
     const run = input.runs.get(decision.lastRunId)!;
     yield* Effect.logInfo("orchestration-v2.provider-failover.return", {
@@ -245,12 +305,19 @@ const makeSweep = Effect.gen(function* () {
       from: decision.from,
       to: decision.to,
     });
-    yield* threads.dispatch({
-      type: "provider.switch",
-      commandId: CommandId.make(`provider-failover-return:${decision.lastRunId}`),
+    // Going back is optional and the thread works where it is: wait for background work quietly.
+    const blocked = yield* switchThread({
       threadId,
+      run,
+      signal: "provider-failover-return",
+      from: decision.from,
+      to: decision.to,
       modelSelection,
+      waitNoticed: true,
+      nowMs: input.nowMs,
+      displayName,
     });
+    if (blocked !== null) return blocked;
     yield* writeNotice({
       threadId,
       run,
@@ -258,6 +325,7 @@ const makeSweep = Effect.gen(function* () {
       title: "Provider failover: back",
       message: failoverNoticeText({ type: "return", to: displayName(decision.to) }),
     });
+    return null;
   });
 
   return Effect.fn("ProviderFailoverWorker.sweep")(function* () {
@@ -298,6 +366,7 @@ const makeSweep = Effect.gen(function* () {
       readonly failoverRuns: ReadonlyArray<FailoverRun>;
       readonly noticedRunIds: ReadonlySet<string>;
       readonly stoppedRunIds: ReadonlySet<string>;
+      readonly waitNoticedRunIds: ReadonlySet<string>;
     }> = [];
     for (const threadId of threadIds) {
       const records = yield* projections
@@ -309,7 +378,7 @@ const makeSweep = Effect.gen(function* () {
       const { thread, runs, turnItems, runtimeRequests } = records.value;
       const noticeIds = new Map(
         runs.flatMap((run) =>
-          NOTICE_SIGNALS.map(
+          [...NOTICE_SIGNALS, SWITCH_WAIT_SIGNAL].map(
             (signal) =>
               [
                 ids.derive.runSignalTurnItem({ runId: run.id, signal }) as string,
@@ -319,9 +388,14 @@ const makeSweep = Effect.gen(function* () {
         ),
       );
       const noticeSignals = new Map<string, Set<string>>();
+      const waitNoticedRunIds = new Set<string>();
       for (const item of turnItems) {
         const notice = noticeIds.get(item.id);
         if (notice === undefined) continue;
+        if (notice.signal === SWITCH_WAIT_SIGNAL) {
+          waitNoticedRunIds.add(notice.runId);
+          continue;
+        }
         const signals = noticeSignals.get(notice.runId) ?? new Set<string>();
         signals.add(notice.signal);
         noticeSignals.set(notice.runId, signals);
@@ -357,10 +431,12 @@ const makeSweep = Effect.gen(function* () {
         failoverRuns,
         noticedRunIds,
         stoppedRunIds,
+        waitNoticedRunIds,
       });
     }
     let acted = false;
     let wakeAt = Infinity;
+    const switchKeys = new Set<string>();
     for (const state of states) {
       const usageExhaustedUntil = new Map<string, number>();
       for (const id of chain) {
@@ -384,12 +460,18 @@ const makeSweep = Effect.gen(function* () {
         allowPaid: preferences.providerFailoverAllowPaid,
       });
       if (decision === null) continue;
-      acted = true;
-      yield* carryOut({
+      switchKeys.add(
+        decision.type === "return"
+          ? `provider-failover-return:${decision.lastRunId}`
+          : `${decision.type === "resume" ? "provider-failover-resume" : "provider-failover"}:${decision.failedRunId}`,
+      );
+      const outcome = yield* carryOut({
         threadId: state.threadId,
         decision,
         runs: new Map(state.runs.map((run) => [run.id as string, run])),
         modelSelection: state.modelSelection,
+        waitNoticedRunIds: state.waitNoticedRunIds,
+        nowMs,
         displayName: (instanceId) => providers.get(instanceId)?.displayName ?? instanceId,
         isPaid: (instanceId) => health.get(instanceId)?.paid === true,
       }).pipe(
@@ -398,10 +480,17 @@ const makeSweep = Effect.gen(function* () {
             threadId: state.threadId,
             decision: decision.type,
             cause,
-          }),
+          }).pipe(Effect.as(null)),
         ),
       );
+      // A waiting switch is not progress: sleep until its retry instead of every tick.
+      if (outcome?.type === "waiting") {
+        if (outcome.retryAtMs < wakeAt) wakeAt = outcome.retryAtMs;
+        continue;
+      }
+      acted = true;
     }
+    switches.keepOnly(switchKeys);
     if (acted) return;
     // Wake when the next exhausted instance may be usable again, for the way back.
     for (const until of exhaustedUntil.values()) {

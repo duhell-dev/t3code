@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  CommandId,
   MessageId,
   ProviderInstanceId,
   RunId,
@@ -9,6 +10,9 @@ import {
   type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+
+import { OrchestratorDispatchError } from "./Orchestrator.ts";
 
 import {
   exhaustedUntilMs,
@@ -25,6 +29,12 @@ import {
   type FailoverInput,
   type FailoverRun,
 } from "./ProviderFailover.ts";
+import {
+  makeSwitchAttempts,
+  SWITCH_FAILED_SIGNAL,
+  SWITCH_WAIT_SIGNAL,
+  type SwitchNotice,
+} from "./ProviderFailoverSwitch.ts";
 
 const threadId = ThreadId.make("thread-1");
 const chain = ["claudeAgent", "claudeSubB", "claudeApiA", "claudeApiB"];
@@ -614,4 +624,108 @@ describe("paid API accounts in the chain", () => {
       [true, true, true, true, false, false, false],
     );
   });
+});
+
+describe("failover switch while background work runs", () => {
+  // The orchestrator's refusal of provider.switch while the session still runs background work.
+  const backgroundRefusal =
+    "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.";
+
+  const sweeps = (refuse: () => string | null) => {
+    const switches = makeSwitchAttempts();
+    const commandIds: Array<CommandId> = [];
+    const notices: Array<SwitchNotice> = [];
+    const attempt = (atMs: number) =>
+      switches.attempt({
+        key: "provider-failover:run-1",
+        threadId,
+        commandPrefix: "provider-failover-switch:run-1",
+        nowMs: atMs,
+        from: "Plan A",
+        to: "Plan B",
+        waitNoticed: notices.some((notice) => notice.signal === SWITCH_WAIT_SIGNAL),
+        dispatch: (commandId) =>
+          Effect.suspend(() => {
+            commandIds.push(commandId);
+            const refusal = refuse();
+            return refusal === null
+              ? Effect.void
+              : Effect.fail(
+                  new OrchestratorDispatchError({
+                    commandId,
+                    commandType: "provider.switch",
+                    cause: refusal,
+                  }),
+                );
+          }),
+        notice: (notice) => Effect.sync(() => notices.push(notice)),
+      });
+    return { switches, attempt, commandIds, notices };
+  };
+
+  it.effect("waits at the limit while background work runs and switches once it ends", () =>
+    Effect.gen(function* () {
+      let backgroundWork = true;
+      const failover = sweeps(() => (backgroundWork ? backgroundRefusal : null));
+
+      assert.deepStrictEqual(yield* failover.attempt(nowMs), {
+        type: "waiting",
+        retryAtMs: nowMs + 5_000,
+      });
+      assert.deepStrictEqual(failover.notices, [
+        {
+          signal: SWITCH_WAIT_SIGNAL,
+          title: "Provider failover waiting",
+          message:
+            "Switch to Plan B waits: Plan A is still running background agents or commands. It follows as soon as they finish, or press Stop to switch now",
+        },
+      ]);
+
+      // Not due: no dispatch, so no tight loop of refusals.
+      yield* failover.attempt(nowMs + 1_000);
+      assert.lengthOf(failover.commandIds, 1);
+
+      // Due while the work still runs: another refusal under a new id, no second wait line.
+      assert.deepStrictEqual(yield* failover.attempt(nowMs + 5_000), {
+        type: "waiting",
+        retryAtMs: nowMs + 15_000,
+      });
+      assert.lengthOf(failover.notices, 1);
+
+      // The work ends; the provider thread update nudges the switch before its back-off.
+      backgroundWork = false;
+      assert.isTrue(failover.switches.nudge(threadId));
+      assert.deepStrictEqual(yield* failover.attempt(nowMs + 6_000), { type: "switched" });
+      assert.lengthOf(failover.commandIds, 3);
+      assert.strictEqual(new Set(failover.commandIds).size, 3);
+      assert.isFalse(failover.switches.nudge(threadId));
+    }),
+  );
+
+  it.effect("reports any other refusal as an error line at once", () =>
+    Effect.gen(function* () {
+      const failover = sweeps(() => "The target provider instance is unavailable.");
+      assert.deepStrictEqual(yield* failover.attempt(nowMs), {
+        type: "failed",
+        reason: "The target provider instance is unavailable.",
+      });
+      assert.deepStrictEqual(failover.notices, [
+        {
+          signal: SWITCH_FAILED_SIGNAL,
+          title: "Provider failover failed",
+          level: "error",
+          message: "Switch to Plan B failed: The target provider instance is unavailable.",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("forgets a wait whose decision went away", () =>
+    Effect.gen(function* () {
+      const failover = sweeps(() => backgroundRefusal);
+      yield* failover.attempt(nowMs);
+      failover.switches.keepOnly(new Set());
+      assert.isFalse(failover.switches.nudge(threadId));
+    }),
+  );
 });

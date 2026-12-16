@@ -113,7 +113,9 @@ export function failoverNoticeText(
         readonly paid?: boolean;
       }
     | { readonly type: "stop"; readonly from: string; readonly cause: FailoverCause }
-    | { readonly type: "resume" | "return"; readonly to: string },
+    | { readonly type: "resume" | "return"; readonly to: string }
+    | { readonly type: "wait"; readonly from: string; readonly to: string }
+    | { readonly type: "failed"; readonly to: string; readonly reason: string },
 ): string {
   switch (step.type) {
     case "switch":
@@ -124,6 +126,10 @@ export function failoverNoticeText(
       return `Back on ${step.to}: usable again`;
     case "return":
       return `Back on ${step.to}`;
+    case "wait":
+      return `Switch to ${step.to} waits: ${step.from} is still running background agents or commands. It follows as soon as they finish, or press Stop to switch now`;
+    case "failed":
+      return `Switch to ${step.to} failed: ${step.reason}`;
   }
 }
 
