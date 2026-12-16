@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
+import * as SchemaAST from "effect/SchemaAST";
 import * as Semaphore from "effect/Semaphore";
 import * as Struct from "effect/Struct";
 import type * as Layer from "effect/Layer";
@@ -432,6 +433,17 @@ const checkedHandlers = <Handlers>(declarations: Declarations<Handlers>): Handle
  * as `environmentId`. Other tools may name an environment for their own
  * reasons, such as the one to link or to move a thread to.
  */
+// duhell: a delegated task or workflow step is the server's word, never an agent's. Forwarded as
+// the agent's own, it would hide a thread the user asked for and settle it when its run ends.
+const linkedCallerOnlyKeys = (tool: Tool.Any): ReadonlyArray<string> => {
+  const parameters = tool.parametersSchema.ast;
+  return SchemaAST.isObjects(parameters)
+    ? parameters.propertySignatures
+        .filter((property) => property.type.context?.annotations?.linkedCallerOnly === true)
+        .map((property) => String(property.name))
+    : [];
+};
+
 const takesLinkedEnvironment = (tool: Tool.Any) => {
   const parameters: unknown = tool.parametersSchema;
   return (
@@ -487,6 +499,7 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
     const here = handlers[name] as (
       params: object,
     ) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>;
+    const linkedOnly = linkedCallerOnlyKeys(tool);
     handlers[name] = ({ environmentId, ...params }: { readonly environmentId?: EnvironmentId }) =>
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -495,8 +508,14 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
         yield* (remote as RemoteCheck<typeof params>)(params);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
+        const sent =
+          linkedOnly.length === 0 || scope.client?.linked === true
+            ? params
+            : Object.fromEntries(
+                Object.entries(params).filter(([key]) => !linkedOnly.includes(key)),
+              );
         const result = yield* forwarding.value.call(scope, tool, target, {
-          ...params,
+          ...sent,
           environmentId,
         });
         return forwarded === undefined ? result : yield* forwarded(params, target, result);

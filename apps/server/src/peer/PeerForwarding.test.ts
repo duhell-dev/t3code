@@ -859,6 +859,39 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+// duhell: only a linked server names a delegated task or workflow step. An agent's own launch that
+// claims one would be hidden under it and settled as soon as its run ends.
+it.effect("drops a delegating parent an agent names on its own launch there", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { a, seen } = yield* setupLinked("full-access");
+      const launched = yield* a.call("thread:laptop-plan", "t3_thread_launch", {
+        environmentId: box.environmentId,
+        projectId: boxProject,
+        title: "Plan with the user",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        message: "Plan it.",
+        delegatedFrom: {
+          environmentId: laptop.environmentId,
+          threadId: "thread:laptop-plan",
+          title: "Lead",
+        },
+        workflowRun: {
+          environmentId: laptop.environmentId,
+          runId: "workflow-run-1",
+          workflow: "plan",
+          step: "plan",
+        },
+      });
+      expect(launched.isError).toBe(false);
+      const [there] = (yield* Ref.get(seen)).launches;
+      expect(there?.title).toBe("Plan with the user");
+      expect(there?.delegatedFrom).toBeUndefined();
+      expect(there?.workflowRun).toBeUndefined();
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("brings a repository to a linked environment, only through full access", () =>
   Effect.scoped(
     Effect.gen(function* () {

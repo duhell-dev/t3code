@@ -7,6 +7,11 @@ declare module "effect/Schema" {
     interface Annotations {
       /** On an optional tool parameter: `null` means something other than omitting it, so advertise it. */
       readonly advertiseNull?: boolean | undefined;
+      /**
+       * duhell: on a tool parameter only a linked environment's server may set. A call made
+       * here and forwarded to a linked environment drops it, so an agent cannot claim it.
+       */
+      readonly linkedCallerOnly?: boolean | undefined;
     }
   }
 }
