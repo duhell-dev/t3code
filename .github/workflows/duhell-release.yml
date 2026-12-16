@@ -150,7 +150,8 @@ jobs:
     name: CLI ${{ matrix.key }}
     needs: [meta, bundle]
     runs-on: [self-hosted, linux, x64, t3code-runner]
-    timeout-minutes: 45
+    # Der Resource-Monitor mit cargo-xwin braucht im frischen Container allein 33 bis 41 Minuten.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
