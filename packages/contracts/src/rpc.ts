@@ -102,6 +102,7 @@ import {
   AcpRegistrySetProviderResult,
 } from "./acpRegistry.ts";
 import { ExternalLauncherError, LaunchEditorInput } from "./editor.ts";
+import { EnvironmentPreviewOpenUrl } from "./environmentHttp.ts";
 import {
   AuthAccessStreamError,
   AuthAccessStreamEvent,
@@ -547,6 +548,7 @@ export const WS_METHODS = {
   threadsMoveWorkspace: "threads.moveWorkspace",
 
   shellOpenInEditor: "shell.openInEditor",
+  shellOpenInBrowser: "shell.openInBrowser",
 
   filesystemBrowse: "filesystem.browse",
   workspaceListFolders: "workspace.listFolders",
@@ -1887,6 +1889,13 @@ const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
 });
 
+/** Succeeds with `false` when the caller's browser is not on the server's machine. */
+const WsShellOpenInBrowserRpc = Rpc.make(WS_METHODS.shellOpenInBrowser, {
+  payload: Schema.Struct({ url: EnvironmentPreviewOpenUrl }),
+  success: Schema.Boolean,
+  error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
+});
+
 const WsFilesystemGetMetadataRpc = Rpc.make(WS_METHODS.filesystemGetMetadata, {
   payload: FilesystemGetMetadataInput,
   success: FilesystemGetMetadataResult,
@@ -2934,6 +2943,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
+  WsShellOpenInBrowserRpc,
   WsFilesystemBrowseRpc,
   WsWorkspaceListFoldersRpc,
   WsWorkspaceScanFoldersRpc,

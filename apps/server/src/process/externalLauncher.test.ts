@@ -549,6 +549,44 @@ it.effect.skipIf(windowsHost)(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect(
+  "a browser opened for the desktop's own user takes the session display and skips $BROWSER",
+  () =>
+    Effect.gen(function* () {
+      const spawned: ChildProcess.StandardCommand[] = [];
+      yield* ExternalLauncher.ExternalLauncher.use((launcher) =>
+        launcher.launchBrowser("https://example.com", { onDesktopSession: true }),
+      ).pipe(
+        Effect.provide(
+          layerTest({
+            platform: "linux",
+            onSpawn: (command) => spawned.push(command),
+            spawnResult: (command) =>
+              command.command === "busctl"
+                ? {
+                    stdout: JSON.stringify({
+                      type: "as",
+                      data: ["DISPLAY=:0", "WAYLAND_DISPLAY=wayland-1", "HOME=/home/user"],
+                    }),
+                  }
+                : undefined,
+          }),
+        ),
+        Effect.provideService(HostProcess.Environment, {
+          PATH: "/usr/bin",
+          BROWSER: "/t3/bin/t3-browser",
+        }),
+      );
+      const xdgOpen = spawned.find((command) => command.command === "xdg-open");
+      assert.deepEqual(xdgOpen?.args, ["https://example.com"]);
+      assert.deepEqual(xdgOpen?.options.env, {
+        PATH: "/usr/bin",
+        DISPLAY: ":0",
+        WAYLAND_DISPLAY: "wayland-1",
+      });
+    }),
+);
+
 it.effect("launches an installed editor with platform-safe arguments", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;

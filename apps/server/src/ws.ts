@@ -4657,6 +4657,12 @@ const layerWsRpc = (
               ),
             ),
           [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
+          [WS_METHODS.shellOpenInBrowser]: ({ url }) =>
+            clientOnHost
+              ? externalLauncher
+                  .launchBrowser(url, { onDesktopSession: true })
+                  .pipe(Effect.as(true))
+              : Effect.succeed(false),
           [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
           [WS_METHODS.filesystemBrowse]: (input) =>
             workspaceEntries.browse(input).pipe(

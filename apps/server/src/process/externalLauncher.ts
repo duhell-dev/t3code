@@ -66,6 +66,11 @@ interface ProcessLaunch {
   readonly waitForExit?: boolean;
 }
 
+export interface LaunchBrowserOptions {
+  /** The requester sits at this machine's desktop, so open there even from a boot service. */
+  readonly onDesktopSession?: boolean;
+}
+
 interface TargetPathAndPosition {
   readonly path: string;
   readonly line: string;
@@ -539,7 +544,10 @@ export class ExternalLauncher extends Context.Service<
     readonly resolveSettledFileManagerRevealKind: () => Effect.Effect<
       FileManagerRevealKind | undefined
     >;
-    readonly launchBrowser: (target: string) => Effect.Effect<void, ExternalLauncherError>;
+    readonly launchBrowser: (
+      target: string,
+      options?: LaunchBrowserOptions,
+    ) => Effect.Effect<void, ExternalLauncherError>;
     readonly launchEditor: (input: LaunchEditorInput) => Effect.Effect<void, ExternalLauncherError>;
   }
 >()("t3/process/externalLauncher") {}
@@ -1059,10 +1067,33 @@ const isSpawnNotFound = (error: ExternalLauncherError) =>
   error.cause.reason._tag === "NotFound" &&
   error.cause.reason.method === "spawn";
 
+// Like an editor launch, it borrows the session display a boot service lacks.
+const launchXdgOpenOnDesktopSession = Effect.fn("externalLauncher.launchXdgOpenOnDesktopSession")(
+  function* (target: string, launch: ProcessLaunch) {
+    // xdg-open hands URLs to $BROWSER, which T3's terminals set to its own preview command.
+    const { BROWSER: _browser, ...hostEnv } = yield* HostProcess.Environment;
+    const env = yield* readGraphicalSessionEnv();
+    yield* launchProcess(
+      { ...launch, options: { ...launch.options, env } },
+      (cause) =>
+        new ExternalLauncherBrowserSpawnError({
+          target,
+          command: launch.command,
+          args: launch.args,
+          cause,
+        }),
+    ).pipe(Effect.provideService(HostProcess.Environment, hostEnv));
+  },
+);
+
 const launchBrowser = Effect.fn("externalLauncher.launchBrowser")(function* (
   target: string,
+  options: LaunchBrowserOptions = {},
 ): Effect.fn.Return<void, ExternalLauncherError, ChildProcessSpawner.ChildProcessSpawner> {
   const { launch, env } = yield* resolveBrowserLaunch(target);
+  if (options.onDesktopSession === true && launch.command === "xdg-open") {
+    return yield* launchXdgOpenOnDesktopSession(target, launch);
+  }
   const spawnBrowser = (command: string) =>
     launchProcess(
       { ...launch, command },
@@ -1202,8 +1233,8 @@ export const make = Effect.gen(function* () {
       return yield* cachedFileManagerRevealKind.settled;
     }),
     launchBrowser: Effect.fnUntraced(
-      function* (target) {
-        return yield* launchBrowser(target);
+      function* (target, options) {
+        return yield* launchBrowser(target, options);
       },
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     ),

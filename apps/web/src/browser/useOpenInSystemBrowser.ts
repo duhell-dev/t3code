@@ -1,12 +1,23 @@
-import { AuthTerminalOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthTerminalOperateScope,
+  EnvironmentPreviewOpenUrl,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { isWildcardHost } from "@t3tools/shared/hostClassification";
 import { isLoopbackHost } from "@t3tools/shared/preview";
+import { useAtomValue } from "@effect/atom-react";
+import * as Schema from "effect/Schema";
 import { msg, useMessages } from "gt-react";
 
 import { isElectron } from "~/env";
 
 import { readLocalApi } from "~/localApi";
 import { useEnvironment } from "~/state/environments";
+import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { serverEnvironment } from "~/state/server";
+import { shellEnvironment } from "~/state/shell";
+import { useAtomCommand } from "~/state/use-atom-command";
 import {
   canForwardPorts,
   forwardedUrl,
@@ -32,6 +43,18 @@ export function loopbackWebPort(url: string): number | null {
   }
 }
 
+const isLaunchableUrl = Schema.is(EnvironmentPreviewOpenUrl);
+
+/** Whether the environment's server runs on this browser's machine and may launch its default browser. */
+function useLaunchesOnClientHost(environmentId: EnvironmentId | null): boolean {
+  const clientOnHost = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.clientOnHost === true,
+  );
+  const mayOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  return clientOnHost && mayOperate && window.desktopBridge === undefined;
+}
+
 /**
  * Opens a URL from an environment's output in the system browser. That browser reaches another
  * machine's loopback only through a desktop forward or the environment's private address, so
@@ -47,12 +70,33 @@ export function useOpenInSystemBrowser(
     environment?.connection.phase === "connected" &&
     canForwardPorts(environment);
   const locality = useForwardLocality(forwardable ? environmentId : null);
+  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  const threadLaunchesOnHost = useLaunchesOnClientHost(environmentId);
+  const primaryLaunchesOnHost = useLaunchesOnClientHost(primaryEnvironmentId);
+  // window.open stays in this browser; the server on this machine opens the desktop's default one.
+  const launcherEnvironmentId = threadLaunchesOnHost
+    ? environmentId
+    : primaryLaunchesOnHost
+      ? primaryEnvironmentId
+      : null;
+  const openInBrowser = useAtomCommand(shellEnvironment.openInBrowser, { reportFailure: false });
   return async (url) => {
     const api = readLocalApi();
     if (!api) throw new Error(m(msg("Link opening is unavailable.")));
+    const openExternal = async (target: string) => {
+      if (launcherEnvironmentId !== null && isLaunchableUrl(target)) {
+        const result = await openInBrowser({
+          environmentId: launcherEnvironmentId,
+          input: { url: target },
+        });
+        if (result._tag === "Failure") throw new Error(m(msg("Unable to open link.")));
+        if (result.value) return;
+      }
+      await api.shell.openExternal(target);
+    };
     const port = loopbackWebPort(url);
-    if (environmentId === null || port === null) {
-      await api.shell.openExternal(url);
+    if (environmentId === null || port === null || launcherEnvironmentId === environmentId) {
+      await openExternal(url);
       return;
     }
     const unreachable = () =>
@@ -69,7 +113,7 @@ export function useOpenInSystemBrowser(
       } catch {
         throw unreachable();
       }
-      await api.shell.openExternal(reachable);
+      await openExternal(reachable);
       return;
     }
     if (locality === "local" || !tunnelsEnvironmentLoopback(environment?.entry.target)) {
