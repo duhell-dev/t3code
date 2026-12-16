@@ -101,7 +101,7 @@ export const make = Effect.gen(function* () {
 
   return RepositoryOrigin.of({
     origin: Effect.fn("RepositoryOrigin.origin")(function* (cwd) {
-      const identity = yield* identities.resolve(cwd);
+      const identity = yield* identities.resolve(cwd).pipe(Effect.orElseSucceed(() => null));
       if (identity === null) return null;
       const { provider, host, owner, name, webUrl } = ownRemote(identity);
       const known =

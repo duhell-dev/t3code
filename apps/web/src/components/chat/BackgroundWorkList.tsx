@@ -124,9 +124,7 @@ function BackgroundWorkListRow(props: {
       </div>
       {row.activity ? <div className="truncate">{row.activity}</div> : null}
       {command && command.trim() !== row.labelText.trim() ? (
-        <div className="rounded-md border border-border bg-muted/20 p-2 font-mono whitespace-pre-wrap break-words">
-          <ShellCommandBlock command={command} />
-        </div>
+        <ShellCommandBlock command={command}>{null}</ShellCommandBlock>
       ) : null}
       {itemId && props.streamsOutput && item?.status === "running" ? (
         <div className="font-mono whitespace-pre-wrap break-words">
