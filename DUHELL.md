@@ -35,6 +35,21 @@ nothing. To resolve it by hand, merge `origin/main` into `duhell` locally and ru
 the code conflicts are left. Keep the fork's behaviour and add upstream's (in Update everything the
 newest release comes from the fork's release list, not from npm).
 
+## Where fork code lives
+
+Upstream changes hundreds of commits a day, and the files it changes most (orchestrator, projection
+store, chat view, message timeline, sidebar, ws) are where every sync conflict comes from. So:
+
+- New fork behaviour goes into files of its own. An upstream file gets at most a short hook (an
+  import and a call, a few lines) that hands over to the fork file. No fork logic inside upstream
+  functions, components or tests.
+- Fork changes that sit inside upstream files today move out one at a time, starting with the ones
+  that conflicted most often. Each move keeps behaviour and tests the same.
+- Before building something, check whether upstream already has it or is building it. A fork feature
+  that upstream covers is removed, not kept next to it.
+- What is useful to everyone is offered upstream as a pull request. A pull request carries no
+  machine, person or account names, hostnames, paths or IDs from the fork's own setup.
+
 ## Updating servers
 
 Agents and scripts do not roll out releases on their own: no update plan, no `t3 update`, no
