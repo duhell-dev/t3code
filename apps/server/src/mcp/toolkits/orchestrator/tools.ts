@@ -262,7 +262,7 @@ const ThreadListTool = Tool.make("t3_thread_list", {
 
 const ProviderActivityTool = Tool.make("t3_provider_activity", {
   description:
-    "Live threads (queued, running, waiting) grouped by provider instance, here and on every linked environment. For checking what runs on which account before switching.",
+    "Live threads (queued, running, waiting) per provider instance, here and on every linked environment. For checking what runs on which account before switching.",
   parameters: OrchestratorMcpProviderActivityInput,
   success: OrchestratorMcpProviderActivityResult,
   failure: OrchestratorMcpFailure,
