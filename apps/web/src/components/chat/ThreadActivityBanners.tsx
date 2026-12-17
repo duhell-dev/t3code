@@ -12,6 +12,7 @@ import {
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
 import {
+  compactBackgroundWorkLabels,
   presentPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
@@ -35,7 +36,7 @@ import { Fragment } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
 import { isMacPlatform } from "~/lib/utils";
-import { BackgroundWorkList, type BackgroundWorkRow } from "./BackgroundWorkList";
+import { BackgroundWorkDetailsPanel, BackgroundWorkDetailsTrigger } from "./BackgroundWorkDetails";
 import { UserExclamationIcon } from "../UserExclamationIcon";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -273,36 +274,39 @@ function backgroundWorkNowItem(
   const { onOpenThread } = input;
   const presentation = presentPendingBackgroundWork(input.tasks, resolve);
   if (presentation === null) return null;
-  const rows = presentation.items.map((task): BackgroundWorkRow => {
-    const pending = input.tasks.find((candidate) => candidate.taskId === task.taskId)!;
-    const itemKey = pending.nativeItemId ?? task.taskId;
+  const rows = presentation.items.map((task) => {
+    const itemKey =
+      input.tasks.find((pending) => pending.taskId === task.taskId)?.nativeItemId ?? task.taskId;
     // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
     const item = input.turnItems.findLast(
       (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
     );
     const subagent = item?.type === "subagent" ? item : undefined;
     return {
-      task: pending,
-      labelText: task.label,
+      task,
+      taskId: task.taskId,
+      kind: task.kind,
       label:
         item?.type === "command_execution" && commandDisplayText(item.input) === task.label ? (
-          <span className="font-mono">{task.label}</span>
+          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">
+            {task.label}
+          </span>
+        ) : task.label.includes("\n") ? (
+          <span className="in-data-[slot=popover-popup]:whitespace-pre-wrap">{task.label}</span>
         ) : (
           task.label
         ),
       activity: subagent?.progress?.replace(/\s+/gu, " ").trim() || null,
       startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
-      childThreadId: task.childThreadId ?? subagent?.childThreadId ?? undefined,
+      updatedAtMs: subagent ? DateTime.toEpochMillis(subagent.updatedAt) : 0,
     };
   });
   const [only] = rows.length === 1 ? rows : [];
-  const isCommand = (row: BackgroundWorkRow) => row.task.kind !== "subagent";
+  const newest = rows
+    .filter((row) => row.activity)
+    .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
+  const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const startedAtMs = only?.startedAtMs ?? null;
-  const stopLabel = input.stopping ? (
-    <T>Stopping...</T>
-  ) : (
-    <T context="verb, stops all background work of a thread">Stop all</T>
-  );
   return {
     id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
     icon: forUser ? (
@@ -312,10 +316,9 @@ function backgroundWorkNowItem(
     ) : (
       <CircleDashedIcon />
     ),
-    // The count names the work; the expanded list names each task once.
     title: forUser ? (
       <T>Waiting on you</T>
-    ) : only && typeof only.label !== "string" ? (
+    ) : only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
       <>
         {presentation.waiting ? (
           <T>
@@ -330,22 +333,39 @@ function backgroundWorkNowItem(
     ) : (
       presentation.title
     ),
-    // Work waiting on the user says what it is right on the line; the rest shows its activity.
-    description: forUser ? (only ? only.label : presentation.title) : (only?.activity ?? undefined),
-    details: (
-      <BackgroundWorkList
-        environmentId={input.environmentId}
-        threadId={input.threadId}
-        rows={rows}
-        turnItems={input.turnItems}
-        onOpenThread={onOpenThread}
-      />
+    description: forUser ? (
+      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
+        <Fragment key={row.taskId}>
+          {index > 0 ? ", " : null}
+          {row.label}
+        </Fragment>
+      ))
+    ) : only ? (
+      only.activity
+    ) : newest ? (
+      <>
+        {newest.label}: {newest.activity}
+      </>
+    ) : (
+      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
+        <Fragment key={row.taskId}>
+          {index > 0 ? ", " : null}
+          {row.label}
+        </Fragment>
+      ))
     ),
     actions: (
       <>
         {startedAtMs === null ? null : (
           <span ref={tickLiveDuration(startedAtMs, resolve)} className="tabular-nums" />
         )}
+        <BackgroundWorkDetailsTrigger
+          environmentId={input.environmentId}
+          threadId={input.threadId}
+          tasks={input.tasks}
+          turnItems={input.turnItems}
+          lineLabel={forUser ? undefined : only?.task.label}
+        />
         {input.runIsLive || !input.showStop ? null : (
           <SharedTooltipTrigger
             render={
@@ -358,10 +378,24 @@ function backgroundWorkNowItem(
               </T>
             }
           >
-            {stopLabel}
+            {input.stopping ? (
+              <T>Stopping...</T>
+            ) : (
+              <T context="verb, stops all background work of a thread">Stop all</T>
+            )}
           </SharedTooltipTrigger>
         )}
       </>
+    ),
+    details: (
+      <BackgroundWorkDetailsPanel
+        environmentId={input.environmentId}
+        threadId={input.threadId}
+        tasks={input.tasks}
+        turnItems={input.turnItems}
+        onOpenThread={onOpenThread}
+        lineLabel={forUser ? undefined : only?.task.label}
+      />
     ),
   };
 }

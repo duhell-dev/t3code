@@ -1,6 +1,3 @@
 # Upstream files the fork deleted on purpose. A sync conflict on one of
 # these (fork deleted, upstream changed) keeps it deleted. Remove a line when
 # the fork takes the file back.
-
-# The fork shows background work in its own BackgroundWorkDetails.
-apps/web/src/components/chat/WatchedPullRequests.tsx

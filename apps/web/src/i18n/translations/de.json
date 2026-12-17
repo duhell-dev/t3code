@@ -2719,7 +2719,16 @@
   "fa8574804caba656": ["Schläft bei ", ["step"]],
   "2f83677044ff3a39": ["Wartet auf ", ["pool"]],
   "9857884318f5d36c": ["Führt ", ["run"], " aus"],
-  "b587ba15d20394a8": [["count"], " Ausführungen laufen"],
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Ausführung läuft"],
+        "other": [["count"], " Ausführungen laufen"]
+      }
+    ]
+  ],
   "6826ad7049c1da32": "Wartet",
   "3f4c4394275ba960": ["Wartet auf ", ["step"]],
   "96e261ec462ae465": "Abgeschlossen",
@@ -9527,7 +9536,8 @@
   "d3287679a6193a80": "Läuft",
   "2188eee8f81b0f51": "Subagent öffnen",
   "b90e87f4b7125237": "Details",
-  "16dc67f5429d8bae": "Hintergrundarbeit",
+  "d95c0ec500affcbd": "Ausblenden",
+  "a3a757da09429992": "Hintergrundarbeit",
   "cd4d7b3556bc9fdf": "Das eingefügte Bild ist noch nicht vollständig kopiert. Füge es gleich noch einmal ein.",
   "3a630343c380cc91": "Terminal-Ausgabe kann nicht zu einer Antwort auf eine Frage hinzugefügt werden.",
   "f18898795b277134": "Beantworte oder verwirf zuerst die Frage und füge sie dann zum Chat hinzu.",
@@ -9603,14 +9613,6 @@
       "i": 1,
       "v": "v"
     }
-  ],
-  "618698958b0620de": [
-    "Von einem Agenten auf ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " über eine verknüpfte Umgebung gestartet."
   ],
   "01b498bc46bc79d1": ["Vorschau von ", ["name"]],
   "8efcc803cb1c777c": "Bildvorschau",
@@ -10567,7 +10569,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Wird gestoppt...",
-  "4bf9327818b58241": "Stoppen",
   "b39e709c216e32ce": [
     "Dieser Thread lief zuletzt auf ",
     {
@@ -17991,7 +17992,6 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
-  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
@@ -23797,7 +23797,6 @@
   ],
   "722a5b544ef91e8b": "Sign in with Tailscale",
   "a3a757da09429992": "Hintergrundarbeit",
-  "613a5378d40c04c3": "Open",
   "a07488fdfbebf2b9": "Die Verdichtung konnte nicht geändert werden",
   "186d942bbad94bf7": "Verdichtung steht an",
   "36e7ec020c444452": [

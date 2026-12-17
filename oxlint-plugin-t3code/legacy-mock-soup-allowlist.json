@@ -226,7 +226,7 @@
   "apps/web/src/components/WorktreeLayoutApprovalDialogHost.browser.test.tsx",
   "apps/web/src/components/auth/PairingRouteSurface.browser.test.tsx",
   "apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx",
-  "apps/web/src/components/chat/BackgroundWorkList.browser.test.tsx",
+  "apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx",
   "apps/web/src/components/chat/ChatHeader.browser.test.tsx",
   "apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx",
   "apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx",

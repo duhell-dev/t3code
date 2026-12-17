@@ -1,9 +1,33 @@
-import { ChevronRightIcon, CircleAlertIcon, RefreshCwIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import {
+  createContext,
+  use,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import { observeResize } from "~/lib/observeResize";
 import { threadSyncLabel, type ThreadSyncPhase } from "../../threadSync";
 import { cn } from "~/lib/utils";
 import { useMessages } from "gt-react";
+
+interface ThreadNowDisclosureState {
+  readonly open: boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly panelId: string;
+}
+
+const ThreadNowDisclosureContext = createContext<ThreadNowDisclosureState | null>(null);
+
+export function useThreadNowDisclosure(): ThreadNowDisclosureState {
+  const ctx = use(ThreadNowDisclosureContext);
+  const [fallbackOpen, setFallbackOpen] = useState(false);
+  const fallbackPanelId = useId();
+  return ctx ?? { open: fallbackOpen, setOpen: setFallbackOpen, panelId: fallbackPanelId };
+}
 
 /** A line of thread state for the end of the timeline. */
 export interface ThreadNowItem {
@@ -12,7 +36,6 @@ export interface ThreadNowItem {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly actions?: ReactNode;
-  /** Shown below the line when its title is expanded; the title then never truncates into a popup. */
   readonly details?: ReactNode;
 }
 
@@ -33,64 +56,50 @@ function ThreadNowLine({
   /** Announces the line when it appears; only for something that needs the user. */
   readonly announce?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const text = (
-    <>
-      {item.title}
-      {item.description ? (
-        <>
-          {" "}
-          <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
-            {item.description}
-          </span>
-        </>
-      ) : null}
-    </>
-  );
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const textRef = useRef<HTMLSpanElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the text fits, and new text can overflow without a resize; actions that only repeat the text show when it does not fit
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text) return;
+    const measure = () =>
+      text.parentElement?.toggleAttribute("data-text-cut-off", text.scrollWidth > text.clientWidth);
+    measure();
+    return observeResize(text, measure);
+  });
   return (
-    <>
-      <div
-        role={announce ? "alert" : undefined}
-        className={cn(lineClassName, "items-baseline")}
-        data-thread-now-line="true"
-      >
-        <span
-          aria-hidden
-          className="flex size-3.5 shrink-0 self-center items-center justify-center"
+    <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
+      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+        <div
+          role={announce ? "alert" : undefined}
+          className={cn(lineClassName, "items-baseline", open && item.details && "pb-0.5")}
+          data-thread-now-line="true"
         >
-          {item.icon}
-        </span>
-        {/* Title and detail read as one line that gives way before the actions, so Stop stays
-            reachable; when it is cut, its expanded list shows all of it. */}
-        {item.details ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((open) => !open)}
-            className="flex min-w-0 cursor-pointer items-baseline gap-1 text-start hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          <span
+            aria-hidden
+            className="flex size-3.5 shrink-0 self-center items-center justify-center"
           >
-            <span className="min-w-0 truncate">{text}</span>
-            <ChevronRightIcon
-              aria-hidden
-              className={cn(
-                "self-center transition-transform motion-reduce:transition-none",
-                expanded && "rotate-90",
-              )}
-            />
-          </button>
-        ) : (
-          <span className="min-w-0 truncate">{text}</span>
-        )}
-        {item.actions ? (
-          <span className="ms-1.5 flex shrink-0 items-baseline gap-2.5">{item.actions}</span>
-        ) : null}
-      </div>
-      {item.details && expanded ? (
-        <div className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width) px-1 pb-2">
-          {item.details}
+            {item.icon}
+          </span>
+          <span ref={textRef} className="min-w-0 truncate">
+            {item.title}
+            {item.description ? (
+              <>
+                {" "}
+                <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
+                  {item.description}
+                </span>
+              </>
+            ) : null}
+          </span>
+          {item.actions ? (
+            <span className="ms-1.5 flex shrink-0 items-baseline gap-2.5">{item.actions}</span>
+          ) : null}
         </div>
-      ) : null}
-    </>
+        {item.details}
+      </div>
+    </ThreadNowDisclosureContext>
   );
 }
 

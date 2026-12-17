@@ -10,7 +10,6 @@ import {
   type ThreadRepositorySections as RepositorySections,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -47,6 +46,7 @@ import { useThreadRepositoryPins, useThreadRepositoryPinsStore } from "~/threadR
 import { GitActionsControl } from "../GitActionsControl";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { useDiffTotalFormat } from "./DiffStatLabel";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   RepositoryOriginMarks,
@@ -110,7 +110,7 @@ const RepositorySection = memo(function RepositorySection(props: {
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const bodyId = `thread-repository-${props.sectionKey}`;
   const gt = useGT();
-  const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
+  const formatDiffTotal = useDiffTotalFormat();
   // A kept repository whose folder is gone or no longer a repository drops out quietly.
   if (
     props.removable &&
@@ -143,10 +143,10 @@ const RepositorySection = memo(function RepositorySection(props: {
           aria-hidden
         />
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span dir={textDirection(displayName)} className="max-w-3/4 shrink-0 truncate">
+          <span dir={textDirection(displayName)} className="min-w-0 max-w-3/4 truncate">
             {displayName}
           </span>
-          <span className="min-w-0 truncate font-normal text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">
             {summary === null
               ? (status.error ?? "")
               : !summary.isRepository
@@ -167,10 +167,10 @@ const RepositorySection = memo(function RepositorySection(props: {
                   className="flex items-baseline gap-2"
                 >
                   <span aria-hidden="true" className="text-diff-addition-foreground">
-                    +{formatDiffCount(summary.insertions)}
+                    +{formatDiffTotal(summary.insertions)}
                   </span>
                   <span aria-hidden="true" className="text-diff-deletion-foreground">
-                    -{formatDiffCount(summary.deletions)}
+                    -{formatDiffTotal(summary.deletions)}
                   </span>
                 </span>
               ) : null}
