@@ -1,0 +1,6 @@
+# vp config points core.hooksPath at this repo, which hides a hooks path set in the
+# user's global git config. Run that global pre-push hook too, if there is one.
+g=$(git config --global --get core.hooksPath) || exit 0
+case "$g" in "~/"*) g="$HOME/${g#\~/}" ;; esac
+[ -x "$g/pre-push" ] || exit 0
+exec "$g/pre-push" "$@"
