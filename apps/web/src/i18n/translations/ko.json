@@ -22510,37 +22510,6 @@
   "7e42ba5a68cca2de": "찾을 수 없음",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["time"], " 이후 새 메시지 ", ["count"], "개 이상"]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["time"], " 이후 새 메시지 ", ["count"], "개"]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "other": "개의 새 메시지"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "불러오기 중지",
-  "9ff0955d45371838": "새 항목으로 이동",
-  "70130c3d39a795b0": "읽음으로 표시",
-  "6af892f9b9a36347": ["새 항목 · ", ["time"], " 이후"],
   "c6544041742d6b08": [
     {
       "t": "span",

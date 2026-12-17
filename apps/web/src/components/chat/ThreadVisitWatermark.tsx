@@ -12,7 +12,6 @@ import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/docume
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useUiStateStore } from "../../uiStateStore";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
-import { threadReadingAtom } from "../../state/threadReading";
 import { threadOpens } from "~/state/threadOpens";
 
 // A thread pop-out is viewed through its own window, so each window has its own tracker.
@@ -53,7 +52,6 @@ function threadVisitTrackerFor(view: Window) {
     visit: threadEnvironment.visit,
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
-    readingAtom: threadReadingAtom,
     viewingAtom: Atom.make((get) => {
       get.addFinalizer(subscribeDocumentActivity(() => get.setSelf(isViewed()), view));
       return isViewed();

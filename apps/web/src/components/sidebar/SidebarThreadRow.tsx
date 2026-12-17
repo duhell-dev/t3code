@@ -94,7 +94,6 @@ import {
 } from "../../state/session";
 import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
 import { Badge } from "../ui/badge";
-import { threadReadingAtom } from "../../state/threadReading";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -1132,10 +1131,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.wokeAt,
     gt,
   );
-  // The open thread counts what its reader has not reached yet, and drops to 0 as they do.
-  const openThreadReading = useAtomValue(threadReadingAtom(props.isActive ? threadRef : null));
+  // Showing a thread reads it, so the open thread counts nothing.
   const unreadCount = props.isActive
-    ? openThreadReading.unreadCount
+    ? 0
     : sidebarUnreadCount({ ...thread, lastVisitedAt, serverLastVisitedAt: thread.lastVisitedAt });
   const unreadBadge =
     unreadCount > 0 ? (

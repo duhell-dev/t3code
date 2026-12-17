@@ -22691,37 +22691,6 @@
   "7e42ba5a68cca2de": "見つかりません",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["time"], " 以降の新着メッセージ ", ["count"], " 件以上"]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["time"], " 以降の新着メッセージ ", ["count"], " 件"]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "other": "件の新着メッセージ"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "読み込みを停止",
-  "9ff0955d45371838": "新着へ移動",
-  "70130c3d39a795b0": "既読にする",
-  "6af892f9b9a36347": ["新着 · ", ["time"], " 以降"],
   "c6544041742d6b08": [
     {
       "t": "span",

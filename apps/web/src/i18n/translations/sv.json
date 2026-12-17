@@ -23603,40 +23603,6 @@
   "7e42ba5a68cca2de": "Hittades inte",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Mer än ", ["count"], " nytt meddelande sedan ", ["time"]],
-        "other": ["Mer än ", ["count"], " nya meddelanden sedan ", ["time"]]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " nytt meddelande sedan ", ["time"]],
-        "other": [["count"], " nya meddelanden sedan ", ["time"]]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "nytt meddelande",
-        "other": "nya meddelanden"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "Sluta läsa in",
-  "9ff0955d45371838": "Hoppa till nytt",
-  "70130c3d39a795b0": "Markera som läst",
-  "6af892f9b9a36347": ["Nytt · sedan ", ["time"]],
   "c6544041742d6b08": [
     {
       "t": "span",

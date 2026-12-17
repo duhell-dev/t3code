@@ -127,8 +127,7 @@ import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { ThreadCatchUpBar, ThreadCatchUpLine } from "./ThreadCatchUp";
-import { useTimelineReading } from "./useTimelineReading";
+import { useTimelineOpeningPosition } from "./useTimelineOpeningPosition";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -199,8 +198,6 @@ function timelineListStateFor(identity: string): {
 }
 
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
-// Room above the New line after a jump, so the end of what was read stays in view.
-const CATCH_UP_LINE_CONTEXT = 48;
 const TIMELINE_LIST_FADE_HEADER = (
   <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
 );
@@ -388,8 +385,6 @@ interface MessagesTimelineProps {
   findQuery?: string;
   activeFindMatch?: ThreadFindMatch | null;
   findNavigationId?: number;
-  /** Where unread messages start for the reader, frozen when the thread opened; see useThreadCatchUp. */
-  catchUpBoundary?: string | null;
   turnNavigationRef?: Ref<TimelineTurnNavigation>;
 }
 
@@ -504,7 +499,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   emptyPlaceholderInset,
   topFadeEnabled = false,
   historyControls,
-  catchUpBoundary = null,
 }: MessagesTimelineProps) {
   const m = useMessages();
   const windowsHost = useAtomValue(
@@ -550,25 +544,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [alignedThreadKey, setAlignedThreadKey] = useState<string | null>(null);
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
-  // The thread whose opening (the jump to its "New" line) is done for this visit.
-  const [openedAtCatchUpFor, setOpenedAtCatchUpFor] = useState<string | null>(null);
-  // A jump to the "New" line that is loading earlier history until the line is loaded.
-  const [catchUpJump, setCatchUpJump] = useState<{
-    readonly identity: string;
-    readonly opening: boolean;
-  } | null>(null);
-  // Where such a jump ends: the line once loaded, or the oldest loaded row when stopped short.
-  // A new object scrolls there once.
-  const [catchUpLanding, setCatchUpLanding] = useState<{
-    readonly identity: string;
-    readonly opening: boolean;
-    readonly at: "line" | "top";
-  } | null>(null);
-  // A jump stopped short of the line leaves the reader at the oldest loaded row. Earlier history
-  // waits for their own next gesture there, not for the scroll that put them there.
-  const [catchUpStoppedFor, setCatchUpStoppedFor] = useState<string | null>(null);
-  // The oldest loaded entry when the jump last asked for a page; the next waits for it to move.
-  const catchUpPageRequestedAtRef = useRef<string | null>(null);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
     () => new Map(),
   );
@@ -590,10 +565,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
     setPositionedThreadKey(null);
     setSettlingListIdentity(listIdentityKey);
-    // A thread left before it finished opening must not count as opened when it comes back.
-    setOpenedAtCatchUpFor(null);
-    setCatchUpJump(null);
-    setCatchUpLanding(null);
     // A viewer pinned in another thread must not keep live follow off here,
     // nor when that thread comes back.
     setFullscreenAppRowId(null);
@@ -824,30 +795,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
-  // Where the reader is, measured after every scroll, layout and resize of the shown thread.
-  const [readerView, setReaderView] = useState({
-    identity: listIdentityKey,
-    atEnd: false,
-    lineInView: false,
-  });
-  const readerPositioned =
-    readerView.identity === listIdentityKey &&
-    settlingListIdentity === null &&
-    openedAtCatchUpFor === listIdentityKey;
-  const reading = useTimelineReading({
-    identity: listIdentityKey,
-    boundary: catchUpBoundary,
-    // The reader reads once the opening scroll, and the jump to the "New" line, are done.
-    atEnd: readerPositioned && readerView.atEnd,
-    lineInView: readerPositioned && readerView.lineInView,
-    rows,
-    entries: timelineEntries,
-    hasOlderHistory: historyControls?.hasMoreHistory === true,
-  });
-  const timelineCatchUp = reading.catchUp;
-  const catchUpLineRowId = timelineCatchUp?.lineRowId ?? null;
-  const noteReaderInteraction = useStableCallback(() => reading.noteInteraction());
-  const releaseCatchUpStop = useStableCallback(() => setCatchUpStoppedFor(null));
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -958,7 +905,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // release follow where nothing listens.
   const [attachedViewport, setAttachedViewport] = useState<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
-  const restoreReady = restoringThreadPosition && rows.length > 0;
+  const opening = useTimelineOpeningPosition({
+    threadKey: listIdentityKey,
+    position: rememberedPosition,
+    restoring: restoringThreadPosition,
+    rows,
+    entries: timelineEntries,
+    historyControls,
+    viewport: attachedViewport,
+  });
+  const restoreReady = restoringThreadPosition && rows.length > 0 && !opening.waiting;
   const reportLeftEnd = useStableCallback(() => onIsAtEndChange(false));
   const [heldOpeningTarget, setHeldOpeningTarget] = useState<{
     readonly identity: string;
@@ -987,8 +943,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       list,
       viewport,
       listIdentityKey,
-      listOpenedOn,
-      rememberedPosition,
+      listOpenedOn: opening.toEnd ? null : listOpenedOn,
+      rememberedPosition: opening.position,
       anchorLastUserMessage,
       citationPending: citationRequest !== null,
       releaseForFind: findOpenAtOpening,
@@ -1005,7 +961,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listIdentityKey,
     listOpenedOn,
     listRef,
-    rememberedPosition,
+    opening.position,
+    opening.toEnd,
     reportLeftEnd,
     restoreReady,
   ]);
@@ -1175,48 +1132,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     );
   });
 
-  const measureReader = useStableCallback((lineRowId: string | null = catchUpLineRowId) => {
-    const list = listRef.current;
-    const state = list?.getState?.();
-    const scrollNode = list?.getScrollableNode();
-    if (restoringThreadPosition || citationPositioning || !scrollNode || state?.data !== rows)
-      return;
-    // The element's own geometry: LegendList's scroll state trails the last scroll event by a frame.
-    const isAtEnd = resolveTimelineIsAtEnd({
-      contentLength: scrollNode.scrollHeight,
-      scroll: scrollNode.scrollTop,
-      scrollLength: scrollNode.clientHeight,
-    });
-    // Following keeps the end once reached, so a growing streamed row does not read as a scroll
-    // away. Only once reached: a scroll to the end follows from its first frame, and reading
-    // there would drop the catch-up bar and restart the list's smooth scroll as a jump.
-    // LegendList re-arms its flag when its opening scroll ends, after a jump released follow.
-    const following = liveFollowEnabled && state.isFollowingEnd === true;
-    const line =
-      lineRowId === null
-        ? null
-        : scrollNode
-            .querySelector(`[data-timeline-row-id="${CSS.escape(lineRowId)}"]`)
-            ?.closest("[data-timeline-root]")
-            ?.querySelector("[data-thread-catch-up-line]");
-    let lineInView = false;
-    if (line) {
-      const viewport = scrollNode.getBoundingClientRect();
-      const bounds = line.getBoundingClientRect();
-      lineInView =
-        bounds.bottom > viewport.top && bounds.top < viewport.bottom - contentInsetEndAdjustment;
-    }
-    setReaderView((current) => {
-      const atEnd =
-        isAtEnd === true || (following && current.identity === listIdentityKey && current.atEnd);
-      return current.identity === listIdentityKey &&
-        current.atEnd === atEnd &&
-        current.lineInView === lineInView
-        ? current
-        : { identity: listIdentityKey, atEnd, lineInView };
-    });
-  });
-
   const minimapRefreshFrameRef = useRef<number | null>(null);
   const scheduleMinimapRefresh = useStableCallback(() => {
     if (minimapRefreshFrameRef.current !== null) return;
@@ -1224,7 +1139,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     minimapRefreshFrameRef.current = requestAnimationFrame(() => {
       minimapRefreshFrameRef.current = null;
       refreshMinimap();
-      measureReader();
     });
   });
 
@@ -1288,8 +1202,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     settlingListIdentity !== null ||
     findActive ||
     citationPositioning ||
-    anchoredEndSpace !== undefined ||
-    catchUpStoppedFor === listIdentityKey;
+    anchoredEndSpace !== undefined;
   const historyAutoLoadRef = useRef<ThreadHistoryAutoLoadState>(
     INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
   );
@@ -1367,8 +1280,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const handleScroll = () => {
     if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
     const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
-    if (isAtEnd !== undefined && !citationPositioning) onIsAtEndChange(isAtEnd);
-    measureReader();
+    if (isAtEnd !== undefined && !citationPositioning) {
+      onIsAtEndChange(isAtEnd);
+    }
     scheduleMinimapRefresh();
     if (historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
       dispatchHistoryAutoLoad("scroll");
@@ -1583,18 +1497,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const stopObserving = observeResize(viewportElement, () => {
       measureTimelineGutter(viewportElement);
       scheduleMinimapRefresh();
-      measureReader();
     });
-    // The wheel scrolls a window without focusing it, so using the timeline counts as looking.
-    const events = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
-    for (const event of events) {
-      viewportElement.addEventListener(event, noteReaderInteraction, { passive: true });
-    }
     return () => {
       stopObserving();
-      for (const event of events) {
-        viewportElement.removeEventListener(event, noteReaderInteraction);
-      }
       setTimelineViewportElement(null);
     };
   };
@@ -1769,7 +1674,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? preserveReadingPosition(scrollNode, shouldPreserveReadingPosition)
       : undefined;
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
-      if (navigation.source !== "command" && navigation.source !== "scroll") releaseCatchUpStop();
       if (
         (navigation.source === "wheel" || navigation.source === "key") &&
         navigation.direction === "up" &&
@@ -1929,9 +1833,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
           className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
           data-timeline-root="true"
         >
-          {timelineCatchUp?.lineAt != null && timelineCatchUp.lineRowId === item.id ? (
-            <ThreadCatchUpLine since={timelineCatchUp.lineAt} />
-          ) : null}
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
@@ -1943,136 +1844,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
-    catchUpLineRowId,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
-  // The bar above the list moves the scroll node's top edge; the offset follows, so the rows stay
-  // where the reader sees them. A bar that leaves because the reader reached the end needs
-  // nothing: the browser's clamp keeps the end, and a write would cut a smooth scroll landing there.
-  const keepRowsStillForCatchUpBar = useStableCallback((delta: number) => {
-    const scrollNode = listRef.current?.getScrollableNode();
-    if (!scrollNode || delta === 0) return;
-    const atEnd = resolveTimelineIsAtEnd({
-      contentLength: scrollNode.scrollHeight,
-      scroll: scrollNode.scrollTop,
-      scrollLength: scrollNode.clientHeight,
-    });
-    if (delta < 0 && atEnd) return;
-    const releaseScrollHold = viewportRef.current?.holdProgrammaticScroll();
-    scrollNode.scrollTop += delta;
-    requestAnimationFrame(() => releaseScrollHold?.());
-  });
-  const catchUpLineIndex =
-    catchUpLineRowId === null ? -1 : rows.findIndex((row) => row.id === catchUpLineRowId);
-  const scrollToCatchUpLine = useStableCallback((opening: boolean) => {
-    if (catchUpLineIndex < 0) return;
-    navigateTimeline();
-    void listRef.current?.scrollToIndex({
-      index: catchUpLineIndex,
-      animated: !opening && !prefersReducedMotion,
-      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET + CATCH_UP_LINE_CONTEXT,
-    });
-  });
-  const scrollToOldestLoaded = useStableCallback(() => {
-    navigateTimeline();
-    void listRef.current?.scrollToIndex({ index: 0, animated: false });
-  });
-  const catchUpBeforeLoaded = timelineCatchUp?.beforeLoaded === true;
-  const activeCatchUpJump = catchUpJump?.identity === listIdentityKey ? catchUpJump : null;
-  const loadEarlier = historyControls?.onLoadEarlier;
-  // A line in unloaded history loads earlier pages first; the jump lands once the line is loaded.
-  const jumpToCatchUp = useStableCallback((opening: boolean) => {
-    if (!catchUpBeforeLoaded) {
-      scrollToCatchUpLine(opening);
-      return;
-    }
-    if (activeCatchUpJump !== null) return;
-    catchUpPageRequestedAtRef.current = null;
-    setCatchUpStoppedFor(null);
-    setCatchUpJump({ identity: listIdentityKey, opening });
-  });
-  if (activeCatchUpJump !== null) {
-    if (
-      timelineCatchUp === null ||
-      timelineCatchUp.unreadCount === 0 ||
-      historyError !== null ||
-      loadEarlier === undefined
-    ) {
-      setCatchUpJump(null);
-      if (activeCatchUpJump.opening) setOpenedAtCatchUpFor(listIdentityKey);
-    } else if (!catchUpBeforeLoaded) {
-      setCatchUpJump(null);
-      setCatchUpLanding({
-        identity: listIdentityKey,
-        opening: activeCatchUpJump.opening,
-        at: "line",
-      });
-    }
-  }
-  const stopCatchUpJump = () => {
-    if (activeCatchUpJump === null) return;
-    setCatchUpJump(null);
-    setCatchUpStoppedFor(listIdentityKey);
-    // Stopped short of the line: show the oldest loaded unread rather than the end, which reads all.
-    setCatchUpLanding({ identity: listIdentityKey, opening: activeCatchUpJump.opening, at: "top" });
-  };
-  const oldestEntryAt = timelineEntries[0]?.createdAt ?? "";
-  const pagingCatchUp = activeCatchUpJump !== null && catchUpBeforeLoaded;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server for earlier history, one page per step, until the New line is loaded
-  useEffect(() => {
-    if (!pagingCatchUp || historyLoading || loadEarlier === undefined) return;
-    if (catchUpPageRequestedAtRef.current === oldestEntryAt) return;
-    catchUpPageRequestedAtRef.current = oldestEntryAt;
-    loadEarlier();
-  }, [pagingCatchUp, historyLoading, loadEarlier, oldestEntryAt]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list, outside React, to the New line a paging jump loaded
-  useEffect(() => {
-    if (catchUpLanding === null || catchUpLanding.identity !== listIdentityKey) return;
-    if (catchUpLanding.at === "line") scrollToCatchUpLine(catchUpLanding.opening);
-    else scrollToOldestLoaded();
-    if (!catchUpLanding.opening) return;
-    const frame = requestAnimationFrame(() => setOpenedAtCatchUpFor(listIdentityKey));
-    return () => cancelAnimationFrame(frame);
-  }, [catchUpLanding, listIdentityKey, scrollToCatchUpLine, scrollToOldestLoaded]);
-  // A thread with unread messages opens at its "New" line, once, after the list first settles.
-  const opensAtCatchUp =
-    (timelineCatchUp?.unreadCount ?? 0) > 0 &&
-    (catchUpLineIndex >= 0 || catchUpBeforeLoaded) &&
-    citationRequest === null &&
-    !findActive;
-  const listSettled = settlingListIdentity === null && !restoringThreadPosition;
-  // A cached transcript may still lack what came in since; decide once the thread caught up.
-  const awaitingOpeningJump =
-    listSettled && !syncing && !detailBehindShell && openedAtCatchUpFor !== listIdentityKey;
-  if (awaitingOpeningJump && !opensAtCatchUp) setOpenedAtCatchUpFor(listIdentityKey);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the list, outside React, to the "New" line when a thread opens
-  useEffect(() => {
-    if (!awaitingOpeningJump || !opensAtCatchUp) return;
-    // A paging jump that ended lands, and marks the opening done, by itself.
-    if (catchUpLanding?.identity === listIdentityKey && catchUpLanding.opening) return;
-    jumpToCatchUp(true);
-    // A jump that pages in earlier history marks the opening done itself, once it lands or stops.
-    if (catchUpBeforeLoaded || activeCatchUpJump !== null) return;
-    // Reading starts once the jump has moved the list, not at the end it opened on.
-    const frame = requestAnimationFrame(() => setOpenedAtCatchUpFor(listIdentityKey));
-    return () => cancelAnimationFrame(frame);
-  }, [
-    awaitingOpeningJump,
-    opensAtCatchUp,
-    catchUpBeforeLoaded,
-    activeCatchUpJump,
-    catchUpLanding,
-    listIdentityKey,
-    jumpToCatchUp,
-  ]);
-  const readerMeasurable = listSettled && openedAtCatchUpFor === listIdentityKey;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the list, outside React, once the opening scroll settled and when the New line moves, neither of which scrolls
-  useEffect(() => {
-    if (!readerMeasurable) return;
-    const frame = requestAnimationFrame(() => measureReader(catchUpLineRowId));
-    return () => cancelAnimationFrame(frame);
-  }, [readerMeasurable, catchUpLineRowId, measureReader]);
   const timelineListFooter = (
     <TimelineListFooter
       composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}
@@ -2144,28 +1918,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
         <TimelineRowActivityCtx value={activityState}>
           <TooltipScrollDismissArea
             ref={attachTimelineViewportElement}
-            className="relative flex h-full min-h-0 flex-col"
+            className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
             data-thread-find-key={listIdentityKey}
             data-timeline-loading={loading ? "true" : undefined}
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
-            {timelineCatchUp !== null && timelineCatchUp.unreadCount > 0 ? (
-              <ThreadCatchUpBar
-                unreadCount={timelineCatchUp.unreadCount}
-                since={timelineCatchUp.unreadSince}
-                beforeLoaded={timelineCatchUp.beforeLoaded}
-                jumping={activeCatchUpJump !== null}
-                onJump={() => jumpToCatchUp(false)}
-                onStopJump={stopCatchUpJump}
-                onMarkRead={() => {
-                  setCatchUpJump(null);
-                  reading.markRead();
-                }}
-                onHeightChange={keepRowsStillForCatchUpBar}
-              />
-            ) : null}
             {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
             citationThreadRef ? (
               <AssistantSelectionToolbar
@@ -2214,7 +1973,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
               showsHorizontalScrollIndicator={false}
               className={cn(
-                "messages-timeline-scroll scrollbar-gutter-both min-h-0 flex-1 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
+                "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
                 topFadeEnabled && "topbar-scroll-fade",
                 // Scrolling to an unmeasured row lands a frame late; don't paint the rows it passes.
                 restoringThreadPosition &&

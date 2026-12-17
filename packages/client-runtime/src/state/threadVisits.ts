@@ -62,21 +62,10 @@ export interface ThreadVisitTrackerOptions {
    */
   readonly markLocalVisit?: (ref: ScopedThreadRef, visitedAt: string) => void;
   /**
-   * Whether the reader has caught up with the thread. Without it, showing the thread reads it.
-   * While they have not, opens are still recorded but the visit mark stays where it was.
-   */
-  readonly readingAtom?: (ref: ScopedThreadRef) => Atom.Atom<ThreadReading>;
-  /**
    * Whether the user can see the thread right now. While false, nothing is
    * recorded; the open and the watermark catch up when it turns true.
    */
   readonly viewingAtom?: Atom.Atom<boolean>;
-}
-
-export interface ThreadReading {
-  readonly caughtUp: boolean;
-  /** Moves each time the reader marks the thread read by hand. */
-  readonly markedRead: number;
 }
 
 interface ThreadVisitTrackerHooks {
@@ -96,8 +85,6 @@ interface ThreadVisitTrackerHooks {
     onCancelled?: () => void,
   ) => void;
   readonly markLocalVisit?: ((ref: ScopedThreadRef, visitedAt: string) => void) | undefined;
-  /** Whether the reader has caught up; without it, showing the thread reads it. */
-  readonly reading?: (() => ThreadReading) | undefined;
 }
 
 /**
@@ -124,9 +111,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
   let lastDispatchGeneration = hooks.sessionGeneration();
   let active = true;
   let lastDispatchAt = 0;
-  let lastMarkedRead = hooks.reading?.().markedRead ?? 0;
-  // Catching up or marking read sends the mark at once instead of after the throttle.
-  let readNow = false;
   let cancelTimer: (() => void) | undefined;
   const clearTimer = () => {
     if (cancelTimer === undefined) return;
@@ -178,7 +162,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
   ) => {
     clearTimer();
     retryPending = false;
-    readNow = false;
     if (opened) pendingOpenConfirmation = null;
     const visitedAtMs = Date.parse(visitedAt);
     const alreadySeenBefore =
@@ -287,18 +270,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
       cancelTimer = hooks.schedule(VISIT_RETRY_THROTTLE_MS - elapsed, () => onShell(hooks.shell()));
       return;
     }
-    const reading = hooks.reading?.();
-    // A thread never visited has no mark to hold, so showing it reads it as before.
-    const holdsMark =
-      reading !== undefined && !reading.caughtUp && !readNow && Boolean(shell.lastVisitedAt);
-    if (holdsMark) {
-      // The server only moves a mark forward, so the open rides on the mark it already has.
-      if (openPending && shell.lastVisitedAt) {
-        openPending = false;
-        dispatch(shell, shell.lastVisitedAt, true);
-      }
-      return;
-    }
     // The open rides on the first visit the server hears, however late
     // the shell arrives, so it still counts toward search ranking.
     if (openPending) {
@@ -319,7 +290,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     }
     const lastVisitedAtMs = shell.lastVisitedAt ? Date.parse(shell.lastVisitedAt) : NaN;
     if (!Number.isNaN(lastVisitedAtMs) && lastVisitedAtMs >= updatedAtMs) {
-      readNow = false;
       // Already seen, so a later mark-unread stays sticky even when no open was sent.
       if (lastDispatchedUpdatedAt === null || Date.parse(lastDispatchedUpdatedAt) < updatedAtMs)
         lastDispatchedUpdatedAt = visitedAt;
@@ -347,7 +317,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
     );
     const hasUnseenWake = !Number.isNaN(wokeAtMs) && wokeAtMs > wakeSeenAtMs;
     if (
-      readNow ||
       retryPending ||
       hasUnseenCompletion ||
       hasUnseenWake ||
@@ -364,14 +333,6 @@ function startThreadVisitTracker(hooks: ThreadVisitTrackerHooks) {
 
   return {
     update: () => onShell(hooks.shell()),
-    /** The reader's catch-up state changed: catching up or marking read sends the mark at once. */
-    reading: (next: ThreadReading) => {
-      const marked = next.markedRead !== lastMarkedRead;
-      lastMarkedRead = next.markedRead;
-      if (!next.caughtUp && !marked) return;
-      readNow = true;
-      onShell(hooks.shell());
-    },
     stop: () => {
       active = false;
       clearTimer();
@@ -393,7 +354,6 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
       const shellAtom = options.threadShellAtom(ref);
       const sessionGenerationAtom = options.sessionGenerationAtom(ref.environmentId);
       const { viewingAtom } = options;
-      const readingAtom = options.readingAtom?.(ref);
       const tracker = startThreadVisitTracker({
         ref,
         threadOpens: options.threadOpens,
@@ -414,14 +374,12 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           );
         },
         markLocalVisit: options.markLocalVisit,
-        reading: readingAtom === undefined ? undefined : () => registry.get(readingAtom),
       });
       get.addFinalizer(tracker.stop);
       // `subscribe`, not `get`: a rebuild would reset the open and throttle
       // state on every streaming tick.
       get.subscribe(shellAtom, tracker.update, { immediate: true });
       get.subscribe(sessionGenerationAtom, tracker.update);
-      if (readingAtom) get.subscribe(readingAtom, tracker.reading);
       if (viewingAtom) get.subscribe(viewingAtom, tracker.update);
     }).pipe(Atom.withLabel(`thread-visit-tracker:${key}`));
   });

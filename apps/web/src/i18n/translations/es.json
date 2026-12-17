@@ -23766,40 +23766,6 @@
   "7e42ba5a68cca2de": "No encontrado",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Más de ", ["count"], " mensaje nuevo desde ", ["time"]],
-        "other": ["Más de ", ["count"], " mensajes nuevos desde ", ["time"]]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " mensaje nuevo desde las ", ["time"]],
-        "other": [["count"], " mensajes nuevos desde las ", ["time"]]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "mensaje nuevo",
-        "other": "mensajes nuevos"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "Detener carga",
-  "9ff0955d45371838": "Ir a lo nuevo",
-  "70130c3d39a795b0": "Marcar como leído",
-  "6af892f9b9a36347": ["Nuevo · desde las ", ["time"]],
   "c6544041742d6b08": [
     {
       "t": "span",

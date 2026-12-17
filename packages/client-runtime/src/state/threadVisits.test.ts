@@ -29,7 +29,6 @@ import { makeThreadOpenLedger, ThreadOpens } from "./threadSearch.ts";
 import {
   createThreadVisitTracker,
   layer,
-  type ThreadReading,
   ThreadViewing,
   ThreadVisits,
   VISIT_DISPATCH_THROTTLE_MS,
@@ -53,11 +52,7 @@ function at(seconds: number) {
   return `2026-01-01T00:00:${String(seconds).padStart(2, "0")}.000Z`;
 }
 
-function setup(
-  threadName: string,
-  initial: Omit<Shell, "environmentId" | "id"> | null,
-  options: { readonly tracksReading?: boolean } = {},
-) {
+function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> | null) {
   vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
   const threadId = ThreadId.make(threadName);
   const ref = { environmentId, threadId };
@@ -71,11 +66,9 @@ function setup(
   let pendingResult: Effect.Effect<void, string> | undefined;
   const attempts: Array<VisitThreadInput> = [];
   const sessionGenerationAtom = Atom.make(1);
-  const readingAtom = Atom.make<ThreadReading>({ caughtUp: false, markedRead: 0 });
   const threadOpens = makeThreadOpenLedger();
   const tracker = createThreadVisitTracker({
     threadOpens,
-    ...(options.tracksReading ? { readingAtom: () => readingAtom } : {}),
     threadShellAtom: () => shellAtom,
     sessionGenerationAtom: () => sessionGenerationAtom,
     visit: {
@@ -107,13 +100,6 @@ function setup(
     },
     reconnect: () => registry.set(sessionGenerationAtom, registry.get(sessionGenerationAtom) + 1),
     mount: () => registry.mount(tracker(ref)),
-    setCaughtUp: (caughtUp: boolean) =>
-      registry.set(readingAtom, { ...registry.get(readingAtom), caughtUp }),
-    markRead: () =>
-      registry.set(readingAtom, {
-        ...registry.get(readingAtom),
-        markedRead: registry.get(readingAtom).markedRead + 1,
-      }),
     setOnline: (value: boolean) => {
       online = value;
     },
@@ -158,6 +144,17 @@ it("sends an unseen completion without waiting for the throttle", () => {
   });
   t.mount();
   t.update({ updatedAt: at(20), latestRun: { completedAt: at(20) } });
+  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(20) }]);
+});
+
+it("sends the mark at once while the server counts unread messages", () => {
+  using t = setup("thread-unread-count", {
+    updatedAt: at(10),
+    lastVisitedAt: at(0),
+    latestRun: null,
+  });
+  t.mount();
+  t.update({ updatedAt: at(20), unreadMessageCount: 1 });
   expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(20) }]);
 });
 
@@ -232,64 +229,6 @@ it("retries rejected opens only once per connection generation", async () => {
   t.update({ updatedAt: at(20), latestRun: { completedAt: at(20) } });
   await vi.advanceTimersByTimeAsync(3 * VISIT_DISPATCH_THROTTLE_MS);
   expect(t.attempts).toHaveLength(2);
-});
-it("holds the mark while the reader has not caught up, and records only the open", () => {
-  using t = setup(
-    "thread-reading-held",
-    { updatedAt: at(10), lastVisitedAt: at(2), latestRun: null },
-    { tracksReading: true },
-  );
-  t.mount();
-  expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(2), opened: true }]);
-  t.update({ updatedAt: at(20), latestRun: { completedAt: at(20) } });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS * 2);
-  expect(t.visits).toHaveLength(1);
-});
-
-it("sends the mark at once when the reader catches up, and keeps up while they follow", () => {
-  using t = setup(
-    "thread-reading-caught-up",
-    { updatedAt: at(10), lastVisitedAt: at(2), latestRun: null },
-    { tracksReading: true },
-  );
-  t.mount();
-  t.setCaughtUp(true);
-  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10) }]);
-  t.update({ updatedAt: at(30), latestRun: { completedAt: at(30) } });
-  expect(t.visits.slice(2)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(30) }]);
-  // A message that lands mid-run counts on other devices until the mark passes it.
-  t.update({ updatedAt: at(31), latestRun: null, lastVisitedAt: at(30), unreadMessageCount: 1 });
-  expect(t.visits.slice(3)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(31) }]);
-  t.update({ updatedAt: at(32), lastVisitedAt: at(31), unreadMessageCount: 0 });
-  expect(t.visits).toHaveLength(4);
-});
-
-it("marks read by hand while scrolled up, and leaves later arrivals unread", () => {
-  using t = setup(
-    "thread-reading-marked",
-    { updatedAt: at(10), lastVisitedAt: at(2), latestRun: null },
-    { tracksReading: true },
-  );
-  t.mount();
-  t.markRead();
-  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(10) }]);
-  t.update({ updatedAt: at(40), latestRun: { completedAt: at(40) } });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS * 2);
-  expect(t.visits).toHaveLength(2);
-});
-
-it("stops marking once the reader scrolls back up", () => {
-  using t = setup(
-    "thread-reading-scrolled-up",
-    { updatedAt: at(10), lastVisitedAt: at(2), latestRun: null },
-    { tracksReading: true },
-  );
-  t.mount();
-  t.setCaughtUp(true);
-  t.setCaughtUp(false);
-  t.update({ updatedAt: at(50), latestRun: { completedAt: at(50) } });
-  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS * 2);
-  expect(t.visits.map((visit) => visit.visitedAt)).toEqual([at(2), at(10)]);
 });
 
 const encodeShellStreamItem = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellStreamItem));

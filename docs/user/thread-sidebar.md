@@ -113,14 +113,12 @@ Merging or closing a PR can settle the thread if you opened it there, checked it
 ## Catch up on a thread
 
 A number next to a thread in the sidebar counts the messages its agents wrote since you last
-read it, and goes up while they keep working. Open the thread and it starts at a **New** line above
-the first of them, with a bar on top to jump back there or mark everything read.
+opened it, and goes up while they keep working. Opening the thread reads them.
 
-A thread counts as read as soon as you reach its end while you look at it: the window has focus,
-or you just scrolled it with the mouse wheel. The **New** line stays where it was until something new
-arrives while you are scrolled up or away; then it moves to the start of that. Messages that arrive
-while you stay at the end are read right away. Writing in the thread reads everything before your
-message.
+Each thread opens where you left it, also after a reload or an app restart on the same device.
+Left at its end, it opens at the end and follows new messages. Left further up, it opens at the
+same message and height, loading earlier history up to that message if needed. Scrolling yourself
+stops any of this at once.
 
 While a thread is idle, it collects finished delegated tasks for a quiet minute and a half, so
 one run answers several helpers instead of one run each. A message you send never waits. Change

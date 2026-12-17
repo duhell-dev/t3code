@@ -25306,46 +25306,6 @@
   "7e42ba5a68cca2de": "Не найдено",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Более ", ["count"], " новых сообщений с ", ["time"]],
-        "many": ["Более ", ["count"], " новых сообщений с ", ["time"]],
-        "one": ["Более ", ["count"], " нового сообщения с ", ["time"]],
-        "other": ["Более ", ["count"], " новых сообщений с ", ["time"]]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " новых сообщения с ", ["time"]],
-        "many": [["count"], " новых сообщений с ", ["time"]],
-        "one": [["count"], " новое сообщение с ", ["time"]],
-        "other": [["count"], " новых сообщения с ", ["time"]]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "few": "новых сообщения",
-        "many": "новых сообщений",
-        "one": "новое сообщение",
-        "other": "новых сообщения"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "Остановить загрузку",
-  "9ff0955d45371838": "К новому",
-  "70130c3d39a795b0": "Отметить как прочитанное",
-  "6af892f9b9a36347": ["Новое · с ", ["time"]],
   "c6544041742d6b08": [
     {
       "t": "span",

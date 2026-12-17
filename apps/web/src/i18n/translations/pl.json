@@ -25469,46 +25469,6 @@
   "7e42ba5a68cca2de": "Nie znaleziono",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
-  "967d876cbee56209": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Ponad ", ["count"], " nowe wiadomości od ", ["time"]],
-        "many": ["Ponad ", ["count"], " nowych wiadomości od ", ["time"]],
-        "one": ["Ponad ", ["count"], " nowa wiadomość od ", ["time"]],
-        "other": ["Ponad ", ["count"], " nowych wiadomości od ", ["time"]]
-      }
-    ]
-  ],
-  "6c3d54a71beffcb4": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " nowe wiadomości od ", ["time"]],
-        "many": [["count"], " nowych wiadomości od ", ["time"]],
-        "one": [["count"], " nowa wiadomość od ", ["time"]],
-        "other": [["count"], " nowych wiadomości od ", ["time"]]
-      }
-    ]
-  ],
-  "50a664642a844a12": [
-    [
-      "count",
-      "plural",
-      {
-        "few": "nowe wiadomości",
-        "many": "nowych wiadomości",
-        "one": "nowa wiadomość",
-        "other": "nowych wiadomości"
-      }
-    ]
-  ],
-  "a944ddb34f59f7c4": "Zatrzymaj ładowanie",
-  "9ff0955d45371838": "Przejdź do nowych",
-  "70130c3d39a795b0": "Oznacz jako przeczytane",
-  "6af892f9b9a36347": ["Nowe · od ", ["time"]],
   "c6544041742d6b08": [
     {
       "t": "span",
