@@ -34,6 +34,8 @@ import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
   isPullRequestWatchTask,
+  pendingBackgroundTaskFromTurnItem,
+  pendingBackgroundTurnItems,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
@@ -921,6 +923,68 @@ export function isBackgroundWorkStopPending(
 ): boolean {
   if (request === null || request.threadKey !== threadKey || retryExpired) return false;
   return request.retryAt === null || tasks.some((task) => request.taskIds.includes(task.taskId));
+}
+
+// Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
+const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
+
+/**
+ * Work an earlier run left running, plus delegated tasks of a live run, which outlive it as
+ * lineage shows. A live run's other items are its foreground work. The provider roster is not
+ * run-tied, so it drops entries naming a live run's item by native id.
+ */
+export function deriveThreadPendingBackgroundTasks(
+  projection: ThreadStructure | null,
+  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
+) {
+  // The shell tracks work outside the history window but suppresses the roster during a live run.
+  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
+    return shell.pendingBackgroundTasks;
+  }
+  if (projection === null) return [];
+  const sessionError =
+    projection.providerSessions.findLast(
+      (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+    )?.lastError ?? null;
+  const liveRunIds = new Set(
+    projection.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id),
+  );
+  const foregroundTaskIds = new Set<string>();
+  for (const item of projection.turnItems) {
+    if (item.runId === null || !liveRunIds.has(item.runId)) continue;
+    if (item.nativeItemRef?.nativeId) foregroundTaskIds.add(item.nativeItemRef.nativeId);
+  }
+  const latestRun =
+    usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
+    latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
+  return [
+    ...derivePendingBackgroundWork({
+      latestRun,
+      providerThreads: projection.providerThreads.map((thread) => ({
+        ...thread,
+        pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
+          (task) => !foregroundTaskIds.has(task.taskId),
+        ),
+      })),
+      turnItems: projection.turnItems.filter(
+        (item) => item.runId === null || !liveRunIds.has(item.runId),
+      ),
+      activeProviderThreadId: projection.thread.activeProviderThreadId,
+      hasActiveRun: false,
+      runs: projection.runs,
+      pullRequests: projection.thread.pullRequests,
+    }),
+    ...pendingBackgroundTurnItems({
+      turnItems: projection.turnItems.filter(
+        (item) =>
+          item.type === "subagent" &&
+          item.origin === "app_owned" &&
+          item.runId !== null &&
+          liveRunIds.has(item.runId),
+      ),
+      runs: projection.runs,
+    }).map(pendingBackgroundTaskFromTurnItem),
+  ];
 }
 
 export function presentPendingBackgroundWork(

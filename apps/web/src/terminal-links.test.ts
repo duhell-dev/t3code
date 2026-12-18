@@ -6,7 +6,7 @@ import {
   isTerminalUrl,
   resolveTerminalLinkTarget,
   type TerminalBufferLineLike,
-} from "./terminal-links";
+} from "@t3tools/terminal-ghostty/links";
 
 function createBufferLine(text: string, isWrapped = false): TerminalBufferLineLike {
   return {
@@ -610,6 +610,8 @@ describe("extractTerminalLinks", () => {
     ["app.rb:12:in 'Object#greet': undefined local variable or method 'x'", "app.rb:12"],
     ["\tfrom deploy.rake:3:in 'block in <top (required)>'", "deploy.rake:3"],
     ["app.rb:12: warning: assigned but unused variable - x", "app.rb:12"],
+    ["page.erb:2:in '<main>': undefined local variable or method 'nosuch' for main", "page.erb:2"],
+    ["page.erb:2: syntax error found (SyntaxError)", "page.erb:2"],
   ])("opens the Ruby file in %j at its line", (line, text) => {
     const start = line.indexOf(text);
     expect(extractTerminalLinks(line)).toEqual([
@@ -777,6 +779,34 @@ describe("extractTerminalLinks", () => {
       { kind: "path", text: target, start: prefix.length, end: prefix.length + frame.length },
     ]);
     expect(resolveTerminalLinkTarget(links[0]?.text ?? "", "/repo")).toBe(target);
+  });
+
+  it.each([
+    ["\t", "/tmp/my app/internal/store.go:7", " +0x1d"],
+    ["        ", "/tmp/my app/internal/store.go:7", ""],
+    ["\t", "C:/Program Files/Go/src/runtime/panic.go:770", " +0x132"],
+  ])("opens the Go stack frame %j%s%s at its line", (prefix, frame, suffix) => {
+    const links = extractTerminalLinks(`${prefix}${frame}${suffix}`, "/tmp/my app/cmd/server");
+    expect(links.map(({ text, start, end }) => ({ text, start, end }))).toEqual([
+      { text: frame, start: prefix.length, end: prefix.length + frame.length },
+    ]);
+  });
+
+  it.each([["    /tmp/old.go -> /tmp/new.go:7", ["/tmp/old.go", "/tmp/new.go:7"]]])(
+    "keeps the paths inside the Go frame candidate %j as fallbacks",
+    (line, inner) => {
+      expect(
+        extractTerminalLinks(line).map((link) => (link.inner ?? []).map((path) => path.text)),
+      ).toEqual([inner]);
+    },
+  );
+
+  it("keeps a quoted path whole on an indented line that ends like a Go frame", () => {
+    expect(
+      extractTerminalLinks('    /usr/bin/code -g "/tmp/my app/a.go" /tmp/b.go:7', "/repo").map(
+        (link) => link.text,
+      ),
+    ).toEqual(["/usr/bin/code", "/tmp/my app/a.go", "/tmp/b.go:7"]);
   });
 
   it.each([
