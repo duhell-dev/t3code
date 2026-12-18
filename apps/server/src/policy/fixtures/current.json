@@ -5,6 +5,7 @@
   "settings": {
     "addProjectBaseDirectory": { "value": "", "locked": true },
     "agentFeedback": { "value": { "mode": "off" }, "locked": true },
+    "agentInputQuietSeconds": { "value": 90, "locked": true },
     "autoResumeLimitedThreads": { "value": false, "locked": true },
     "autoUpdateProviders": { "value": false, "locked": true },
     "automaticGitFetchInterval": { "value": 30000, "locked": true },
@@ -38,6 +39,7 @@
       "value": [{ "kind": "ssh", "id": "mac-1", "label": "Mac 1", "target": "ci@mac-1" }],
       "locked": true
     },
+    "deviceJoinEnvironmentIds": { "value": [], "locked": true },
     "deviceOnboardingCompleted": { "value": false, "locked": true },
     "disabledAgentMcpServers": { "value": [], "locked": true },
     "disabledSkills": { "value": [], "locked": true },
@@ -68,6 +70,8 @@
     "projectSettingsFolded": { "value": false, "locked": true },
     "promptSuggestionsEnabled": { "value": true, "locked": true },
     "providerDisplayNamesMigrated": { "value": false, "locked": true },
+    "providerFailoverAllowPaid": { "value": false, "locked": true },
+    "providerFailoverChain": { "value": [], "locked": true },
     "providerHealthRefreshInterval": { "value": 300000, "locked": true },
     "providerInstances": { "value": {}, "locked": true },
     "providerModelPreferences": { "value": null, "locked": true },
@@ -106,6 +110,7 @@
       "locked": true
     },
     "speechAcceleration": { "value": "auto", "locked": true },
+    "speechEndpoint": { "value": {}, "locked": true },
     "speechModelId": { "value": "handy-computer/parakeet-unified-en-0.6b-gguf", "locked": true },
     "speechModelUnloadTimeout": { "value": "min_15", "locked": true },
     "speechPostProcessingModelSelection": { "value": null, "locked": true },
