@@ -336,7 +336,7 @@ import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../s
 import {
   type EnvironmentPresentation,
   useEnvironment,
-  useEnvironmentProviders,
+  useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
@@ -673,7 +673,7 @@ export default function ChatView(props: ChatViewProps) {
     reportFailure: false,
   });
   const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
+  const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironment = usePrimaryEnvironment();
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
@@ -1819,6 +1819,7 @@ export default function ChatView(props: ChatViewProps) {
     clearFor: clearUsageLimitsFor,
   } = useUsageLimitsPanel({
     environmentId,
+    providerEnvironmentId,
     threadKey: routeThreadKey,
     panelKey: usageLimitsKey,
     providerInstanceId: activeProviderInstanceId,
