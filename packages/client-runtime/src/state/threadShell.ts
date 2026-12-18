@@ -29,6 +29,7 @@ import {
   threadFollowsConnection,
   threadRuntimeIsActive,
 } from "./models.ts";
+import { createListedThreadGroupsCache } from "./threadGroups.ts";
 import {
   hiddenThreadKeys,
   keepsOwnRowWhenDelegated,
@@ -1349,6 +1350,12 @@ export function createEnvironmentThreadShellAtoms(input: {
     sameQuietThreadShell,
   ).pipe(Atom.withLabel("environment-navigation-thread-shells"));
 
+  // Hidden members (including older subagents with a group) must not keep a settled group in pickers.
+  const readListedGroups = createListedThreadGroupsCache();
+  const listedThreadGroupsAtom = Atom.make((get) =>
+    readListedGroups(get(navigationThreadShellsAtom)),
+  );
+
   // Quiet subagent children grouped by parent thread; suppresses streaming ticks on running subagents.
   const subagentChildrenByParentAtomFamily = Atom.family((environmentId: EnvironmentId) => {
     const quietThreads = quietRows(
@@ -1416,6 +1423,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     quietThreadShellsAtom,
     liveNavigationThreadShellsAtom,
     navigationThreadShellsAtom,
+    listedThreadGroupsAtom,
     delegatedUnderParentAtom,
     pendingSubagentRequestsAtom,
     threadShellsForProjectRefsAtom: (refs: ReadonlyArray<ScopedProjectRef>) =>
