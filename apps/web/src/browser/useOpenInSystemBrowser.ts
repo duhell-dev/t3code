@@ -13,7 +13,7 @@ import { msg, useMessages } from "gt-react";
 import { isElectron } from "~/env";
 
 import { readLocalApi } from "~/localApi";
-import { useEnvironment } from "~/state/environments";
+import { environmentPresentations } from "~/state/presentation";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
 import { shellEnvironment } from "~/state/shell";
@@ -64,11 +64,18 @@ export function useOpenInSystemBrowser(
   environmentId: EnvironmentId | null,
 ): (url: string) => Promise<void> {
   const m = useMessages();
-  const environment = useEnvironment(environmentId);
+  // Select flags, not the presentation: its server config changes on every provider or settings push.
+  const connectedForwardable = useAtomValue(environmentPresentations.presentationsAtom, (all) => {
+    const environment = environmentId === null ? undefined : all.get(environmentId);
+    return environment?.connection.phase === "connected" && canForwardPorts(environment);
+  });
+  const tunnelsLoopback = useAtomValue(environmentPresentations.presentationsAtom, (all) =>
+    tunnelsEnvironmentLoopback(
+      environmentId === null ? undefined : all.get(environmentId)?.entry.target,
+    ),
+  );
   const forwardable =
-    useEnvironmentScope(environmentId, AuthTerminalOperateScope) &&
-    environment?.connection.phase === "connected" &&
-    canForwardPorts(environment);
+    useEnvironmentScope(environmentId, AuthTerminalOperateScope) && connectedForwardable;
   const locality = useForwardLocality(forwardable ? environmentId : null);
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
   const threadLaunchesOnHost = useLaunchesOnClientHost(environmentId);
@@ -116,7 +123,7 @@ export function useOpenInSystemBrowser(
       await openExternal(reachable);
       return;
     }
-    if (locality === "local" || !tunnelsEnvironmentLoopback(environment?.entry.target)) {
+    if (locality === "local" || !tunnelsLoopback) {
       await api.shell.openExternal(url);
       return;
     }
