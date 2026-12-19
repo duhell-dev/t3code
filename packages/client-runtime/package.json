@@ -144,6 +144,10 @@
       "types": "./src/userMessage.ts",
       "default": "./src/userMessage.ts"
     },
+    "./own-user-message": {
+      "types": "./src/ownUserMessage.ts",
+      "default": "./src/ownUserMessage.ts"
+    },
     "./prompt-links": {
       "types": "./src/promptLinks.ts",
       "default": "./src/promptLinks.ts"

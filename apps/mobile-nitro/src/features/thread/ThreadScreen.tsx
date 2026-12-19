@@ -1,3 +1,4 @@
+import { isOwnUserMessage } from "@t3tools/client-runtime/own-user-message";
 import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
@@ -1794,7 +1795,12 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       });
     }
 
-    const lastUserMessage = listed.findLast((item) => item.type === "user-message");
+    const lastUserMessage = listed.findLast(
+      (item) =>
+        item.type === "user-message" &&
+        item.data.entry.type === "message" &&
+        isOwnUserMessage(item.data.entry.message),
+    );
     // Setup and pending rows can arrive before the feed; only its own rows decide the anchor.
     if (openAnchorKey === undefined && presented.length > 0) {
       const anchor = openAtLastUserMessage ? lastUserMessage : undefined;

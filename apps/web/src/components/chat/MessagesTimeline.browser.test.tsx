@@ -277,8 +277,11 @@ async function click(element: HTMLElement) {
   await act(async () => element.click());
 }
 
-function openThreadsAtLastUserMessage(): Disposable {
-  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, openThreadsAtLastUserMessage: true });
+function openThreadsAtLastUserMessage(enabled = true): Disposable {
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    openThreadsAtLastUserMessage: enabled,
+  });
   return { [Symbol.dispose]: () => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS) };
 }
 
@@ -347,6 +350,7 @@ it("opens Edit on the first destination prompt and only offers a conversation re
 
 describe("MessagesTimeline work rows", () => {
   it("stays at the end when a shorter question reveals an unmeasured earlier reply", async () => {
+    using _settings = openThreadsAtLastUserMessage(false);
     setup();
     const props = baseProps();
     const runId = RunId.make("active");
@@ -473,6 +477,7 @@ describe("MessagesTimeline work rows", () => {
   );
 
   it("keeps following a streaming turn after a heading is expanded at the bottom", async () => {
+    using _settings = openThreadsAtLastUserMessage(false);
     const props = { ...baseProps(), isWorking: true };
     const runId = RunId.make("live-run");
     const container = document.createElement("div");
@@ -511,6 +516,7 @@ describe("MessagesTimeline work rows", () => {
   });
 
   it("pins the live end immediately when the timeline narrows or shrinks during a turn", async () => {
+    using _settings = openThreadsAtLastUserMessage(false);
     const props = { ...baseProps(), isWorking: true };
     const runId = RunId.make("live-run");
     const container = document.createElement("div");
@@ -1092,6 +1098,7 @@ describe("MessagesTimeline messages", () => {
   });
 
   it("opens a working parent thread at its end without landing short", async () => {
+    using _settings = openThreadsAtLastUserMessage(false);
     setup();
     const props = baseProps();
     const parent = Array.from({ length: 30 }, (_, index) =>
@@ -1162,6 +1169,35 @@ describe("MessagesTimeline messages", () => {
       expect(onIsAtEndChange).toHaveBeenLastCalledWith(false);
     });
     expect(screen.text()).toContain("Latest answer.");
+  });
+
+  it("opens at the reader's last message, past later messages from agents and tasks", async () => {
+    using _settings = openThreadsAtLastUserMessage();
+    const props = baseProps();
+    await using _screen = await renderElement(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[
+          message("Own question.", {}, "question-0"),
+          message("Own answer.\n\n".repeat(40), { role: "assistant" }, "answer-0"),
+          message(
+            "Agent note.",
+            { createdBy: "agent", creationSource: "mcp", senderThreadId: ThreadId.make("sender") },
+            "agent-0",
+          ),
+          message("Agent answer.\n\n".repeat(40), { role: "assistant" }, "answer-1"),
+          message("Task prompt.", { scheduledTaskId: TASK_ID }, "task-0"),
+          message("Task answer.\n\n".repeat(40), { role: "assistant" }, "answer-2"),
+        ]}
+      />,
+    );
+    const viewport = props.listRef.current!.getScrollableNode()!;
+    await vi.waitFor(() => {
+      const question = page.getByText("Own question.").element();
+      const offset = question.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      expect(offset).toBeGreaterThanOrEqual(0);
+      expect(offset).toBeLessThan(80);
+    });
   });
 
   it("renders unsafe user HTML as inert source text", async () => {
@@ -1570,6 +1606,7 @@ describe("MessagesTimeline citations", () => {
   });
 
   it("shows Scroll to end after a text selection drag scrolls the timeline up", async () => {
+    using _settings = openThreadsAtLastUserMessage(false);
     setup();
     const routeThreadKey = `environment-local:thread-select-${Math.random().toString(36).slice(2)}`;
     const entries = Array.from({ length: 16 }, (_, index) => [

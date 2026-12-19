@@ -127,7 +127,6 @@ import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { useTimelineOpeningPosition } from "./useTimelineOpeningPosition";
 
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
@@ -905,16 +904,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // release follow where nothing listens.
   const [attachedViewport, setAttachedViewport] = useState<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
-  const opening = useTimelineOpeningPosition({
-    threadKey: listIdentityKey,
-    position: rememberedPosition,
-    restoring: restoringThreadPosition,
-    rows,
-    entries: timelineEntries,
-    historyControls,
-    viewport: attachedViewport,
-  });
-  const restoreReady = restoringThreadPosition && rows.length > 0 && !opening.waiting;
+  const restoreReady = restoringThreadPosition && rows.length > 0;
   const reportLeftEnd = useStableCallback(() => onIsAtEndChange(false));
   const [heldOpeningTarget, setHeldOpeningTarget] = useState<{
     readonly identity: string;
@@ -943,8 +933,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       list,
       viewport,
       listIdentityKey,
-      listOpenedOn: opening.toEnd ? null : listOpenedOn,
-      rememberedPosition: opening.position,
+      listOpenedOn,
+      rememberedPosition,
       anchorLastUserMessage,
       citationPending: citationRequest !== null,
       releaseForFind: findOpenAtOpening,
@@ -961,8 +951,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listIdentityKey,
     listOpenedOn,
     listRef,
-    opening.position,
-    opening.toEnd,
+    rememberedPosition,
     reportLeftEnd,
     restoreReady,
   ]);

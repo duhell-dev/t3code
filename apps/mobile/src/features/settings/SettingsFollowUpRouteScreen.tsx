@@ -49,8 +49,8 @@ export function SettingsFollowUpRouteScreen() {
     ? preferencesResult.value.streamingHapticsEnabled === true
     : false;
   const openThreadsAtLastUserMessage = AsyncResult.isSuccess(preferencesResult)
-    ? preferencesResult.value.openThreadsAtLastUserMessage === true
-    : false;
+    ? preferencesResult.value.openThreadsAtLastUserMessage !== false
+    : true;
   const resizeImageAttachments = AsyncResult.isSuccess(preferencesResult)
     ? resizeImageAttachmentsFromPreferences(preferencesResult.value)
     : true;

@@ -652,8 +652,8 @@ function ThreadDetailBody(
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : "showAll";
   const openAtLastUserMessage = AsyncResult.isSuccess(preferences)
-    ? preferences.value.openThreadsAtLastUserMessage === true
-    : false;
+    ? preferences.value.openThreadsAtLastUserMessage !== false
+    : true;
   const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
   const hasSubagents = useThreadHasSubagents(props.selectedThreadDetailRef);
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);

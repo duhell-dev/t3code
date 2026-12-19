@@ -123,10 +123,10 @@ An agent can also designate a PR for review when it launches a dedicated thread.
 A number next to a thread in the sidebar counts the messages its agents wrote since you last
 opened it, and goes up while they keep working. Opening the thread reads them.
 
-Each thread opens where you left it, also after a reload or an app restart on the same device.
-Left at its end, it opens at the end and follows new messages. Left further up, it opens at the
-same message and height, loading earlier history up to that message if needed. Scrolling yourself
-stops any of this at once.
+A thread opens at your own last message, with the reply below it. Messages that agents, tools
+or scheduled tasks posted in the thread are skipped. Turn off **Settings → Chat → Open threads at
+your last message** to open at the end instead. Within one session, a thread you read further up
+opens where you left it.
 
 While a thread is idle, it collects finished delegated tasks for a quiet minute and a half, so
 one run answers several helpers instead of one run each. A message you send never waits. Change
