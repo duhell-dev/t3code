@@ -9591,14 +9591,6 @@
       "v": "v"
     }
   ],
-  "618698958b0620de": [
-    "Démarré par un agent sur ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " via un environnement associé."
-  ],
   "01b498bc46bc79d1": ["Aperçu de ", ["name"]],
   "8efcc803cb1c777c": "Aperçu de l’image",
   "83d23a73a0803165": "Audio indisponible",
@@ -10552,7 +10544,6 @@
     }
   ],
   "58ac05b9fbce58ce": "Arrêt...",
-  "4bf9327818b58241": "Arrêter",
   "b39e709c216e32ce": [
     "Ce fil a tourné pour la dernière fois sur ",
     {
@@ -18051,7 +18042,6 @@
   "f3615838d74a4416": "Réinitialiser le pull automatique par défaut à la valeur par défaut",
   "0cea10482d460bc6": "Désactiver le pull automatique",
   "4151c479194b4590": "Pull automatique par défaut",
-  "afcc7d5b90debb54": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "ad503706e1739f5f": "Réinitialiser la suppression des crédits d’agent à la valeur par défaut",
   "657c5f528413deee": "Garder les crédits d’agent",
   "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
