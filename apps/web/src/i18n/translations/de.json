@@ -9623,6 +9623,14 @@
       "v": "v"
     }
   ],
+  "618698958b0620de": [
+    "Von einem Agenten auf ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " über eine verknüpfte Umgebung gestartet."
+  ],
   "01b498bc46bc79d1": ["Vorschau von ", ["name"]],
   "8efcc803cb1c777c": "Bildvorschau",
   "83d23a73a0803165": "Audio nicht verfügbar",
@@ -10564,6 +10572,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Wird gestoppt...",
+  "4bf9327818b58241": "Stoppen",
   "b39e709c216e32ce": [
     "Dieser Thread lief zuletzt auf ",
     {
@@ -18021,6 +18030,7 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
+  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
@@ -23818,6 +23828,7 @@
   "1c62629150f90c20": "Alle Repositorys dieses Besitzers",
   "d474542c17ada902": "Überschreibung hinzufügen",
   "8077d6efcae6cf94": "Issues werden geladen",
+  "cd87cdd348f8dc82": "Issues konnten nicht geladen werden",
   "ff4374c12d770c48": ["Stand ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Auf ", ["machine"], ", hier nicht verbunden: ", ["path"]],

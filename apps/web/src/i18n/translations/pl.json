@@ -10511,6 +10511,14 @@
       "v": "v"
     }
   ],
+  "618698958b0620de": [
+    "Rozpoczęty przez agenta na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " przez powiązane środowisko."
+  ],
   "01b498bc46bc79d1": ["Podgląd ", ["name"]],
   "8efcc803cb1c777c": "Podgląd obrazu",
   "83d23a73a0803165": "Dźwięk niedostępny",
@@ -11462,6 +11470,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Zatrzymywanie...",
+  "4bf9327818b58241": "Zatrzymaj",
   "b39e709c216e32ce": [
     "Ten wątek ostatnio działał na ",
     {
@@ -19405,6 +19414,7 @@
   "f3615838d74a4416": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
   "4151c479194b4590": "Domyślny automatyczny pull",
+  "afcc7d5b90debb54": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "ad503706e1739f5f": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "657c5f528413deee": "Zachowuj wkład agentów",
   "e2c145d54ad3df58": "Usuń wkład agentów przy scalaniu",
@@ -25450,6 +25460,7 @@
   "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
   "d474542c17ada902": "Dodaj nadpisanie",
   "8077d6efcae6cf94": "Wczytywanie zgłoszeń",
+  "cd87cdd348f8dc82": "Nie udało się wczytać zgłoszeń",
   "ff4374c12d770c48": ["Stan na ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Na ", ["machine"], ", tutaj niepołączone: ", ["path"]],
