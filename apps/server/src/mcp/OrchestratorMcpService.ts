@@ -182,6 +182,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { loadThreadTurnState } from "./threadTurnState.ts";
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
@@ -1632,6 +1633,14 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const turnStateField = (
+    threadId: ThreadId,
+    options?: Parameters<typeof loadThreadTurnState>[3],
+  ) =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((nowMs) => loadThreadTurnState(threadManagement, threadId, nowMs, options)),
+      Effect.map((turnState) => (turnState === undefined ? {} : { turnState })),
+    );
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -3677,7 +3686,10 @@ const make = Effect.gen(function* () {
     }),
     taskStatus: Effect.fn("OrchestratorMcpService.taskStatus")(function* (callerScope, taskId) {
       const scope = yield* requireThreadScope(callerScope, "task_status");
-      return yield* readTask(scope, taskId, false, true);
+      const task = yield* readTask(scope, taskId, false, true);
+      return task.childThreadId === null || task.workState === "result_available"
+        ? task
+        : { ...task, ...(yield* turnStateField(task.childThreadId)) };
     }),
     cancelTask: Effect.fn("OrchestratorMcpService.cancelTask")(function* (callerScope, input) {
       const scope = yield* requireThreadScope(callerScope, "task_cancel");
@@ -4398,6 +4410,12 @@ const make = Effect.gen(function* () {
         hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
         ...(earlierPosition === null ? {} : { earlierPosition }),
         ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),
+        ...(firstPage
+          ? yield* turnStateField(
+              shell.id,
+              view === "activity" ? { recentRows: timeline.items } : {},
+            )
+          : {}),
       } satisfies OrchestratorMcpThreadReadResult;
     }),
     sendToThread: Effect.fn("OrchestratorMcpService.sendToThread")(function* (scope, input) {
@@ -4465,6 +4483,7 @@ const make = Effect.gen(function* () {
         status: result.run.status,
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
+        ...(yield* turnStateField(input.threadId, { sentMessageId: messageId })),
       } satisfies OrchestratorMcpThreadSendResult;
     }),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {
