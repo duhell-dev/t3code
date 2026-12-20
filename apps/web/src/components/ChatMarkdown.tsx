@@ -875,7 +875,9 @@ function useChatMarkdownState(
                 .getState()
                 .openFile(
                   threadRef,
-                  otherEnvironmentId === undefined ? resolvePanelFilePath(threadRef, path, cwd) : path,
+                  otherEnvironmentId === undefined
+                    ? resolvePanelFilePath(threadRef, path, cwd)
+                    : path,
                   undefined,
                   undefined,
                   otherEnvironmentId,
