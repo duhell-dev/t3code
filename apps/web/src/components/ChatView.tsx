@@ -337,7 +337,7 @@ import {
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
 import {
   type EnvironmentPresentation,
-  useEnvironment,
+  useEnvironmentLabel,
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
   usePrimaryEnvironment,
@@ -1165,7 +1165,7 @@ export default function ChatView(props: ChatViewProps) {
         );
   // A linked environment's agent may have delegated this thread from there.
   const delegatedFrom = activeThread?.delegatedFrom ?? null;
-  const delegatedFromEnvironment = useEnvironment(delegatedFrom?.environmentId ?? null);
+  const delegatedFromLabel = useEnvironmentLabel(delegatedFrom?.environmentId ?? null);
   const delegatedFromRef =
     delegatedFrom === null
       ? null
@@ -1235,9 +1235,9 @@ export default function ChatView(props: ChatViewProps) {
     const parentRef = delegatedFromRef;
     return {
       title: delegatedFromTitle ?? delegatedFrom.title,
-      environmentLabel: delegatedFromEnvironment?.label ?? activeThread?.linkOrigin?.label ?? "",
+      environmentLabel: delegatedFromLabel ?? activeThread?.linkOrigin?.label ?? "",
       // Only an environment this client is connected to can open the parent.
-      ...(delegatedFromEnvironment === null
+      ...(delegatedFromLabel === null
         ? {}
         : {
             open: (): void => {
@@ -1250,12 +1250,12 @@ export default function ChatView(props: ChatViewProps) {
     };
   })();
   const linkOriginLabel = serverThread?.linkOrigin?.label ?? null;
-  const delegatedFromLabel = delegatedFromEnvironment?.label ?? linkOriginLabel;
+  const headerOriginLabel = delegatedFromLabel ?? linkOriginLabel;
   const headerThreadOrigin =
-    delegatedFrom !== null && delegatedFromLabel !== null
+    delegatedFrom !== null && headerOriginLabel !== null
       ? {
-          badge: gt`Delegated from ${{ environment: delegatedFromLabel }}`,
-          detail: gt`An agent in “${{ thread: delegatedFromTitle ?? delegatedFrom.title }}” on ${{ environment: delegatedFromLabel }} started this thread.`,
+          badge: gt`Delegated from ${{ environment: headerOriginLabel }}`,
+          detail: gt`An agent in “${{ thread: delegatedFromTitle ?? delegatedFrom.title }}” on ${{ environment: headerOriginLabel }} started this thread.`,
         }
       : linkOriginLabel !== null
         ? {
