@@ -1438,6 +1438,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
 }) {
   const m = useMessages();
   const gt = useGT();
+  const locale = useFormattingLocale();
   const liveMarkdown = useLiveThreadLinkLabels(
     props.markdown,
     props.environmentId,
@@ -1488,7 +1489,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
                 if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
                   Dialog.alert(
                     gt`Quote is too long`,
-                    gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString() }} characters to cite.`,
+                    gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString(locale) }} characters to cite.`,
                   );
                   return;
                 }
