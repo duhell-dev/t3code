@@ -56,7 +56,7 @@ export interface TimelineRowTarget {
 }
 
 /** The scroll offset that puts the target row where it belongs, before clamping to the end. */
-function rowTargetOffset(
+export function rowTargetOffset(
   list: Pick<LegendListRef, "getState">,
   element: HTMLElement,
   target: TimelineRowTarget,
