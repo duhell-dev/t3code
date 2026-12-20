@@ -30,6 +30,7 @@ it("offers one Stop all for the thread, and none while the composer has its own 
       ],
       turnItems: [],
       runIsLive,
+      locale: undefined,
       stopDisabled: false,
       stopping: false,
       onStop: async () => undefined,

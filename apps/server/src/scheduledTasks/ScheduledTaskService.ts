@@ -3472,12 +3472,12 @@ export const layer = Layer.effect(
                       if (counted.length === 0) return [];
                       yield* sql`UPDATE scheduled_task_webhook_deliveries SET outcome = 'accepted', error = NULL
                       WHERE delivery_id = ${entry.delivery_id}`;
-                      const latest = yield* sql<{ last_run_at: string }>`
+                      const latest = yield* sql<{ last_run_at: string; title: string }>`
                         UPDATE scheduled_tasks SET last_run_status = 'succeeded', last_run_error = NULL,
                           thread_id = ${recoveredWebhookThread}, pending_outcome_thread_id = ${threadId},
                           pending_outcome_message_id = ${messageId}
                         WHERE task_id = ${taskId} AND last_run_webhook_delivery_id = ${entry.delivery_id}
-                        RETURNING last_run_at
+                        RETURNING last_run_at, title
                       `;
                       yield* remove;
                       return latest;
@@ -3485,7 +3485,13 @@ export const layer = Layer.effect(
                   );
                   yield* notifyChanged;
                   if (recorded !== undefined) {
-                    yield* watchRunOutcome(taskId, recorded.last_run_at, threadId, messageId);
+                    yield* watchRunOutcome(
+                      taskId,
+                      recorded.last_run_at,
+                      threadId,
+                      messageId,
+                      recorded.title,
+                    );
                   }
                   continue;
                 }
