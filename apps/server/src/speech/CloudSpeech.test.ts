@@ -382,7 +382,9 @@ it.effect("transcribes with the configured endpoint and never without one", () =
         .transcribeEndpoint(m4a, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, "m4a")
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
     ).toBe("hallo welt");
-    const file = (upstream.mock.calls[2]![1]?.body as FormData).get("file") as File;
+    const [, m4aCall] = upstream.mock.calls[2]!;
+    const m4aForm = m4aCall?.body as FormData;
+    const file = m4aForm.get("file") as File;
     expect(file.name).toBe("dictation.m4a");
     expect(file.type).toBe("audio/mp4");
     expect(new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()))).toEqual(m4a);
