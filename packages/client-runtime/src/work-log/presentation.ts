@@ -149,14 +149,14 @@ export function providerErrorPresentation(
               ? // duhell: a known provider state reads by its short label.
                 resolve(msg`${{ summary }} after ${{ progress }} retries`)
               : resolve(
-                msg`${plural(
-                  { attempt: counts.attempt },
-                  {
-                    one: part`Provider error after ${{ progress: counts.progress }} retry`,
-                    other: part`Provider error after ${{ progress: counts.progress }} retries`,
-                  },
-                )}`,
-              )
+                  msg`${plural(
+                    { attempt: counts.attempt },
+                    {
+                      one: part`Provider error after ${{ progress: counts.progress }} retry`,
+                      other: part`Provider error after ${{ progress: counts.progress }} retries`,
+                    },
+                  )}`,
+                )
           : resolve(msg`Provider retry stopped (${{ progress }})`);
   const retryDelay =
     item.status === "running" && item.retry.retryDelayMs !== null && item.retry.retryDelayMs > 0
