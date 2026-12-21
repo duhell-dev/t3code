@@ -3663,10 +3663,6 @@
   "b194c0c461e28712": ["Comentarios enviados a OpenAI.\n\nID del hilo: `", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["No se pudieron enviar los comentarios a OpenAI.\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "Se produjo un error.",
-  "7c3356f5c9b20257": "<1 min",
-  "be0b1613de92e6ea": [["count"], " min"],
-  "2623428ac6566efa": [["count"], " h"],
-  "0494da6b334ce1dc": [["count"], " d"],
   "99176868269d7231": "Más",
   "768276567a03861e": "Resolver",
   "9d8419ae066f8832": "Reordenar",
@@ -9550,6 +9546,14 @@
       "v": "v"
     }
   ],
+  "618698958b0620de": [
+    "Iniciado por un agente en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " a través de un entorno vinculado."
+  ],
   "01b498bc46bc79d1": ["Vista previa de ", ["name"]],
   "8efcc803cb1c777c": "Vista previa de la imagen",
   "83d23a73a0803165": "Audio no disponible",
@@ -10471,6 +10475,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Deteniendo...",
+  "4bf9327818b58241": "Detener",
   "b39e709c216e32ce": [
     "Este hilo se ejecutó por última vez en ",
     {
@@ -10938,7 +10943,6 @@
   "570979af44ad1b2d": "Mensaje del usuario",
   "f7e17fa98210e03d": "Suelta archivos para adjuntarlos",
   "05d9e1b5134052c8": "Desplazarse al final",
-  "28b707fcad74765c": "Desplazarse a mi último mensaje",
   "c9abb1f1d73b02f5": "Aprobación de comando",
   "7b3d8a0f4282aa0f": "Comando",
   "477d148a74f0ac47": "Aprobación de cambio de archivo",
@@ -17959,6 +17963,7 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
+  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
@@ -23778,6 +23783,129 @@
   "8077d6efcae6cf94": "Cargando issues",
   "cd87cdd348f8dc82": "No se pudieron cargar las issues",
   "8d152cc8a5489b5d": "Valor",
+  "9f42ea1a264a99bd": [
+    "Abierto ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    "Cerrado ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    "Actualizado ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "Solicitado ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    "preguntado ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    "respondido ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "por ti, ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "por ",
+    ["who"],
+    ", ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · iniciado ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["hace ", ["count"], " h"],
+        "minutes": ["hace ", ["count"], " min"],
+        "now": "ahora mismo",
+        "other": ["hace ", ["count"], " d"]
+      }
+    ]
+  ],
+  "945d51eefb352167": "Un invitado envió un mensaje a este hilo. Revísalo antes de posponer el hilo.",
+  "1e7db752035af50b": "Este hilo aún está iniciando un turno. Vuelve a intentarlo cuando esté en ejecución.",
+  "28b707fcad74765c": "Desplazarse a mi último mensaje",
   "ff4374c12d770c48": ["A las ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["En ", ["machine"], ", no conectado aquí: ", ["path"]],

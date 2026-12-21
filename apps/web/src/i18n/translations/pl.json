@@ -4345,10 +4345,6 @@
   "b194c0c461e28712": ["Opinia wysłana do OpenAI.\n\nIdentyfikator wątku: `", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["Nie udało się wysłać opinii do OpenAI.\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "Wystąpił błąd.",
-  "7c3356f5c9b20257": "<1 min",
-  "be0b1613de92e6ea": [["count"], " min"],
-  "2623428ac6566efa": [["count"], " godz."],
-  "0494da6b334ce1dc": [["count"], " d."],
   "99176868269d7231": "Więcej",
   "768276567a03861e": "Dokończ",
   "9d8419ae066f8832": "Zmień kolejność",
@@ -10534,6 +10530,14 @@
       "v": "v"
     }
   ],
+  "618698958b0620de": [
+    "Rozpoczęty przez agenta na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " przez powiązane środowisko."
+  ],
   "01b498bc46bc79d1": ["Podgląd ", ["name"]],
   "8efcc803cb1c777c": "Podgląd obrazu",
   "83d23a73a0803165": "Dźwięk niedostępny",
@@ -11487,6 +11491,7 @@
     }
   ],
   "58ac05b9fbce58ce": "Zatrzymywanie...",
+  "4bf9327818b58241": "Zatrzymaj",
   "b39e709c216e32ce": [
     "Ten wątek ostatnio działał na ",
     {
@@ -11966,7 +11971,6 @@
   "570979af44ad1b2d": "Wiadomość użytkownika",
   "f7e17fa98210e03d": "Upuść pliki, aby załączyć",
   "05d9e1b5134052c8": "Przewiń na koniec",
-  "28b707fcad74765c": "Przewiń do mojej ostatniej wiadomości",
   "c9abb1f1d73b02f5": "Zatwierdzenie polecenia",
   "7b3d8a0f4282aa0f": "Polecenie",
   "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
@@ -19433,6 +19437,7 @@
   "f3615838d74a4416": "Resetuj domyślny automatyczny pull do wartości domyślnej",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
   "4151c479194b4590": "Domyślny automatyczny pull",
+  "afcc7d5b90debb54": "Usuwa rozpoznane linie wkładu agenta z wiadomości merge i squash na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje auto-merge. Nie obejmuje kolejek merge, stack merge ani istniejących commitów.",
   "ad503706e1739f5f": "Resetuj usuwanie wkładu agentów do wartości domyślnej",
   "657c5f528413deee": "Zachowuj wkład agentów",
   "e2c145d54ad3df58": "Usuń wkład agentów przy scalaniu",
@@ -25483,6 +25488,129 @@
   "8077d6efcae6cf94": "Wczytywanie zgłoszeń",
   "cd87cdd348f8dc82": "Nie udało się wczytać zgłoszeń",
   "8d152cc8a5489b5d": "Wartość",
+  "9f42ea1a264a99bd": [
+    "Otwarto ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    "Zamknięto ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    "Zaktualizowano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "Żądanie ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    "zapytano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    "odpowiedziano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "przez ciebie, ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "przez ",
+    ["who"],
+    ", ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · uruchomiono ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "945d51eefb352167": "Gość wysłał wiadomość do tego wątku. Przejrzyj ją, zanim uśpisz wątek.",
+  "1e7db752035af50b": "Ten wątek wciąż rozpoczyna turę. Spróbuj ponownie, gdy będzie działał.",
+  "28b707fcad74765c": "Przewiń do mojej ostatniej wiadomości",
   "ff4374c12d770c48": ["Stan na ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Na ", ["machine"], ", tutaj niepołączone: ", ["path"]],
