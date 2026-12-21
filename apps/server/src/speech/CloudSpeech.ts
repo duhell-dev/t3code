@@ -311,7 +311,7 @@ export class CloudSpeech extends Context.Service<
     readonly transcribeEndpoint: (
       pcm: Uint8Array,
       options: SpeechTranscriptionOptions,
-      encoding?: SpeechAudioEncoding,
+      encoding?: SpeechAudioEncoding | "m4a",
     ) => Effect.Effect<string, SpeechEndpointError | SpeechInvalidAudioError | ServerSettingsError>;
   }
 >()("t3/speech/CloudSpeech") {}
@@ -351,7 +351,8 @@ export class SpeechEndpointError extends Schema.TaggedError<SpeechEndpointError>
 
 /** `file` plus the optional fields OpenAI's `audio/transcriptions` accepts and most servers share. */
 function endpointAudioBody(
-  audio: ArrayBuffer,
+  audio: Uint8Array,
+  format: "wav" | "m4a",
   model: string,
   language: string,
   options: SpeechTranscriptionOptions,
@@ -366,7 +367,11 @@ function endpointAudioBody(
   // Whisper-style servers read vocabulary from the prompt; others ignore it.
   if (words.length > 0) form.set("prompt", words.join(", ").slice(0, 1000));
   form.set("response_format", "json");
-  form.set("file", new Blob([audio], { type: "audio/wav" }), "dictation.wav");
+  form.set(
+    "file",
+    new Blob([Uint8Array.from(audio)], { type: format === "m4a" ? "audio/mp4" : "audio/wav" }),
+    `dictation.${format}`,
+  );
   return HttpClientRequest.bodyFormData(form);
 }
 
@@ -976,19 +981,20 @@ export const layer = Layer.effect(
       function* (
         pcm: Uint8Array,
         options: SpeechTranscriptionOptions,
-        encoding: SpeechAudioEncoding = "float32",
+        encoding: SpeechAudioEncoding | "m4a" = "float32",
       ) {
         const target = yield* endpoint;
         if (!target) return yield* new SpeechEndpointError({ reason: "missing" });
+        // Compressed recordings go to the endpoint as they are, like the cloud providers.
         const samples = yield* Effect.try({
-          try: () => decodeSpeechPcm(pcm, encoding),
+          try: () => (encoding === "m4a" ? null : decodeSpeechPcm(pcm, encoding)),
           catch: () =>
             new SpeechInvalidAudioError({
               byteLength: pcm.byteLength,
               message: "Invalid PCM audio.",
             }),
         });
-        if (samples.length === 0) return "";
+        if (samples?.length === 0) return "";
         const source = (yield* credentials).endpoint;
         let key: string | null = null;
         if (source) {
@@ -1003,7 +1009,13 @@ export const layer = Layer.effect(
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
         const request = HttpClientRequest.post(target.url).pipe(
           key ? HttpClientRequest.bearerToken(Redacted.make(key)) : (request) => request,
-          endpointAudioBody(encodeSpeechWav(samples).buffer, target.model, language, options),
+          endpointAudioBody(
+            samples ? encodeSpeechWav(samples) : pcm,
+            samples ? "wav" : "m4a",
+            target.model,
+            language,
+            options,
+          ),
         );
         const response = yield* execute(request).pipe(
           Effect.mapError((cause) => new SpeechEndpointError({ reason: "unavailable", cause })),

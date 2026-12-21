@@ -551,6 +551,8 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           if (Option.isNone(decoded)) return yield* failEnvironmentInvalidRequest("invalid_audio");
           const { audio, encoding, options } = decoded.value;
           if (yield* endpoint) {
+            if (encoding === "m4a" && !hasM4aHeader(audio))
+              return yield* failEnvironmentInvalidRequest("invalid_audio");
             const text = yield* cloud.transcribeEndpoint(audio, options, encoding).pipe(
               Effect.catchTags({
                 ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),

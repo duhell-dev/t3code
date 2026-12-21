@@ -375,6 +375,18 @@ it.effect("transcribes with the configured endpoint and never without one", () =
     const keyedForm = keyed?.body as FormData;
     expect(keyedForm.get("model")).toBe("parakeet");
 
+    // A compressed recording reaches the endpoint unchanged.
+    const m4a = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 77, 52, 65, 32]);
+    expect(
+      yield* service
+        .transcribeEndpoint(m4a, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, "m4a")
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+    ).toBe("hallo welt");
+    const file = (upstream.mock.calls[2]![1]?.body as FormData).get("file") as File;
+    expect(file.name).toBe("dictation.m4a");
+    expect(file.type).toBe("audio/mp4");
+    expect(new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()))).toEqual(m4a);
+
     upstream.mockResolvedValueOnce(new Response("denied", { status: 403 }));
     expect(yield* Effect.flip(transcribe())).toMatchObject({
       _tag: "SpeechEndpointError",
@@ -388,7 +400,7 @@ it.effect("transcribes with the configured endpoint and never without one", () =
 
     yield* settings.updateSettings({ speechEndpoint: { url: "" } });
     expect(yield* service.endpoint).toBeNull();
-    expect(upstream).toHaveBeenCalledTimes(4);
+    expect(upstream).toHaveBeenCalledTimes(5);
   }).pipe(Effect.provide(ServerSettings.ServerSettingsService.layerTest())),
 );
 
