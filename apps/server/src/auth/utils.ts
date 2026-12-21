@@ -9,7 +9,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import {
-  isLocalLoopbackHost,
+  isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isTailnetHost,
   normalizeHostname,
@@ -211,17 +211,22 @@ export function isRequestFromThisMachine(
   return isOwn(peer) && (forwarded === undefined || isOwn(forwarded));
 }
 
-/**
- * Whether the client is on this machine or reaches it over Tailscale, with no tunnel between.
- * Cloudflare marks every request it carries; without that mark a tunnel looks like loopback.
- */
+function isForwarded(request: HttpServerRequest.HttpServerRequest): boolean {
+  return (
+    request.headers["x-forwarded-for"] !== undefined || request.headers["forwarded"] !== undefined
+  );
+}
+
 export function isDirectRouteRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+  // Cloudflare tunnels can look like loopback even with no forwarded address.
   if (request.headers["cf-ray"] !== undefined) return false;
   const address = resolveClientIpAddress(request);
-  return (
-    address !== undefined &&
-    (isLocalLoopbackHost(address) || isTailnetHost(address) || isSharedAddressSpaceHost(address))
-  );
+  if (address === undefined || NodeNet.isIP(address) === 0) return false;
+  // A proxy can carry public traffic even on loopback. Tailscale Serve forwards a tailnet IP.
+  if (isForwarded(request)) {
+    return isTailnetHost(address) || isSharedAddressSpaceHost(address);
+  }
+  return isPrivateNetworkHost(address);
 }
 
 /**
@@ -233,8 +238,7 @@ export function isTailscalePeerRequest(request: HttpServerRequest.HttpServerRequ
   return (
     peer !== undefined &&
     (isTailnetHost(peer) || isSharedAddressSpaceHost(peer)) &&
-    request.headers["x-forwarded-for"] === undefined &&
-    request.headers["forwarded"] === undefined
+    !isForwarded(request)
   );
 }
 

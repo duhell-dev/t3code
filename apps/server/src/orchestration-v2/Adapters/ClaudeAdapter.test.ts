@@ -2258,6 +2258,29 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
           CLAUDE_CODE_ENABLE_CFC: "1",
         });
         assert.deepStrictEqual(sharedEnv, { PATH: "/usr/bin" });
+
+        const reading = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const stalled = yield* opened().pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fileSystem,
+            readDirectoryEntries: (root) =>
+              root === path.join(home, ".config/google-chrome")
+                ? Deferred.succeed(reading, undefined).pipe(
+                    Effect.andThen(Deferred.await(release)),
+                    Effect.as([]),
+                  )
+                : fileSystem.readDirectoryEntries(root),
+          }),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(reading);
+        yield* TestClock.adjust("1 second");
+        const fallback = yield* Fiber.join(stalled).pipe(
+          Effect.ensuring(Deferred.succeed(release, undefined)),
+        );
+        assert.isUndefined(fallback.env?.CLAUDE_CODE_ENABLE_CFC);
+
         assert.isUndefined((yield* opened({ browserAccess: false })).env?.CLAUDE_CODE_ENABLE_CFC);
         const optedOut = yield* opened({ launchArgs: "--no-chrome" });
         assert.isUndefined(optedOut.env?.CLAUDE_CODE_ENABLE_CFC);
@@ -4797,6 +4820,37 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // regression: #61662 a failed Claude command records its exit code
+  it.effect("records the exit code of a failed Claude Bash command", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("List a missing folder");
+      const id = "bash-failed-call";
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse({ id, name: "Bash", input: { command: "ls src/does-not-exist" } }),
+      );
+      const text = "Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory";
+      yield* h.claude.emitAndWait(
+        F.toolResult(
+          { toolUseId: id, isError: true, content: text },
+          { toolUseResult: `Error: ${text}` },
+        ),
+      );
+      yield* h.finishTurn("Failed");
+
+      const item = h.harness
+        .eventsOf("turn_item.updated")
+        .map((e) => e.turnItem)
+        .findLast((i) => i.nativeItemRef?.nativeId === id);
+      assert.deepInclude(item, {
+        type: "command_execution",
+        status: "failed",
+        input: "ls src/does-not-exist",
+        exitCode: 2,
+      });
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("renders an MCP tool's ui:// resource as an app and serves listTools / callTool", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -6484,6 +6538,40 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
           scenario === "no anchor" ? undefined : { inputTokens: 90_000, outputTokens: 3000 },
         );
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("only changes Claude prompt suggestions when the query can safely resume", () =>
+    Effect.gen(function* () {
+      const closing = yield* Deferred.make<void>();
+      const h = yield* makeClaudeHarness({
+        promptSuggestions: true,
+        query: {
+          closeEndsStream: (index) => index !== 0,
+          onClose: () => Deferred.succeed(closing, undefined).pipe(Effect.asVoid),
+        },
+      });
+      const agent = { createdBy: "agent", creationSource: "mcp" } as const;
+      yield* h.startTurn("Review this change.", agent);
+      yield* h.finishTurn();
+      assert.isFalse(h.claude.latestOptions()?.promptSuggestions);
+
+      const reply = yield* h.startTurn("Run the tests.").pipe(Effect.forkScoped);
+      yield* Deferred.await(closing);
+      assert.equal(h.claude.processCount(), 1);
+      yield* h.claude.endProcess(0);
+      yield* Fiber.join(reply);
+      const resumed = h.claude.latestOptions();
+      assert.isTrue(resumed?.promptSuggestions);
+      assert.equal(resumed?.resume, NATIVE_SESSION);
+      yield* h.claude.emitAndWait(wakeTaskStarted);
+      yield* h.finishTurn();
+
+      yield* h.startTurn("Check the build.", agent);
+      assert.strictEqual(h.claude.latestOptions(), resumed);
+      yield* h.finishTurn();
+      yield* h.claude.emitAndWait(F.promptSuggestion("Check the logs"));
+      assert.isEmpty(h.harness.eventsOf("prompt_suggestion.updated"));
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each(["root", "mcp", "subagent", "remote"] as const)(
@@ -9290,6 +9378,7 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         const settingsPath = NodePath.join(directory, "settings.json");
         yield* fileSystem.writeFileString(settingsPath, "{}");
         const h = yield* makeClaudeHarness({
+          promptSuggestions: true,
           settings: { ...DEFAULT_CLAUDE_SETTINGS, launchArgs: `--settings "${settingsPath}"` },
         });
 
