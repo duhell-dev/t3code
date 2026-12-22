@@ -222,6 +222,48 @@ it.effect("resumes a session whose history exceeds the status-probe output limit
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("gives an interrupted turn its MCP servers before the CLI resumes it", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-resume-" });
+    yield* writeClaudeSession(configDir);
+    const queryCalls: Array<Parameters<typeof ClaudeSdk.query>[0]> = [];
+    const registered: Array<Record<string, ClaudeSdk.McpServerConfig>> = [];
+    const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
+      Effect.provide(
+        makeTestQueryRunner({
+          query: (input) => {
+            queryCalls.push(input);
+            return {
+              initializationResult: async () => ({ mcp_servers_applied: true }),
+              setMcpServers: async (servers: Record<string, ClaudeSdk.McpServerConfig>) => {
+                registered.push(servers);
+                return { added: [], removed: [], errors: {} };
+              },
+              close: () => {},
+            } as unknown as ClaudeSdk.Query;
+          },
+        }),
+      ),
+    );
+    const { mcpServers } = resumedMcpQueryInput.options;
+    const session = yield* runner.open({
+      ...resumedMcpQueryInput,
+      resume: true,
+      options: {
+        ...resumedMcpQueryInput.options,
+        cwd: "/repo",
+        env: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
+      },
+    });
+    yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
+    assert.equal(queryCalls[0]?.options?.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN, "1");
+    assert.equal(queryCalls[0]?.options?.mcpServersDelivery, "initialize");
+    assert.deepEqual(queryCalls[0]?.options?.mcpServers, mcpServers);
+    assert.deepEqual(registered, [{}]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect(
   "reopens a stalled MCP registration with every server before delivering the resumed prompt",
   () =>

@@ -1859,13 +1859,14 @@ export const makeClaudeQueryRunner = (
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
       }
+      // The CLI would re-run a failed request by itself, then run the resume prompt as a second turn.
+      const resumesInterruptedTurn = input.resume === true && !endsOnFailedRequest;
       const queryOptions = {
         ...sdkOptions,
         ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
         env: {
           ...(sdkOptions.env ?? hostEnvironment),
-          // The CLI would re-run a failed request by itself, then run the resume prompt as a second turn.
-          ...(input.resume && !endsOnFailedRequest
+          ...(resumesInterruptedTurn
             ? {
                 CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1",
                 CLAUDE_CODE_RESUME_REASON: "user_resume",
@@ -2029,12 +2030,15 @@ export const makeClaudeQueryRunner = (
           : undefined;
       const mcpServers = stdio?.servers ?? originalServers;
       // --sdk-url forces even initialize delivery onto argv, including credentials.
+      // A CLI that resumes an interrupted turn starts it right after initialize, before
+      // setMcpServers could register anything, so that launch gets every server up front.
       const background =
-        input.retryMcpInBackground &&
         !Object.hasOwn(options.extraArgs ?? {}, "sdk-url") &&
         !options.executableArgs?.some((arg) => arg.startsWith("--sdk-url"))
           ? Object.entries(mcpServers ?? {}).filter(
-              ([name]) => name !== CLAUDE_T3_MCP_SERVER && input.retryMcpInBackground?.(name),
+              ([name]) =>
+                resumesInterruptedTurn ||
+                (name !== CLAUDE_T3_MCP_SERVER && input.retryMcpInBackground?.(name)),
             )
           : [];
       // Stop the routes now. The CLI can still read its settings until it exits.
