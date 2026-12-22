@@ -285,6 +285,56 @@ it.layer(layerTest)("a delegated task in a linked environment", (it) => {
     }),
   );
 
+  // It already runs there, so an old run that no longer decodes must not leave it untracked.
+  it.effect("is recorded when a finished run of its parent cannot be read", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
+      const parent = yield* seedLiveThread("broken-history");
+      const now = yield* DateTime.now;
+      const { runs } = yield* orchestrator.getThreadProjection(parent.threadId);
+      const finishedRunId = RunId.make("run:broken-history:finished");
+      yield* sink.write({
+        commandId: CommandId.make("command:seed:broken-history:finished"),
+        events: [
+          {
+            id: EventId.make("event:seed-run:broken-history:finished"),
+            type: "run.updated",
+            threadId: parent.threadId,
+            runId: finishedRunId,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              ...runs[0]!,
+              id: finishedRunId,
+              ordinal: 2,
+              rootNodeId: null,
+              status: "completed",
+              completedAt: now,
+            },
+          },
+        ],
+      });
+      yield* sql`UPDATE orchestration_v2_projection_runs SET payload_json = '{}'
+        WHERE run_id = ${finishedRunId}`;
+
+      const recorded = yield* orchestrator.dispatch({
+        type: "delegated_task.remote.request",
+        commandId: CommandId.make("command:remote-delegate:broken-history"),
+        parentThreadId: parent.threadId,
+        parentRunId: parent.runId,
+        parentNodeId: parent.rootNodeId,
+        task: "Run the suite there.",
+        driver: ProviderDriverKind.make("remote"),
+        modelSelection,
+        remoteChild,
+        completionWake: "always",
+      });
+      assert.isTrue(recorded.storedEvents.some(({ event }) => event.type === "subagent.updated"));
+    }),
+  );
+
   it.effect("wakes its parent with the result when it completes there", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
