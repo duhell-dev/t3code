@@ -1322,6 +1322,7 @@ const make = Effect.gen(function* () {
     let targetRunId = selectedRun.id;
     // Work counts from the run that answers, so sends queued after it are left out.
     let anchorRun = selectedRun;
+    const untilDelegatedWorkSettled = input.untilDelegatedWorkSettled === true;
     const outcome = Effect.fnUntraced(function* (runs: ReadonlyArray<OrchestrationV2Run>) {
       const requestedId = input.runId ?? targetRunId;
       const found = runs.find((candidate) => candidate.id === requestedId);
@@ -1347,28 +1348,17 @@ const make = Effect.gen(function* () {
       }
       targetRunId = current.id;
       const run = latestRestartContinuation(chain, current);
-      const pending =
-        isTerminalRunStatus(run.status) && (yield* orchestrator.restartContinuationPending(run));
+      const terminal = isTerminalRunStatus(run.status);
+      const pending = terminal && (yield* orchestrator.restartContinuationPending(run));
       if (pending) watchContinuation(run);
-      const owesOutput =
-        input.untilOutput === true &&
-        run.status === "completed" &&
-        run.outputSchema !== undefined &&
-        run.output === undefined;
-      return {
-        run,
-        settled:
-          (isTerminalRunStatus(run.status) && !pending && !owesOutput) ||
-          (input.untilStarted === true && run.status !== "queued"),
-      };
-    });
-    const untilDelegatedWorkSettled = input.untilDelegatedWorkSettled === true;
-    const delegatedWorkResult = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
-      // A named run removed before it started has no work; another run's reply is not its answer.
-      if (input.runId !== undefined && neverStarted(run)) return { resultRun: run, runs: [] };
       // The turn can end before an unread steer is requeued. Check ownership last so
       // a requeue committed during the delivery check cannot pass for a read steer.
-      if (input.runId !== undefined && anchorRun.userMessageId !== selectedRun.userMessageId) {
+      if (
+        terminal &&
+        (input.untilStarted !== true || untilDelegatedWorkSettled) &&
+        input.runId !== undefined &&
+        anchorRun.userMessageId !== selectedRun.userMessageId
+      ) {
         const messageId = selectedRun.userMessageId;
         const afterSequence = yield* orchestrator
           .getThreadEventSequence(input.threadId)
@@ -1381,9 +1371,25 @@ const make = Effect.gen(function* () {
           Queue.offerUnsafe(steerDeliveries, { runId: anchorRun.id, afterSequence });
         }
         if (unread || (yield* messageRunId(messageId)) !== anchorRun.id) {
-          return { resultRun: undefined, runs: [] };
+          return { run, held: true, settled: false };
         }
       }
+      const owesOutput =
+        input.untilOutput === true &&
+        run.status === "completed" &&
+        run.outputSchema !== undefined &&
+        run.output === undefined;
+      return {
+        run,
+        held: false,
+        settled:
+          (terminal && !pending && !owesOutput) ||
+          (input.untilStarted === true && run.status !== "queued"),
+      };
+    });
+    const delegatedWorkResult = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+      // A named run removed before it started has no work; another run's reply is not its answer.
+      if (input.runId !== undefined && neverStarted(run)) return { resultRun: run, runs: [] };
       const all = yield* getProjectThreadRecords(
         input,
         ["runs", "messages", "subagents", "providerThreads"],
@@ -1512,7 +1518,7 @@ const make = Effect.gen(function* () {
         current.settled && untilDelegatedWorkSettled
           ? yield* delegatedWorkResult(current.run)
           : undefined;
-      if (input.questionCursor !== undefined) {
+      if (input.questionCursor !== undefined && !current.held) {
         const pendingQuestionRequestIds = yield* blockingQuestions(
           delegated?.runs ?? [current.run],
         );
@@ -1593,6 +1599,8 @@ const make = Effect.gen(function* () {
             untilDelegatedWorkSettled ||
             stored.event.type !== "run.updated" ||
             stored.event.payload.id === targetRunId ||
+            (input.runId !== undefined &&
+              stored.event.payload.userMessageId === selectedRun.userMessageId) ||
             (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
             stored.event.payload.restartContinuationOfRunId !== undefined,
         ),
