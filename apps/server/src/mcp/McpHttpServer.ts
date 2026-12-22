@@ -1917,6 +1917,18 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
           typeof payload === "object" && payload !== null && !Array.isArray(payload)
             ? (payload as Record<string, unknown>)
             : undefined;
+        const unknownKeys = record
+          ? Object.keys(record).filter(
+              (key) => key !== "name" && key !== "arguments" && key !== "toolSummary",
+            )
+          : [];
+        if (unknownKeys.length > 0) {
+          return Effect.fail(
+            new McpSchema.InvalidParams({
+              message: unknownKeysMessage("argument", unknownKeys, new Set(["name", "arguments"])),
+            }),
+          );
+        }
         const name = typeof record?.name === "string" ? record.name.trim() : "";
         if (name.length === 0) {
           return Effect.fail(new McpSchema.InvalidParams({ message: "name is required." }));
