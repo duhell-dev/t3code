@@ -34,6 +34,7 @@ import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
+import { makeTestAnalytics } from "../../testkit/AnalyticsFixtures.ts";
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -622,12 +623,9 @@ it.effect("rejects arguments a tool does not declare instead of dropping them", 
 const recordingAnalytics = (recorded: Deferred.Deferred<{ event: string; properties: object }>) =>
   Layer.succeed(
     AnalyticsService.AnalyticsService,
-    AnalyticsService.AnalyticsService.of({
-      record: (event, properties) =>
-        Deferred.succeed(recorded, { event, properties: properties ?? {} }),
-      flush: Effect.void,
-      recordOwners: () => Effect.void,
-    }),
+    makeTestAnalytics((event, properties) =>
+      Deferred.succeed(recorded, { event, properties: properties ?? {} }),
+    ),
   );
 
 it.effect("rejects an unknown target field instead of running on the default provider", () => {
