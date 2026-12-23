@@ -1,10 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   OrchestratorMcpFailure,
-  ProviderInstanceId,
   type OrchestratorMcpThreadListItem,
   type OrchestratorMcpThreadListResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 

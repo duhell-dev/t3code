@@ -1,5 +1,5 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 // duhell: which offered environments a device joins now (state/deviceJoin.ts).
-import type { EnvironmentId } from "@t3tools/contracts";
 
 export interface DeviceJoinPlan {
   /** Offered environments this device has not saved and the user has not removed. */

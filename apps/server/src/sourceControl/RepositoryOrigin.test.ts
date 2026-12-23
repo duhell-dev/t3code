@@ -1,9 +1,9 @@
-import { assert, describe, it } from "@effect/vitest";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import {
-  type RepositoryIdentity,
   SourceControlProviderKind,
   type SourceControlRepositoryFacts,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
+import { assert, describe, it } from "@effect/vitest";
 import type { SourceControlDriverInstance } from "@t3tools/source-control-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

@@ -4,7 +4,7 @@ import {
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2Run,
   type ThreadCompactionDeferral,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 /** Deferring starts a new wait from now, also during a grace period; undoing drops it. */

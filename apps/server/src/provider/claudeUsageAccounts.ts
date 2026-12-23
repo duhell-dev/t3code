@@ -2,7 +2,7 @@
  * Claude instances signed in to one account share its limit reads. Anthropic answers 429 when one
  * account's usage is asked for too often, and every instance, client and failed turn asks.
  */
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

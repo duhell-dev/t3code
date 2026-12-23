@@ -1,9 +1,7 @@
-import {
-  type ExecutionEnvironmentCapabilities,
-  reportsToParentRun,
-  type ThreadId,
-  type ThreadPullRequestKey,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
+import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
+import { reportsToParentRun } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { normalizeThreadPullRequestKey } from "./threadPullRequests.ts";
 

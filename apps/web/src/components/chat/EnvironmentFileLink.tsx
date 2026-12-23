@@ -1,4 +1,5 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentQualifiedFileLink } from "@t3tools/shared/environmentFileLinks";
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";

@@ -1,9 +1,6 @@
-import {
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  EnvironmentPreviewOpenUrl,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthTerminalOperateScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentPreviewOpenUrl } from "@t3tools/contracts/environmentHttp";
 import { isWildcardHost } from "@t3tools/shared/hostClassification";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { useAtomValue } from "@effect/atom-react";

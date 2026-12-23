@@ -1,10 +1,10 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import {
   SECRET_REQUEST_OUTDATED_CLIENT_PLACEHOLDER,
   SecretRequestAnswerInput,
   SecretRequestError,
-  type EnvironmentId,
-  type OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/secretRequest";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ type Children = { children?: ReactNode };
 
 vi.mock("react-native", () => ({
   View: ({ children }: Children) => <div>{children}</div>,
+  Pressable: ({ children }: Children) => <div>{children}</div>,
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));

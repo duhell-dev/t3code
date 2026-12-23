@@ -1,4 +1,5 @@
-import type { EnvironmentId, SourceControlRepositoryOrigin } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SourceControlRepositoryOrigin } from "@t3tools/contracts/sourceControl";
 import {
   Building2Icon,
   FolderGitIcon,

@@ -1,13 +1,13 @@
+import type {
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 /**
  * duHell fork: one timeline row per provider switch. A failover writes a notice on the failed
  * run, the next run carries upstream's context handoff rows, and a forward switch also sends a
  * continuation message for the model. The notice becomes the row; the rest folds into it.
  */
-import type {
-  OrchestrationV2ProviderFailure,
-  OrchestrationV2TurnItem,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
 
 const FAILOVER_SIGNALS = [
   "provider-failover",

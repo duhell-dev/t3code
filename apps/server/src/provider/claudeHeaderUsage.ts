@@ -2,12 +2,13 @@
  * Plan limits from the rate-limit headers on Claude's API answers. A `claude setup-token` token
  * lacks the profile scope `get_usage` needs, but every Messages answer carries these headers.
  */
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import type { SDKControlGetUsageResponse } from "@anthropic-ai/claude-agent-sdk";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import type { ClaudeCapabilitiesProbe } from "./ClaudeProvider.ts";
 import type { ClaudeModelCatalog } from "./ClaudeModelCatalog.ts";

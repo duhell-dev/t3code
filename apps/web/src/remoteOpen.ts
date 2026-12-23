@@ -3,17 +3,16 @@ import {
   type ConnectionRoute,
   type ConnectionTarget,
 } from "@t3tools/client-runtime/connection";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   REMOTE_CAPABLE_EDITOR_IDS,
   type EditorId,
-  type EnvironmentId,
   type RemoteOpenTarget,
-  type ServerConfig,
-  type ServerSshAlias,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/editor";
+import type { ServerConfig, ServerSshAlias } from "@t3tools/contracts/server";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 
 import { browserClientOs, type BrowserIdentity } from "~/connection/clientMetadata";

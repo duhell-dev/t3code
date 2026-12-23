@@ -1,5 +1,5 @@
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { it } from "@effect/vitest";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";

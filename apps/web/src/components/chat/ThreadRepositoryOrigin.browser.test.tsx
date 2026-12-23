@@ -1,4 +1,7 @@
-import { SourceControlProviderKind, type SourceControlRepositoryOrigin } from "@t3tools/contracts";
+import {
+  SourceControlProviderKind,
+  type SourceControlRepositoryOrigin,
+} from "@t3tools/contracts/sourceControl";
 import { expect, it } from "vite-plus/test";
 
 import "~/index.css";

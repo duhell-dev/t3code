@@ -1,11 +1,10 @@
-import {
-  CommandId,
-  ThreadId,
-  type PullRequestChecksState,
-  type PullRequestUnavailableError,
-  type PullRequestWatchUntil,
-  reportsToParentRun,
-} from "@t3tools/contracts";
+import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  PullRequestChecksState,
+  PullRequestUnavailableError,
+} from "@t3tools/contracts/pullRequest";
+import type { PullRequestWatchUntil } from "@t3tools/contracts/threadPullRequest";
+import { reportsToParentRun } from "@t3tools/contracts/orchestrationV2";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

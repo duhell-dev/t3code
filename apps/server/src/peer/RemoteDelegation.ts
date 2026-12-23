@@ -1,10 +1,19 @@
 import {
-  canonicalJsonDigest,
   CommandId,
-  type EnvironmentId,
   MessageId,
   NodeId,
   RuntimeRequestId,
+  type EnvironmentId,
+  type ProjectId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
+import type {
+  OrchestrationV2RemoteTaskChild,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
+import {
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
   OrchestratorMcpFailure,
@@ -14,15 +23,12 @@ import {
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadSendResult,
   type OrchestratorMcpThreadTimelineItem,
-  type OrchestrationV2RemoteTaskChild,
-  type OrchestrationV2Subagent,
-  type ProjectId,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
   type ProviderInstanceId,
-  type ProviderInstanceRef,
   ProviderDriverKind,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
+  type ProviderInstanceRef,
+} from "@t3tools/contracts/providerInstance";
 import { qualifyMarkdownHostPaths } from "@t3tools/shared/environmentFileLinks";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

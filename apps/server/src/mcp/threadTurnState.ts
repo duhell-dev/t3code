@@ -1,11 +1,10 @@
+import type { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  MessageId,
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
-  OrchestratorMcpThreadTurnState,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestratorMcpThreadTurnState } from "@t3tools/contracts/orchestratorMcpTurnState";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

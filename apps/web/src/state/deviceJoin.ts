@@ -2,10 +2,10 @@
 // offers in its `deviceJoinEnvironmentIds` setting. Each pairing comes over the home
 // environment's full-access link, like "Connect" in a linked thread, so no code is typed. What the
 // user removes from the device stays removed. See DUHELL.md, "Joining a group of environments".
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { connectLinkedEnvironment } from "@t3tools/client-runtime/linked-thread";
-import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { connectPairing, reachesEnvironment } from "~/connection/onboarding";

@@ -1,5 +1,5 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import "~/index.css";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

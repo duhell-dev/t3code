@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { hostDirectoryOf } from "@t3tools/shared/environmentFileLinks";
 import { isHostPath } from "@t3tools/shared/path";
 import { useGT } from "gt-react";

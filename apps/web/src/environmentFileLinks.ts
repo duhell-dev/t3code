@@ -1,12 +1,13 @@
+import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthFilesystemReadScope, type EnvironmentId } from "@t3tools/contracts";
 import {
   type EnvironmentNameCandidate,
   type EnvironmentQualifiedFileLink,
   parseEnvironmentQualifiedHref,
 } from "@t3tools/shared/environmentFileLinks";
 import { isHostPath } from "@t3tools/shared/path";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useContext } from "react";
 
 import { FileMetadataThreadContext } from "./hooks/FileMetadataThreadProvider";

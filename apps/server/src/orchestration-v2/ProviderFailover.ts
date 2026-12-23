@@ -4,14 +4,13 @@
  * to the next usable provider instance of the configured chain and continue there. Pure decisions
  * only; the worker in ProviderFailoverWorker.ts reads the state and carries them out.
  */
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderFailure,
   OrchestrationV2Run,
-  ProviderInstanceId,
-  RunId,
-  ServerProvider,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";

@@ -4,7 +4,7 @@
  * so the thread shows a wait line and tries again under a fresh command id (a rejected id stays
  * rejected). Any other refusal is final and shows as an error line.
  */
-import { CommandId } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 

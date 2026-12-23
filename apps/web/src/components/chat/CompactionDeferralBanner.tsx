@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import {
   formatCompactionCountdown,

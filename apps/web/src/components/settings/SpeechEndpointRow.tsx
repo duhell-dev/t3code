@@ -1,8 +1,6 @@
-import {
-  AuthProvidersManageScope,
-  SpeechEndpointUrl,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { SpeechEndpointUrl } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { useId, useState } from "react";

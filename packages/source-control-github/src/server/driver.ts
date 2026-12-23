@@ -2,7 +2,9 @@ import {
   SourceControlSignInError,
   type SourceControlProviderKind,
   type SourceControlRepositoryFacts,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import {
   defineSourceControlDriver,
   withOwnServices,
@@ -10,9 +12,7 @@ import {
 } from "@t3tools/source-control-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import { definition } from "../shared/definition.ts";
 

@@ -1,4 +1,7 @@
-import type { OrchestrationV2AppThread, ThreadRepositoryPin } from "@t3tools/contracts";
+import type {
+  OrchestrationV2AppThread,
+  ThreadRepositoryPin,
+} from "@t3tools/contracts/orchestrationV2";
 
 /**
  * Adds a repository to the thread's details once, after the ones already there, or removes it.

@@ -1,8 +1,8 @@
 import type {
   OrchestrationV2ProviderFailure,
   OrchestrationV2TurnItem,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

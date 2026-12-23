@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ThreadCompactionDeferral } from "@t3tools/contracts";
+import type { ThreadCompactionDeferral } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 /**
  * How close to Claude Code's compaction point the next turn counts as likely to cross it. One
