@@ -1617,7 +1617,8 @@ it.effect.each(["thread.stop", "run.interrupt"] as const)(
 );
 
 it.effect.each([
-  { ending: "cancelled", question: "resolved" },
+  // A run that ends cancelled without a Stop was cut off by a server restart, which recovers its question.
+  { ending: "cancelled", question: "pending" },
   { ending: "interrupted", question: "resolved" },
   { ending: "completed", question: "pending" },
   { ending: "failed", question: "pending" },

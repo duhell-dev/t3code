@@ -974,7 +974,9 @@ it.effect("runs any tool that takes a linked environment there", () =>
         threadId: boxThread,
       });
       expect(clientRead.isError).toBe(false);
-      expect((yield* Ref.get(seen)).reads).toEqual([
+      // Each read also looks at the thread's activity to report how busy it is.
+      const { reads } = yield* Ref.get(seen);
+      expect(reads.filter((entry) => entry.view === "messages")).toEqual([
         { beforePosition: Number.MAX_SAFE_INTEGER, limit: 10, view: "messages" },
         { beforePosition: Number.MAX_SAFE_INTEGER, limit: 10, view: "messages" },
       ]);
