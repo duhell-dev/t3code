@@ -604,6 +604,21 @@ it.effect("decodes a JSON-stringified delegate target as the same object", () =>
   }).pipe(Effect.provide(layerRecordingTools(calls)));
 });
 
+it.effect.each([
+  { name: "object", encode: (target: unknown) => target },
+  { name: "JSON text", encode: (target: unknown) => JSON.stringify(target) },
+])("rejects unknown delegate target keys: $name", ({ encode }) => {
+  const calls: Array<unknown> = [];
+  return Effect.gen(function* () {
+    const target = encode({ providerInstanceId: "antigravity", modelName: "claude-opus-5-5" });
+    const error = yield* Effect.flip(callTool("delegate_task", { task: "Inspect", target }));
+    expect(error).toBeInstanceOf(McpSchema.InvalidParams);
+    expect(error.message).toContain('Unknown argument "target.modelName"');
+    expect(error.message).toContain("target.model,");
+    expect(calls).toEqual([]);
+  }).pipe(Effect.provide(layerRecordingTools(calls)));
+});
+
 it.effect("rejects arguments a tool does not declare instead of dropping them", () => {
   const calls: Array<unknown> = [];
   return Effect.gen(function* () {
@@ -627,23 +642,6 @@ const recordingAnalytics = (recorded: Deferred.Deferred<{ event: string; propert
       Deferred.succeed(recorded, { event, properties: properties ?? {} }),
     ),
   );
-
-it.effect("rejects an unknown target field instead of running on the default provider", () => {
-  const calls: Array<unknown> = [];
-  return Effect.gen(function* () {
-    const misspelled = yield* Effect.flip(
-      callTool("delegate_task", { task: "Inspect", target: { instanceId: "codex" } }),
-    );
-    const asText = yield* Effect.flip(
-      callTool("delegate_task", { task: "Inspect", target: '{"instanceId":"codex"}' }),
-    );
-
-    expect(calls).toEqual([]);
-    expect(misspelled.message).toContain('Unknown target field "instanceId"');
-    expect(misspelled.message).toContain('use "providerInstanceId" instead of "instanceId"');
-    expect(asText.message).toContain('Unknown target field "instanceId"');
-  }).pipe(Effect.provide(layerRecordingTools(calls)));
-});
 
 it.effect("records invalid_params for rejected arguments and notes it for feedback", () => {
   const recorded = Deferred.makeUnsafe<{ event: string; properties: object }>();
