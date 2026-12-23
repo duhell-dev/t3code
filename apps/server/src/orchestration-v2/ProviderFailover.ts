@@ -199,6 +199,27 @@ export function usageExhaustedUntilMs(
   return Number.isFinite(resetMs) && resetMs > nowMs ? resetMs : nowMs + FAILOVER_LIMIT_BACKOFF_MS;
 }
 
+/** A rounded reading just below 100 % can still be refused, so only a clear margin counts as free. */
+const FREE_USAGE_PERCENT = 95;
+
+/**
+ * When the instance's own usage reading last showed room in every window, in epoch ms, or null.
+ * A plan can reopen before the reset time a refused run reported (a reset granted early), so a
+ * usage limit hit before this reading no longer blocks the instance.
+ */
+export function usageFreeAtMs(
+  provider: Pick<ServerProvider, "usageLimits"> | undefined,
+): number | null {
+  const limits = provider?.usageLimits;
+  if (limits === undefined || limits.unavailable !== undefined) return null;
+  if (limits.windows.length === 0) return null;
+  if (limits.windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
+    return null;
+  }
+  const checkedMs = Date.parse(limits.checkedAt);
+  return Number.isFinite(checkedMs) ? checkedMs : null;
+}
+
 /** Parses the chain setting: known strings only, each once, in order. */
 export function normalizeFailoverChain(chain: ReadonlyArray<unknown>): ReadonlyArray<string> {
   const seen = new Set<string>();
@@ -252,6 +273,8 @@ export interface FailoverInput {
   readonly exhaustedUntil: ReadonlyMap<string, number>;
   /** Instance id -> epoch ms until which its usage reading shows a full window (usageExhaustedUntilMs). */
   readonly usageExhaustedUntil: ReadonlyMap<string, number>;
+  /** Instance id -> epoch ms of a usage reading that showed room (usageFreeAtMs). */
+  readonly usageFreeAt?: ReadonlyMap<string, number>;
   readonly nowMs: number;
   /** providerFailoverAllowPaid: paid instances count as targets only when set. */
   readonly allowPaid?: boolean;
@@ -369,6 +392,7 @@ export function providerFailoverDecision(input: FailoverInput): FailoverDecision
     const blockedByStreak = new Map<string, number>();
     for (const run of failoverStreak(input.threadId, latest, byId)) {
       const exhausted = exhaustionFromRun(run);
+      if (exhausted !== null && isLimitLifted(exhausted, input.usageFreeAt)) continue;
       const untilMs = exhausted?.untilMs ?? Infinity;
       if ((blockedByStreak.get(run.providerInstanceId) ?? 0) < untilMs) {
         blockedByStreak.set(run.providerInstanceId, untilMs);
@@ -439,12 +463,32 @@ export function providerFailoverDecision(input: FailoverInput): FailoverDecision
 /** Exhaustion recorded by a failed run, if it failed for a failover cause. */
 export function exhaustionFromRun(
   run: Pick<FailoverRun, "status" | "failure" | "completedAt" | "providerInstanceId">,
-): { readonly instanceId: string; readonly untilMs: number } | null {
+): RunExhaustion | null {
   if (run.status !== "failed" || run.completedAt === null) return null;
   const cause = failoverCause(run.failure);
   if (cause === null || run.failure === null) return null;
+  const failedAtMs = DateTime.toEpochMillis(run.completedAt);
   return {
     instanceId: run.providerInstanceId,
-    untilMs: exhaustedUntilMs(cause, run.failure, DateTime.toEpochMillis(run.completedAt)),
+    cause,
+    failedAtMs,
+    untilMs: exhaustedUntilMs(cause, run.failure, failedAtMs),
   };
+}
+
+export interface RunExhaustion {
+  readonly instanceId: string;
+  readonly cause: FailoverCause;
+  readonly failedAtMs: number;
+  readonly untilMs: number;
+}
+
+/** True when a usage reading taken after the refused run shows the plan has room again. */
+export function isLimitLifted(
+  exhaustion: RunExhaustion,
+  usageFreeAt: ReadonlyMap<string, number> | undefined,
+): boolean {
+  if (exhaustion.cause !== "usage_limit") return false;
+  const freeAtMs = usageFreeAt?.get(exhaustion.instanceId);
+  return freeAtMs !== undefined && freeAtMs > exhaustion.failedAtMs;
 }

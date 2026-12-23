@@ -29,6 +29,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import {
   exhaustionFromRun,
+  isLimitLifted,
   failoverContinuationMessageId,
   failoverContinuationText,
   failoverNoticeText,
@@ -37,9 +38,11 @@ import {
   normalizeFailoverChain,
   providerFailoverDecision,
   usageExhaustedUntilMs,
+  usageFreeAtMs,
   type FailoverDecision,
   type FailoverRun,
   type InstanceHealth,
+  type RunExhaustion,
 } from "./ProviderFailover.ts";
 import {
   makeSwitchAttempts,
@@ -64,6 +67,15 @@ const affectsFailover = (event: OrchestrationV2DomainEvent) =>
   event.type === "runtime-request.updated" ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
 
+function readUsageFreeAt(providers: Iterable<ServerProvider>): ReadonlyMap<string, number> {
+  const usageFreeAt = new Map<string, number>();
+  for (const provider of providers) {
+    const freeAtMs = usageFreeAtMs(provider);
+    if (freeAtMs !== null) usageFreeAt.set(provider.instanceId, freeAtMs);
+  }
+  return usageFreeAt;
+}
+
 const makeSweep = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -73,9 +85,9 @@ const makeSweep = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
   const due = DueHint.make();
-  // Instance id -> epoch ms. Kept across sweeps so a thread that already moved on still tells
+  // Instance id -> its longest-lasting failure. Kept across sweeps so a thread that already moved on still tells
   // the others; rebuilt from failed runs after a restart.
-  const exhaustedUntil = new Map<string, number>();
+  const exhaustions = new Map<string, RunExhaustion>();
   const switches = makeSwitchAttempts();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
@@ -87,6 +99,15 @@ const makeSweep = Effect.gen(function* () {
     ),
   );
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => due.invalidate));
+  // A plan that reopened early shows only in a new usage reading, never as a thread event.
+  yield* forkParked(
+    Stream.runForEach(providerRegistry.streamChanges, (providers) => {
+      const usageFreeAt = readUsageFreeAt(providers);
+      return [...exhaustions.values()].some((entry) => isLimitLifted(entry, usageFreeAt))
+        ? due.invalidate
+        : Effect.void;
+    }),
+  );
 
   const writeNotice = Effect.fn("ProviderFailoverWorker.writeNotice")(function* (input: {
     readonly threadId: ThreadId;
@@ -351,6 +372,10 @@ const makeSweep = Effect.gen(function* () {
         paid: isPaidProvider(provider),
       });
     }
+    const usageFreeAt = readUsageFreeAt(providers.values());
+    for (const [instanceId, exhaustion] of exhaustions) {
+      if (isLimitLifted(exhaustion, usageFreeAt)) exhaustions.delete(instanceId);
+    }
     const threadIds = yield* projections.getProviderFailoverThreadIds(
       DateTime.makeUnsafe(nowMs - LOOKBACK_MS),
     );
@@ -411,8 +436,9 @@ const makeSweep = Effect.gen(function* () {
       for (const run of failoverRuns) {
         const exhausted = exhaustionFromRun(run);
         if (exhausted === null || nowMs - exhausted.untilMs > LOOKBACK_MS) continue;
-        if ((exhaustedUntil.get(exhausted.instanceId) ?? 0) < exhausted.untilMs) {
-          exhaustedUntil.set(exhausted.instanceId, exhausted.untilMs);
+        if (isLimitLifted(exhausted, usageFreeAt)) continue;
+        if ((exhaustions.get(exhausted.instanceId)?.untilMs ?? 0) < exhausted.untilMs) {
+          exhaustions.set(exhausted.instanceId, exhausted);
         }
       }
       states.push({
@@ -432,6 +458,9 @@ const makeSweep = Effect.gen(function* () {
         waitNoticedRunIds,
       });
     }
+    const exhaustedUntil = new Map(
+      [...exhaustions].map(([instanceId, { untilMs }]) => [instanceId, untilMs] as const),
+    );
     let acted = false;
     let wakeAt = Infinity;
     const switchKeys = new Set<string>();
@@ -453,6 +482,7 @@ const makeSweep = Effect.gen(function* () {
         stoppedRunIds: state.stoppedRunIds,
         health,
         exhaustedUntil,
+        usageFreeAt,
         usageExhaustedUntil,
         nowMs,
         allowPaid: preferences.providerFailoverAllowPaid,
@@ -491,7 +521,7 @@ const makeSweep = Effect.gen(function* () {
     switches.keepOnly(switchKeys);
     if (acted) return;
     // Wake when the next exhausted instance may be usable again, for the way back.
-    for (const until of exhaustedUntil.values()) {
+    for (const { untilMs: until } of exhaustions.values()) {
       if (until > nowMs && until < wakeAt) wakeAt = until;
     }
     yield* due.record(readVersion, wakeAt, nowMs);

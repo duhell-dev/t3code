@@ -21,6 +21,7 @@ import {
   normalizeFailoverChain,
   providerFailoverDecision,
   usageExhaustedUntilMs,
+  usageFreeAtMs,
   type FailoverInput,
   type FailoverRun,
 } from "./ProviderFailover.ts";
@@ -189,6 +190,8 @@ describe("exhaustedUntilMs", () => {
       exhaustionFromRun(run(1, "claudeSubB", "failed", { failure: noCredit })),
       {
         instanceId: "claudeSubB",
+        cause: "billing",
+        failedAtMs: DateTime.toEpochMillis(at(98)),
         untilMs: DateTime.toEpochMillis(at(98)) + FAILOVER_AUTH_BACKOFF_MS,
       },
     );
@@ -723,4 +726,45 @@ describe("failover switch while background work runs", () => {
       assert.isFalse(failover.switches.nudge(threadId));
     }),
   );
+});
+
+describe("a plan that reopens before its reported reset", () => {
+  const reading = (usedPercent: number, minutesBeforeNow: number) => ({
+    usageLimits: {
+      checkedAt: DateTime.formatIso(at(minutesBeforeNow)),
+      windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent }],
+    } as ServerProviderUsageLimits,
+  });
+
+  it("counts only a confirmed reading with a clear margin as free", () => {
+    assert.strictEqual(usageFreeAtMs(reading(0, 1)), nowMs - 60_000);
+    // Shown rounded, a window at 99 % can still be refused.
+    assert.isNull(usageFreeAtMs(reading(99, 1)));
+    assert.isNull(usageFreeAtMs(undefined));
+  });
+
+  it("resumes a stopped thread on the instance whose newer reading shows room", () => {
+    const first = run(1, "claudeAgent", "failed", { failure: limit });
+    const stopped = {
+      runs: [first],
+      noticedRunIds: new Set(["run-1"]),
+      stoppedRunIds: new Set(["run-1"]),
+    };
+    const full = new Map(chain.map((id) => [id, nowMs + 60_000]));
+    const otherFull = new Map([...full].filter(([id]) => id !== "claudeAgent"));
+    assert.isNull(providerFailoverDecision(input({ ...stopped, exhaustedUntil: full })));
+    // A reading from before the refusal says nothing.
+    const before = new Map([["claudeAgent", DateTime.toEpochMillis(first.completedAt!) - 1]]);
+    assert.isNull(
+      providerFailoverDecision(
+        input({ ...stopped, exhaustedUntil: otherFull, usageFreeAt: before }),
+      ),
+    );
+    const after = new Map([["claudeAgent", nowMs]]);
+    const decision = providerFailoverDecision(
+      input({ ...stopped, exhaustedUntil: otherFull, usageFreeAt: after }),
+    );
+    assert.strictEqual(decision?.type, "resume");
+    assert.strictEqual(decision?.type === "resume" ? decision.to : null, "claudeAgent");
+  });
 });
