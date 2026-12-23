@@ -3202,8 +3202,10 @@ export const layerWithOptions = (
             : {
                 resumeTurn: (input: ProviderAdapter.ProviderAdapterResumeTurnInput) =>
                   busyTurn(input, () =>
-                    withAgentAttribution(input).pipe(
-                      Effect.flatMap((turn) => runtime.resumeTurn!(turn)),
+                    Effect.all([agentFeedbackMode, withAgentAttribution(input)]).pipe(
+                      Effect.flatMap(([agentFeedback, turn]) =>
+                        runtime.resumeTurn!({ ...turn, agentFeedback }),
+                      ),
                       turnMetrics("resume", input.modelSelection.model),
                     ),
                   ),
@@ -3213,8 +3215,10 @@ export const layerWithOptions = (
             : {
                 compactThread: (input: ProviderAdapter.ProviderAdapterTurnInput) =>
                   busyTurn(input, () =>
-                    withAgentAttribution(input).pipe(
-                      Effect.flatMap((turn) => runtime.compactThread!(turn)),
+                    Effect.all([agentFeedbackMode, withAgentAttribution(input)]).pipe(
+                      Effect.flatMap(([agentFeedback, turn]) =>
+                        runtime.compactThread!({ ...turn, agentFeedback }),
+                      ),
                       turnMetrics("compact", input.modelSelection.model),
                     ),
                   ),

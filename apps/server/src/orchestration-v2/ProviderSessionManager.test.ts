@@ -459,6 +459,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     readonly hangSessionScopeClose?: boolean;
     readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
     readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterTurnInput>>;
+    readonly feedbackModes?: Array<string | undefined>;
     readonly prepareCompaction?: ProviderAdapter.ProviderAdapterSessionRuntime["prepareCompaction"];
     readonly interruptTurn?: Effect.Effect<void>;
     readonly beforeUnload?: Effect.Effect<void>;
@@ -476,7 +477,10 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
     (options.turnInputs === undefined
       ? Effect.void
       : Ref.update(options.turnInputs, (turns) => [...turns, turn])
-    ).pipe(Effect.andThen(options.startTurn ?? Effect.void));
+    ).pipe(
+      Effect.andThen(Effect.sync(() => options.feedbackModes?.push(turn.agentFeedback))),
+      Effect.andThen(options.startTurn ?? Effect.void),
+    );
   const countClose = Effect.addFinalizer(() =>
     Ref.update(state, (current) => ({
       ...current,
@@ -716,6 +720,7 @@ function layerTest(input: {
   readonly hangSessionScopeClose?: boolean;
   readonly startTurn?: Effect.Effect<void, ProviderAdapter.ProviderAdapterProtocolError>;
   readonly turnInputs?: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterTurnInput>>;
+  readonly feedbackModes?: Array<string | undefined>;
   readonly prepareCompaction?: ProviderAdapter.ProviderAdapterSessionRuntime["prepareCompaction"];
   readonly interruptTurn?: Effect.Effect<void>;
   readonly beforeUnload?: Effect.Effect<void>;
@@ -789,6 +794,7 @@ function layerTest(input: {
         : { hangSessionScopeClose: input.hangSessionScopeClose }),
       ...(input.startTurn === undefined ? {} : { startTurn: input.startTurn }),
       ...(input.turnInputs === undefined ? {} : { turnInputs: input.turnInputs }),
+      ...(input.feedbackModes === undefined ? {} : { feedbackModes: input.feedbackModes }),
       ...(input.prepareCompaction === undefined
         ? {}
         : { prepareCompaction: input.prepareCompaction }),
@@ -3525,4 +3531,65 @@ it.effect(
         );
       }).pipe(Effect.provide(layerTest({ state })), Effect.scoped);
     }),
+);
+
+it.effect("ProviderSessionManagerV2 sends the feedback mode with every turn it submits", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    const feedbackModes: Array<string | undefined> = [];
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-provider-session-manager-feedback-mode");
+      const providerSessionId = idAllocator.derive.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+      });
+      yield* eventSink.write({
+        events: [yield* makeThreadCreatedEvent({ idAllocator, threadId, now })],
+      });
+      const runtime = yield* manager.open({
+        threadId,
+        providerSessionId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+      const messageId = yield* idAllocator.allocate.message({ threadId, ordinal: 1 });
+      const turn = {
+        appThread: (yield* projectionStore.getThreadProjection(threadId)).thread,
+        threadId,
+        runId,
+        runOrdinal: 1,
+        providerTurnOrdinal: 1,
+        attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
+        rootNodeId: idAllocator.derive.rootNode({ runId }),
+        providerThread: makeProviderThread({ idAllocator, threadId, providerSessionId, now }),
+        modelSelection,
+        runtimePolicy,
+      };
+      const message = {
+        createdBy: "user",
+        creationSource: "web",
+        messageId,
+        text: "start",
+        attachments: [],
+      } as const;
+      yield* runtime.startTurn({ ...turn, message });
+      yield* runtime.resumeTurn!({ ...turn, messageId });
+      yield* runtime.compactThread!({ ...turn, message });
+      assert.deepEqual(feedbackModes, ["auto", "auto", "auto"]);
+    }).pipe(
+      Effect.provide(
+        layerTest({
+          state,
+          feedbackModes,
+          serverSettingsLayer: ServerSettings.layerTest({ agentFeedback: { mode: "auto" } }),
+        }),
+      ),
+      Effect.scoped,
+    );
+  }),
 );

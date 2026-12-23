@@ -193,6 +193,7 @@ it("keeps the ticking timer out of the alert that says a task waits on you", asy
           environmentId: EnvironmentId.make("test"),
           threadId: ThreadId.make("thread"),
           locale: "en",
+          runIsLive: false,
           tasks: [
             {
               taskId: "sign-in",
