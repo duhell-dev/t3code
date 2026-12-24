@@ -230,6 +230,16 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
         "'shared' (default): parent checkout. 'worktree': new prepared checkout from the parent commit, for a separate checkout or PR per child. Uncommitted edits stay out.",
     }),
   ),
+  // duhell: without these an agent that needs a certain base starts a top-level thread instead.
+  baseRef: Schema.optional(
+    GitRefName.annotate({
+      description: "Worktree only: start from this branch, tag or commit instead.",
+    }),
+  ),
+  branch: Schema.optional(GitRefName.annotate({ description: "Worktree only: new branch name." })),
+  startFromOrigin: Schema.optional(
+    Schema.Boolean.annotate({ description: "With `baseRef`, as in `t3_thread_launch`." }),
+  ),
   mode: Schema.optional(
     Schema.Literals(["async", "wait"]).annotate({
       description:
