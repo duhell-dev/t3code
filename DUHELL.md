@@ -90,13 +90,14 @@ Three pieces let a device reach every environment of a group without pairing cod
   Tailscale logins) offers this on its pairing page. Behind Tailscale Serve it checks the device with
   `tailscale whois`: an untagged node of an allowed login gets a one-minute pairing for that browser.
   The server's own node is always refused, since every local process reaches Serve from it; more
-  nodes can be refused with `T3CODE_TAILSCALE_SIGN_IN_REFUSE_NODES`.
+  nodes can be refused with `T3CODE_TAILSCALE_SIGN_IN_REFUSE_NODES`. On Linux it also refuses
+  connections another OS user opened to the port directly, since those could invent the headers.
 - **Device join.** The server setting `deviceJoinEnvironmentIds` lists linked environments a device
   signed in to this server joins by itself, each paired over this server's full-access link
   (`apps/web/src/state/deviceJoin.ts`). Only listed environments are joined, whatever else the
   server links to. An environment the user removes from a device is not joined again.
-- **Browser sessions renew.** A browser cookie session moves 30 days out when the page checks its
-  session, at most once a day, like a peer link in use. Revoking it still ends it.
+- **Browser sessions stay.** A browser cookie session lasts ten years and moves out again when the
+  page checks its session, at most once a day, like a peer link in use. Revoking it still ends it.
 
 ## File links to another environment
 

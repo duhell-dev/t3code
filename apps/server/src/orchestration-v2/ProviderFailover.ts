@@ -36,6 +36,9 @@ export const FAILOVER_AUTH_BACKOFF_MS = 30 * 60 * 1000;
 const FAILOVER_BILLING_BACKOFF_MS = 30 * 60 * 1000;
 export const FAILOVER_LIMIT_BACKOFF_MS = 5 * 60 * 60 * 1000;
 
+/** How long after the failure a move without its continuation is still finished. */
+const UNFINISHED_FAILOVER_MS = 24 * 60 * 60 * 1000;
+
 const CONTINUATION_MESSAGE_PREFIX = "failover-continue:";
 /** The continuation after a switch. It names the switch: the handoff carries the old failure. */
 export function failoverContinuationText(from: string, to: string, cause: FailoverCause): string {
@@ -166,6 +169,21 @@ export function exhaustedUntilMs(
 
 /** Claude's model-scoped weekly windows ("Weekly · Fable") have ids like `seven_day_fable`. */
 const CLAUDE_SCOPED_WINDOW = /^seven_day_(.+)$/;
+const CLAUDE_FAMILY_WINDOW = /^seven_day_(fable|opus|sonnet|haiku)(_|$)/;
+
+/** The windows that count for `model`: all of them, less Claude's for another model family. */
+function windowsForModel(
+  provider: Pick<ServerProvider, "driver" | "usageLimits">,
+  model: string | undefined,
+) {
+  const windows = provider.usageLimits?.windows ?? [];
+  if (provider.driver !== "claudeAgent" || model === undefined) return windows;
+  return windows.filter((window) => {
+    const scope = window.id.match(CLAUDE_SCOPED_WINDOW)?.[1];
+    // The family is the scope's first word ("opus_4" -> opus), so a new version still counts.
+    return scope === undefined || model.toLowerCase().includes(scope.split("_")[0]!);
+  });
+}
 
 /**
  * Until when the instance's own usage reading makes it unusable, in epoch ms, or null. A window at
@@ -180,15 +198,7 @@ export function usageExhaustedUntilMs(
 ): number | null {
   const limits = provider?.usageLimits;
   if (limits === undefined || limits.unavailable !== undefined) return null;
-  const windows =
-    provider!.driver === "claudeAgent"
-      ? limits.windows.filter((window) => {
-          const scope = window.id.match(CLAUDE_SCOPED_WINDOW)?.[1];
-          if (scope === undefined || model === undefined) return true;
-          // The family is the scope's first word ("opus_4" -> opus), so a new version still counts.
-          return model.toLowerCase().includes(scope.split("_")[0]!);
-        })
-      : limits.windows;
+  const windows = windowsForModel(provider!, model);
   const window = exhaustedUsageWindow(
     { ...provider, usageLimits: { ...limits, windows } } as ServerProvider,
     nowMs,
@@ -203,17 +213,24 @@ export function usageExhaustedUntilMs(
 const FREE_USAGE_PERCENT = 95;
 
 /**
- * When the instance's own usage reading last showed room in every window, in epoch ms, or null.
+ * When the instance's own usage reading last showed room in every window that counts for `model`,
+ * in epoch ms, or null.
  * A plan can reopen before the reset time a refused run reported (a reset granted early), so a
  * usage limit hit before this reading no longer blocks the instance.
  */
 export function usageFreeAtMs(
-  provider: Pick<ServerProvider, "usageLimits"> | undefined,
+  provider: Pick<ServerProvider, "driver" | "usageLimits"> | undefined,
+  model?: string,
 ): number | null {
   const limits = provider?.usageLimits;
   if (limits === undefined || limits.unavailable !== undefined) return null;
-  if (limits.windows.length === 0) return null;
-  if (limits.windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
+  // A scope that names no known family may cover this model too, so a full one is no room.
+  const counted = new Set(windowsForModel(provider!, model));
+  const windows = limits.windows.filter(
+    (window) => counted.has(window) || !CLAUDE_FAMILY_WINDOW.test(window.id),
+  );
+  if (windows.length === 0) return null;
+  if (windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
     return null;
   }
   const checkedMs = Date.parse(limits.checkedAt);
@@ -236,7 +253,14 @@ export function normalizeFailoverChain(chain: ReadonlyArray<unknown>): ReadonlyA
 
 export type FailoverRun = Pick<
   OrchestrationV2Run,
-  "id" | "ordinal" | "status" | "providerInstanceId" | "userMessageId" | "startedAt" | "completedAt"
+  | "id"
+  | "ordinal"
+  | "status"
+  | "queueHeld"
+  | "providerInstanceId"
+  | "userMessageId"
+  | "startedAt"
+  | "completedAt"
 > & {
   /** The run's latest root failure (latestRootProviderFailure). */
   readonly failure: OrchestrationV2ProviderFailure | null;
@@ -268,6 +292,8 @@ export interface FailoverInput {
   readonly noticedRunIds: ReadonlySet<string>;
   /** Run ids whose only notice is a stop: the thread waits there for a usable instance. */
   readonly stoppedRunIds?: ReadonlySet<string>;
+  /** Run ids whose switch or resume went through (its notice or accepted command says so). */
+  readonly movedRunIds?: ReadonlySet<string>;
   readonly health: ReadonlyMap<string, InstanceHealth>;
   /** Instance id -> epoch ms until which it is exhausted, from its failed runs. */
   readonly exhaustedUntil: ReadonlyMap<string, number>;
@@ -303,6 +329,14 @@ export type FailoverDecision =
       readonly cause: FailoverCause;
     }
   | {
+      /** The thread moved, but the server stopped or failed before it sent the continuation. */
+      readonly type: "continue";
+      readonly failedRunId: RunId;
+      readonly from: string;
+      readonly to: string;
+      readonly cause: FailoverCause;
+    }
+  | {
       readonly type: "return";
       readonly lastRunId: RunId;
       readonly from: string;
@@ -328,7 +362,7 @@ function isInstanceUsable(
   return true;
 }
 
-function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
+export function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
   let latest: FailoverRun | null = null;
   for (const run of runs) {
     if (run.status === "queued") continue;
@@ -337,6 +371,21 @@ function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
   }
   return latest;
 }
+
+const isActiveRun = (run: FailoverRun): boolean =>
+  run.status === "preparing" ||
+  run.status === "starting" ||
+  run.status === "running" ||
+  run.status === "waiting";
+
+/**
+ * A queued run the orchestrator will start or hold on its own. A held one waits for the user, and
+ * one behind a usage limit waits for the reset, so neither may keep a failover from happening.
+ */
+const isStartingSoon = (run: FailoverRun, latest: FailoverRun): boolean =>
+  run.status === "queued" &&
+  run.queueHeld !== true &&
+  !(latest.status === "failed" && latest.failure?.class === "usage_limit");
 
 /** The runs of one failover streak, newest first: `run` and every failed run it continued. */
 function failoverStreak(
@@ -362,26 +411,31 @@ function failoverStreak(
 export function providerFailoverDecision(input: FailoverInput): FailoverDecision | null {
   const chain = normalizeFailoverChain(input.chain);
   if (chain.length < 2 || input.blocked) return null;
-  // Never mid-run: a run that still owns the thread's provider turn, or one waiting to start.
-  if (
-    input.runs.some(
-      (run) =>
-        run.status === "queued" ||
-        run.status === "preparing" ||
-        run.status === "starting" ||
-        run.status === "running" ||
-        run.status === "waiting",
-    )
-  )
-    return null;
   const latest = latestExecuted(input.runs);
   if (latest === null) return null;
+  // Never mid-run: a run that still owns the thread's provider turn, or one about to start.
+  if (input.runs.some((run) => isActiveRun(run) || isStartingSoon(run, latest))) return null;
   const byId = new Map(input.runs.map((run) => [run.id as string, run]));
 
   if (latest.status === "failed") {
     // An interrupted run has status "interrupted" and never reaches this branch.
     const cause = failoverCause(latest.failure);
     if (cause === null) return null;
+    if (input.movedRunIds?.has(latest.id) === true) {
+      const failedAtMs =
+        latest.completedAt === null ? 0 : DateTime.toEpochMillis(latest.completedAt);
+      const continued = input.runs.some(
+        (run) => failoverContinuedRunId(input.threadId, run.userMessageId) === latest.id,
+      );
+      if (continued || input.nowMs - failedAtMs > UNFINISHED_FAILOVER_MS) return null;
+      return {
+        type: "continue",
+        failedRunId: latest.id,
+        from: latest.providerInstanceId,
+        to: input.threadInstanceId,
+        cause,
+      };
+    }
     // Someone already moved the thread after the failure; leave it alone.
     if (latest.providerInstanceId !== input.threadInstanceId) return null;
     if (!chain.includes(latest.providerInstanceId)) return null;

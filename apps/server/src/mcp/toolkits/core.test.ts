@@ -800,6 +800,100 @@ it.effect(
   },
 );
 
+it.effect(
+  "the latest scheduled provider change wins and waits out background work after the turn",
+  () => {
+    const switches: Array<unknown> = [];
+    let busy = true;
+    let backgroundWork = true;
+    const released = Deferred.makeUnsafe<void>();
+    const busyThread = ThreadId.make("twice-configured-thread");
+    const configure = (instanceId: string) =>
+      Effect.flatMap(McpServer.McpServer, (server) =>
+        server
+          .callTool({
+            name: "t3_thread_configure",
+            arguments: {
+              threadId: busyThread,
+              modelSelection: { instanceId, model: "claude-opus-5-5" },
+            },
+          })
+          .pipe(
+            Effect.provideService(
+              McpInvocationContext.McpInvocationContext,
+              clientScope("full-access"),
+            ),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          ),
+      );
+    return Effect.gen(function* () {
+      expect((yield* configure("claude-second")).structuredContent).toMatchObject({
+        deferred: true,
+      });
+      expect((yield* configure("codex")).structuredContent).toMatchObject({ deferred: true });
+
+      busy = false;
+      yield* Deferred.succeed(released, undefined);
+      yield* Effect.promise(() => vi.waitFor(() => expect(switches).toEqual(["codex refused"])));
+
+      backgroundWork = false;
+      yield* TestClock.adjust("10 seconds");
+      yield* Effect.promise(() =>
+        vi.waitFor(() => expect(switches).toEqual(["codex refused", "codex"])),
+      );
+    }).pipe(
+      Effect.provide(
+        layerThreadServer({
+          providers: configurableProviders,
+          wrapThreads: () => ({
+            getThreadShell: () =>
+              Effect.succeed({ id: busyThread, projectId: "project", deletedAt: null } as never),
+            getProjectThreadRecords: () =>
+              Effect.sync(
+                () =>
+                  ({
+                    thread: {
+                      id: busyThread,
+                      projectId: "project",
+                      providerInstanceId: "claude",
+                      modelSelection: { instanceId: "claude", model: "claude-opus-5-5" },
+                      runtimeMode: "full-access",
+                      interactionMode: "default",
+                      deletedAt: null,
+                    },
+                    runs: [
+                      { id: "run-active", status: busy ? "running" : "completed", ordinal: 1 },
+                    ],
+                    messages: [],
+                  }) as never,
+              ),
+            waitForThread: () =>
+              Deferred.await(released).pipe(
+                Effect.as({ threadId: busyThread, run: null, timedOut: false }),
+              ),
+            dispatch: (command) =>
+              Effect.suspend(() => {
+                const target =
+                  "modelSelection" in command ? command.modelSelection?.instanceId : command.type;
+                switches.push(backgroundWork ? `${target} refused` : target);
+                return backgroundWork
+                  ? Effect.fail(
+                      new OrchestratorDispatchError({
+                        commandId: command.commandId,
+                        commandType: command.type,
+                        cause:
+                          "The current session is still running background agents or commands, and this change would end them.",
+                      }),
+                    )
+                  : Effect.succeed({ sequence: 1 } as never);
+              }),
+          }),
+        }),
+      ),
+    );
+  },
+);
+
 it.effect("only a full-access client may change a thread's own agent mode", () => {
   const agentThreadId = ThreadId.make("agent-thread");
   const picks: Array<unknown> = [];

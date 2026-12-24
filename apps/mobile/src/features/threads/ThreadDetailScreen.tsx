@@ -845,7 +845,10 @@ function ThreadDetailBody(
     };
     const result =
       action === "stop"
-        ? await interruptThreadTurn(target)
+        ? await interruptThreadTurn({
+            ...target,
+            input: { ...target.input, stopDelegatedTasks: true },
+          })
         : action === "wake"
           ? await unsnoozeThread({ ...target, input: { ...target.input, reason: "user" } })
           : action === "unsettle"

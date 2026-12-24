@@ -1087,6 +1087,30 @@ describe("V2 environment commands", () => {
     }).pipe(Effect.provide(layerTestRandom)),
   );
 
+  it.effect("stops the delegated tasks too when asked to stop everything", () =>
+    Effect.gen(function* () {
+      const commands: OrchestrationV2Command[] = [];
+      const supervisor = yield* makeSupervisor({
+        commands,
+        projects: [],
+        advertiseThreadStop: true,
+      });
+      yield* interruptThreadTurn({
+        commandId: CommandId.make("stop-all"),
+        threadId: v2ThreadId,
+        stopDelegatedTasks: true,
+      }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+      expect(commands).toEqual([
+        {
+          type: "thread.stop",
+          commandId: "stop-all",
+          threadId: v2ThreadId,
+          stopDelegatedTasks: true,
+        },
+      ]);
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
   it.effect(
     "uses targeted projection field reads for stop, interrupt, revert, and worktree launch",
     () =>

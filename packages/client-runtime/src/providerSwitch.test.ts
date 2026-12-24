@@ -84,6 +84,33 @@ describe("foldProviderSwitchItems", () => {
     });
   });
 
+  it("keeps the notice row while later text streams, and replaces it when a handoff arrives", () => {
+    const failed = [
+      item({ id: "error", runId: "r1", type: "error", status: "failed", failure: creditFailure }),
+      notice("r1", "provider-failover"),
+      handoff("switch", "r2", "Provider handoff"),
+    ];
+    const streaming = (text: string) =>
+      foldProviderSwitchItems([
+        ...failed,
+        item({ id: "work", runId: "r2", type: "assistant_message", text }),
+      ])[0]!;
+    // The timeline caches rows by identity, so a new object here rebuilds everything after it.
+    const row = streaming("Work");
+    expect(streaming("Working")).toBe(row);
+
+    const late = foldProviderSwitchItems([
+      ...failed,
+      handoff("late", "r2", "Provider handoff"),
+    ])[0]!;
+    expect(late.item).not.toBe(row.item);
+    expect(providerSwitchDetail(late.item)?.handoffs.map(({ id }) => id)).toEqual([
+      "switch",
+      "late",
+    ]);
+    expect(providerSwitchDetail(row.item)?.handoffs.map(({ id }) => id)).toEqual(["switch"]);
+  });
+
   it("drops a recovery handoff beside a switch handoff without any failover", () => {
     const rows = [
       handoff("recovered", "r2", "Recovered context"),

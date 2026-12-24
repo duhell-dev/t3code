@@ -28,7 +28,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 
 export interface CompactionDeferralPorts {
   readonly dispatch: Orchestrator.OrchestratorV2Shape["dispatch"];
-  readonly domainEvents: Orchestrator.OrchestratorV2Shape["streamDomainEvents"];
+  readonly domainEvents: ReturnType<Orchestrator.OrchestratorV2Shape["streamReactorEvents"]>;
   readonly projections: Pick<
     ProjectionStore.ProjectionStoreV2Shape,
     "getThread" | "findThread" | "getThreadRecords"
@@ -46,7 +46,7 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   return makeWith({
     dispatch: orchestrator.dispatch,
-    domainEvents: orchestrator.streamDomainEvents,
+    domainEvents: orchestrator.streamReactorEvents("lifecycle"),
     projections: yield* ProjectionStore.ProjectionStoreV2,
     waitingThreadIds: sql<{ readonly threadId: string }>`
       SELECT thread_id AS "threadId" FROM orchestration_v2_projection_threads

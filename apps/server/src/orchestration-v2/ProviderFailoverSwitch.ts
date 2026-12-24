@@ -40,6 +40,10 @@ const rejectionText = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
+/** Whether a selection change was refused only because background work still runs. */
+export const isBackgroundWorkRefusal = (error: unknown): boolean =>
+  BACKGROUND_WORK_REJECTION.test(rejectionText(error));
+
 export const makeSwitchAttempts = () => {
   // Key (signal and failed run) -> the waiting switch. In memory: after a restart the next
   // attempt starts a new wait under a new command id.
@@ -59,7 +63,7 @@ export const makeSwitchAttempts = () => {
       return { type: "switched" };
     }
     const reason = rejectionText(result.failure);
-    if (!BACKGROUND_WORK_REJECTION.test(reason)) {
+    if (!isBackgroundWorkRefusal(result.failure)) {
       waiting.delete(input.key);
       return { type: "failed", reason };
     }

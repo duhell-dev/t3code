@@ -9389,10 +9389,52 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
       yield* errorItem(threadId, "billing_error");
       yield* errorItem(otherThreadId, "api_error_529");
+      const movedThreadId = yield* addRolledBackRecoveryCandidate("failover-moved");
+      const movedRun = (yield* store.getThreadProjection(movedThreadId)).runs[0]!;
+      const continuationId = MessageId.make(`failover-continue:${movedThreadId}:run-1`);
+      yield* store.apply({
+        id: EventId.make("event:failover:continuation"),
+        type: "message.updated",
+        threadId: movedThreadId,
+        occurredAt: now,
+        payload: makeMessage(movedThreadId, continuationId, now, { role: "user" }),
+      });
+      yield* store.apply({
+        id: EventId.make("event:failover:continuation-run"),
+        type: "run.updated",
+        threadId: movedThreadId,
+        runId: movedRun.id,
+        occurredAt: now,
+        payload: { ...movedRun, userMessageId: continuationId, requestedAt: now },
+      });
       const since = DateTime.makeUnsafe(DateTime.toEpochMillis(now) - 60_000);
-      const ids = yield* store.getProviderFailoverThreadIds(since);
+      const trace = traceSqlStatements();
+      const ids = yield* store
+        .getProviderFailoverThreadIds(since)
+        .pipe(Effect.withTracer(trace.tracer));
       assert.include(ids, threadId);
+      assert.include(ids, movedThreadId);
       assert.notInclude(ids, otherThreadId);
+      // Runs on nearly every run event: neither every item nor every run may be read.
+      const sql = yield* SqlClient.SqlClient;
+      const query = trace.statements.find((statement) => statement.includes("failure.thread_id"))!;
+      const plan = (yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${query}`,
+        query
+          .split("?")
+          .slice(1)
+          .map(() => DateTime.formatIso(since)),
+      )).map((row) => row.detail);
+      assert.isTrue(
+        plan.some((step) =>
+          step.includes("orchestration_v2_projection_turn_items_failed_error_idx"),
+        ),
+        plan.join("\n"),
+      );
+      assert.isTrue(
+        plan.some((step) => step.startsWith("SEARCH hop USING")),
+        plan.join("\n"),
+      );
       const later = DateTime.makeUnsafe(DateTime.toEpochMillis(now) + 60_000);
       assert.notInclude(yield* store.getProviderFailoverThreadIds(later), threadId);
     }),
