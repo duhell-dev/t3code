@@ -50,6 +50,38 @@ store, chat view, message timeline, sidebar, ws) are where every sync conflict c
 - What is useful to everyone is offered upstream as a pull request. A pull request carries no
   machine, person or account names, hostnames, paths or IDs from the fork's own setup.
 
+## Where upstream overlaps
+
+Read against upstream's source, not its commit titles. Each of these stays because upstream covers
+only part of it; check the entry again when upstream changes that part.
+
+- **Resuming on the same account.** Upstream's `autoResumeLimitedThreads` resumes a thread only
+  after a usage limit with a known reset time, and only when that setting is on. Failover also
+  resumes after a new sign-in, paid credit, or a plan that reopened early; the same-account case is
+  one branch of that decision, so switching would save almost nothing and stop the resume for
+  everyone who set only `providerFailoverChain`.
+- **Refused limit reads.** Upstream keeps the last good reading after a refused probe and reads at
+  start. It has no read throttle shared by all instances of an account, no limits for setup tokens
+  and no age next to an old reading; dropping `usageReadThrottle` and `claudeUsageAccounts` would
+  bring the refused reads back.
+- **One entry per account.** Upstream merges accounts across environments by e-mail, workspace and
+  credential. It does not join a login without an e-mail (a setup token) to the signed-in account of
+  the same organization, so that account would show twice.
+- **Stop.** Upstream's Stop also ends the tasks a thread delegated. Here they keep running and
+  still wake the thread, and "Stop all" ends them; switching changes what the button does.
+- **Collecting completions.** Upstream batches notifications only while a thread is busy.
+  `agentInputQuietSeconds` also holds them for an idle thread; without it each completion starts a
+  run of its own.
+- **Kept repositories.** Upstream keeps added repositories for the session of one client. Here the
+  thread stores them on the server; switching would drop the ones already saved.
+- **Release highlights.** Upstream shows its release notes in the update popover, from its own
+  releases. The fork's releases carry other versions and highlights, so the reader stays.
+- **Provider tools for agents.** `orchestrator_capabilities` with an `environmentId` and
+  `t3_thread_list` answer part of `t3_inventory` and `t3_provider_activity`. Limits per account and
+  what runs on each provider would take several calls and more context.
+- **Agent credits.** Upstream strips credit lines only when it merges a pull request. Here the
+  setting also keeps them out of new commits.
+
 ## Updating servers
 
 Agents and scripts do not roll out releases on their own: no update plan, no `t3 update`, no
