@@ -107,7 +107,7 @@ const makeSweep = Effect.gen(function* () {
   const switched = yield* makeSwitchReceipts;
   const continues = new Map<string, { readonly attempts: number; readonly retryAtMs: number }>();
   yield* forkParked(
-    Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
+    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
       affectsFailover(event) ||
       // Background work ending shows on the provider thread; a waiting switch retries then.
       (event.type === "provider-thread.updated" && switches.nudge(event.threadId))

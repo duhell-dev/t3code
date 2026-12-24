@@ -18,6 +18,7 @@ import {
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import * as CompactionDeferralService from "./CompactionDeferralService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -230,6 +231,29 @@ describe("ProviderFailoverWorker", () => {
           turnItems.flatMap((item) => (item.type === "system_notice" ? [item.title] : [])),
           ["Provider failover stopped"],
         );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  // The full stream carries every streamed text piece to each reader that only looks at runs.
+  it.effect("the fork's background readers skip streaming progress", () =>
+    Effect.gen(function* () {
+      const { base } = yield* harness();
+      yield* Effect.gen(function* () {
+        const real = yield* Orchestrator.OrchestratorV2;
+        const reads: Array<string> = [];
+        const observed = Orchestrator.OrchestratorV2.of({
+          ...real,
+          streamReactorEvents: (reactor, afterSequence) => {
+            reads.push(reactor);
+            return real.streamReactorEvents(reactor, afterSequence);
+          },
+        });
+        yield* start().pipe(Effect.provideService(Orchestrator.OrchestratorV2, observed));
+        yield* CompactionDeferralService.make.pipe(
+          Effect.provideService(Orchestrator.OrchestratorV2, observed),
+        );
+        assert.deepEqual(reads, ["withTurnItems", "lifecycle"]);
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
