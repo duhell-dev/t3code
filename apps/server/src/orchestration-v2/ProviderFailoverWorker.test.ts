@@ -30,9 +30,19 @@ const driver = ProviderDriverKind.make("claudeAgent");
 const planA = ProviderInstanceId.make("planA");
 const planB = ProviderInstanceId.make("planB");
 const model = "claude-test";
-const threadId = ThreadId.make("thread:failover-worker");
+const failedThreadId = ThreadId.make("thread:failover-worker");
+const threadId = failedThreadId;
 const projectId = makeThread(threadId, DateTime.makeUnsafe(0)).projectId;
-const failedRunId = RunId.make("run:failover-worker");
+const failedRunId = RunId.make(`run:${failedThreadId}`);
+
+/** Read long after every failure here: only Fable's own weekly window is full. */
+const fableFull: NonNullable<ServerProvider["usageLimits"]> = {
+  checkedAt: "2026-10-25T00:00:00.000Z",
+  windows: [
+    { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 40 },
+    { id: "seven_day_fable", kind: "weekly", label: "Weekly · Fable", usedPercent: 100 },
+  ],
+};
 
 const provider = (instanceId: ProviderInstanceId): ServerProvider => ({
   instanceId,
@@ -46,6 +56,7 @@ const provider = (instanceId: ProviderInstanceId): ServerProvider => ({
   models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
   slashCommands: [],
   skills: [],
+  ...(instanceId === planB ? { usageLimits: fableFull } : {}),
 });
 
 type Dispatch = ThreadManagement.ThreadManagementServiceShape["dispatch"];
@@ -119,24 +130,32 @@ const start = Effect.fn("startFailoverWorker")(function* (
   return Effect.suspend(() => sweep);
 });
 
-const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (cwd: string) {
+const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (
+  cwd: string,
+  threadId = failedThreadId,
+  modelSelection = { instanceId: planA, model },
+) {
+  const failedRunId = RunId.make(`run:${threadId}`);
   const sink = yield* EventSink.EventSinkV2;
   const now = yield* DateTime.now;
-  const modelSelection = { instanceId: planA, model };
-  const rootNodeId = NodeId.make("node:failover-worker");
+  const rootNodeId = NodeId.make(`node:${threadId}`);
   yield* sink.write({
     events: [
       threadCreatedEvent(
-        "event:failover-worker:thread",
-        makeThread(threadId, now, { providerInstanceId: planA, modelSelection, worktreePath: cwd }),
+        `event:${threadId}:created`,
+        makeThread(threadId, now, {
+          providerInstanceId: modelSelection.instanceId,
+          modelSelection,
+          worktreePath: cwd,
+        }),
         now,
       ),
       runEvent(
-        "event:failover-worker:run",
+        `event:${threadId}:run`,
         "run.created",
         makeRun(threadId, failedRunId, now, {
           status: "failed",
-          providerInstanceId: planA,
+          providerInstanceId: modelSelection.instanceId,
           modelSelection,
           rootNodeId,
           completedAt: now,
@@ -144,9 +163,9 @@ const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (cwd: string)
         now,
       ),
       turnItemUpdatedEvent(
-        "event:failover-worker:error",
+        `event:${threadId}:error`,
         {
-          id: TurnItemId.make("item:failover-worker:error"),
+          id: TurnItemId.make(`item:${threadId}:error`),
           threadId,
           runId: failedRunId,
           nodeId: rootNodeId,
@@ -231,6 +250,24 @@ describe("ProviderFailoverWorker", () => {
           turnItems.flatMap((item) => (item.type === "system_notice" ? [item.title] : [])),
           ["Provider failover stopped"],
         );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a limit on one model family leaves the account open for the others", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness();
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* seedLimitedThread(cwd, ThreadId.make("thread:failover-fable"), {
+          instanceId: planB,
+          model: "claude-fable-5-2",
+        });
+        yield* seedLimitedThread(cwd, threadId, { instanceId: planA, model: "claude-opus-5-6" });
+        const sweep = yield* start();
+        yield* sweep;
+        const { thread } = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(thread.providerInstanceId, planB);
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );

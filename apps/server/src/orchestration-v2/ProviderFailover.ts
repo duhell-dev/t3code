@@ -169,6 +169,21 @@ export function exhaustedUntilMs(
 
 /** Claude's model-scoped weekly windows ("Weekly · Fable") have ids like `seven_day_fable`. */
 const CLAUDE_SCOPED_WINDOW = /^seven_day_(.+)$/;
+const CLAUDE_FAMILY_WINDOW = /^seven_day_(fable|opus|sonnet|haiku)(_|$)/;
+
+/** The windows that count for `model`: all of them, less Claude's for another model family. */
+function windowsForModel(
+  provider: Pick<ServerProvider, "driver" | "usageLimits">,
+  model: string | undefined,
+) {
+  const windows = provider.usageLimits?.windows ?? [];
+  if (provider.driver !== "claudeAgent" || model === undefined) return windows;
+  return windows.filter((window) => {
+    const scope = window.id.match(CLAUDE_SCOPED_WINDOW)?.[1];
+    // The family is the scope's first word ("opus_4" -> opus), so a new version still counts.
+    return scope === undefined || model.toLowerCase().includes(scope.split("_")[0]!);
+  });
+}
 
 /**
  * Until when the instance's own usage reading makes it unusable, in epoch ms, or null. A window at
@@ -183,15 +198,7 @@ export function usageExhaustedUntilMs(
 ): number | null {
   const limits = provider?.usageLimits;
   if (limits === undefined || limits.unavailable !== undefined) return null;
-  const windows =
-    provider!.driver === "claudeAgent"
-      ? limits.windows.filter((window) => {
-          const scope = window.id.match(CLAUDE_SCOPED_WINDOW)?.[1];
-          if (scope === undefined || model === undefined) return true;
-          // The family is the scope's first word ("opus_4" -> opus), so a new version still counts.
-          return model.toLowerCase().includes(scope.split("_")[0]!);
-        })
-      : limits.windows;
+  const windows = windowsForModel(provider!, model);
   const window = exhaustedUsageWindow(
     { ...provider, usageLimits: { ...limits, windows } } as ServerProvider,
     nowMs,
@@ -206,17 +213,24 @@ export function usageExhaustedUntilMs(
 const FREE_USAGE_PERCENT = 95;
 
 /**
- * When the instance's own usage reading last showed room in every window, in epoch ms, or null.
+ * When the instance's own usage reading last showed room in every window that counts for `model`,
+ * in epoch ms, or null.
  * A plan can reopen before the reset time a refused run reported (a reset granted early), so a
  * usage limit hit before this reading no longer blocks the instance.
  */
 export function usageFreeAtMs(
-  provider: Pick<ServerProvider, "usageLimits"> | undefined,
+  provider: Pick<ServerProvider, "driver" | "usageLimits"> | undefined,
+  model?: string,
 ): number | null {
   const limits = provider?.usageLimits;
   if (limits === undefined || limits.unavailable !== undefined) return null;
-  if (limits.windows.length === 0) return null;
-  if (limits.windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
+  // A scope that names no known family may cover this model too, so a full one is no room.
+  const counted = new Set(windowsForModel(provider!, model));
+  const windows = limits.windows.filter(
+    (window) => counted.has(window) || !CLAUDE_FAMILY_WINDOW.test(window.id),
+  );
+  if (windows.length === 0) return null;
+  if (windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
     return null;
   }
   const checkedMs = Date.parse(limits.checkedAt);

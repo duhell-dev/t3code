@@ -82,10 +82,13 @@ const affectsFailover = (event: OrchestrationV2DomainEvent) =>
   event.type === "runtime-request.updated" ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
 
-function readUsageFreeAt(providers: Iterable<ServerProvider>): ReadonlyMap<string, number> {
+function readUsageFreeAt(
+  providers: Iterable<ServerProvider>,
+  model?: string,
+): ReadonlyMap<string, number> {
   const usageFreeAt = new Map<string, number>();
   for (const provider of providers) {
-    const freeAtMs = usageFreeAtMs(provider);
+    const freeAtMs = usageFreeAtMs(provider, model);
     if (freeAtMs !== null) usageFreeAt.set(provider.instanceId, freeAtMs);
   }
   return usageFreeAt;
@@ -103,6 +106,8 @@ const makeSweep = Effect.gen(function* () {
   // Instance id -> its longest-lasting failure. Kept across sweeps so a thread that already moved on still tells
   // the others; rebuilt from failed runs after a restart.
   const exhaustions = new Map<string, RunExhaustion>();
+  // Models of the threads the last sweep looked at: a limit on one model family leaves room for them.
+  let models: ReadonlySet<string | undefined> = new Set();
   const switches = makeSwitchAttempts();
   const switched = yield* makeSwitchReceipts;
   const continues = new Map<string, { readonly attempts: number; readonly retryAtMs: number }>();
@@ -119,10 +124,11 @@ const makeSweep = Effect.gen(function* () {
   // A plan that reopened early shows only in a new usage reading, never as a thread event.
   yield* forkParked(
     Stream.runForEach(providerRegistry.streamChanges, (providers) => {
-      const usageFreeAt = readUsageFreeAt(providers);
-      return [...exhaustions.values()].some((entry) => isLimitLifted(entry, usageFreeAt))
-        ? due.invalidate
-        : Effect.void;
+      const lifted = [undefined, ...models].some((model) => {
+        const usageFreeAt = readUsageFreeAt(providers, model);
+        return [...exhaustions.values()].some((entry) => isLimitLifted(entry, usageFreeAt));
+      });
+      return lifted ? due.invalidate : Effect.void;
     }),
   );
 
@@ -530,9 +536,7 @@ const makeSweep = Effect.gen(function* () {
         waitNoticedRunIds,
       });
     }
-    const exhaustedUntil = new Map(
-      [...exhaustions].map(([instanceId, { untilMs }]) => [instanceId, untilMs] as const),
-    );
+    models = new Set(states.map((state) => state.modelSelection.model));
     let acted = false;
     let wakeAt = Infinity;
     const switchKeys = new Set<string>();
@@ -545,6 +549,14 @@ const makeSweep = Effect.gen(function* () {
         usageExhaustedUntil.set(id, until);
         if (until > nowMs && until < wakeAt) wakeAt = until;
       }
+      const usageFreeAtForModel = readUsageFreeAt(providers.values(), state.modelSelection.model);
+      const exhaustedUntil = new Map(
+        [...exhaustions].flatMap(([instanceId, exhaustion]) =>
+          isLimitLifted(exhaustion, usageFreeAtForModel)
+            ? []
+            : [[instanceId, exhaustion.untilMs] as const],
+        ),
+      );
       const decision = providerFailoverDecision({
         chain,
         threadId: state.threadId,
@@ -571,7 +583,7 @@ const makeSweep = Effect.gen(function* () {
           ]),
         ),
         exhaustedUntil,
-        usageFreeAt,
+        usageFreeAt: usageFreeAtForModel,
         usageExhaustedUntil,
         nowMs,
         allowPaid: preferences.providerFailoverAllowPaid,
