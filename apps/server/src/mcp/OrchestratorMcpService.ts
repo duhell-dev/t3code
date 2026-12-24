@@ -1194,6 +1194,9 @@ function listItemFromShell(
     status: threadStatus(shell),
     latestRunId: shell.latestRunId,
     providerInstanceId: shell.modelSelection.instanceId,
+    ...(shell.backupProviderInstanceId == null
+      ? {}
+      : { backupProviderInstanceId: shell.backupProviderInstanceId }),
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
@@ -1323,6 +1326,9 @@ function threadDetail(
     latestRunId: shell.latestRunId,
     activeRunId: detailActiveRunId(shell, projection),
     providerInstanceId: projection.thread.modelSelection.instanceId,
+    ...(projection.thread.backupProviderInstanceId == null
+      ? {}
+      : { backupProviderInstanceId: projection.thread.backupProviderInstanceId }),
     model: projection.thread.modelSelection.model,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,

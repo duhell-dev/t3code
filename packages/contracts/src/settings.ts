@@ -1698,23 +1698,8 @@ export const ServerSettings = Schema.Struct({
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
-   * duHell fork: ordered provider instance ids. A run that fails on one of them because its
-   * account is unusable (usage limit, signed out, API credit used up) moves its thread to the
-   * next usable one and continues. Empty (default) turns failover off. Bad entries drop alone.
-   */
-  providerFailoverChain: Schema.Array(Schema.Unknown).pipe(
-    Schema.decodeTo(
-      Schema.Array(Schema.String),
-      SchemaTransformation.transform<ReadonlyArray<string>, ReadonlyArray<unknown>>({
-        decode: (values) => values.filter((value) => typeof value === "string"),
-        encode: (values) => values,
-      }),
-    ),
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
-  /**
-   * duHell fork: failover may move a thread to a paid API account (API key, Bedrock, Vertex) in the
-   * chain only when this is on. Off (default), such accounts are skipped.
+   * duHell fork: a paid API account (API key, Bedrock, Vertex) may be a thread's backup only when
+   * this is on. Off (default), such accounts are neither picked nor accepted as a backup.
    */
   providerFailoverAllowPaid: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   snoozePresets: SnoozePresetSettings.pipe(
@@ -2530,7 +2515,6 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
-  providerFailoverChain: Schema.optionalKey(Schema.Array(Schema.String)),
   providerFailoverAllowPaid: Schema.optionalKey(Schema.Boolean),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),

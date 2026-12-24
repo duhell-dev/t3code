@@ -273,6 +273,8 @@ import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
+import { withAccountChange } from "./ThreadBackup.ts";
+import { failoverMessage, makeThreadFailoverCommands } from "./ThreadFailoverCommands.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
@@ -846,6 +848,9 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.compaction-deferral.set":
     case "thread.repository-pin.set":
     case "thread.compaction-deferral.advance":
+    case "thread.backup.set":
+    case "thread.backup.request-switch":
+    case "thread.failover":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -3909,12 +3914,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   threadId,
                   providerInstanceId: queuedRun.providerInstanceId,
                   occurredAt: now,
-                  payload: {
+                  payload: withAccountChange(projection.thread, {
                     ...projection.thread,
                     providerInstanceId: queuedRun.providerInstanceId,
                     modelSelection: queuedRun.modelSelection,
                     updatedAt: now,
-                  },
+                  }),
                 },
               ]
             : []),
@@ -5504,7 +5509,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
-    origin: "direct" | "side-chat" | "auto-settle" = "direct",
+    origin: "direct" | "side-chat" | "auto-settle" | "failover" = "direct",
   ) {
     const thread = yield* projectionStore.getThread(command.threadId).pipe(
       Effect.mapError(
@@ -6074,7 +6079,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           omitSettledSubagentRecords: true,
         })
         .pipe(mapDispatchError(command));
-      for (const session of liveSessions) {
+      // A failover never waits: its account refuses work, and the agent hears what ended.
+      for (const session of origin === "failover" ? [] : liveSessions) {
         if (yield* sessionHasBackgroundWork(session, providerThreads)) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -6848,12 +6854,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
         case "thread.model-selection.set":
         case "provider.switch":
-          return {
+          return withAccountChange(thread, {
             ...thread,
             providerInstanceId: command.modelSelection.instanceId,
             modelSelection: command.modelSelection,
             updatedAt: now,
-          };
+          });
       }
     })();
     if (command.type === "thread.pull-request-watch.checks-reopen") {
@@ -7261,6 +7267,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
+  });
+
+  const failoverCommands = makeThreadFailoverCommands({
+    projectionStore,
+    ids: idAllocator,
+    refuse: (command, cause) =>
+      new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause,
+      }),
+    mapError: mapDispatchError,
+    emit,
+    pendingThread: (threadId, events) =>
+      Effect.map(getProjectionWithPendingEvents(threadId, events), ({ thread }) => thread),
   });
 
   const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(
@@ -8212,12 +8233,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           providerInstanceId: input.modelSelection.instanceId,
           occurredAt: now,
-          payload: {
+          payload: withAccountChange(input.projection.thread, {
             ...input.projection.thread,
             providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             updatedAt: now,
-          },
+          }),
         });
       }
       // User steers unblock a waiting `request_secret` call; background wakes and scheduled runs leave the card open.
@@ -8559,12 +8580,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         providerInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
-        payload: {
+        payload: withAccountChange(input.projection.thread, {
           ...input.projection.thread,
           providerInstanceId: input.modelSelection.instanceId,
           modelSelection: input.modelSelection,
           updatedAt: now,
-        },
+        }),
       });
     }
     if (requiresProviderThreadHandoff || requiresProviderSessionRestart) {
@@ -10291,12 +10312,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         providerInstanceId: modelSelection.instanceId,
         occurredAt: now,
-        payload: {
+        payload: withAccountChange(projection.thread, {
           ...projection.thread,
           providerInstanceId: modelSelection.instanceId,
           modelSelection,
           updatedAt: now,
-        },
+        }),
       });
     }
     if (
@@ -19534,6 +19555,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         break;
       }
+      case "thread.backup.set":
+        yield* failoverCommands.setBackup(command, events);
+        break;
+      case "thread.backup.request-switch":
+        yield* failoverCommands.requestSwitch(command, events);
+        break;
+      case "thread.failover": {
+        const thread = yield* refuseNativeSubagentMessage(command);
+        yield* refuseMovedThread(command, thread.handoff);
+        cancelUnsettledEffects = yield* failoverCommands.failover(command, events, {
+          switchAccount: (modelSelection) =>
+            dispatchThreadMutation(
+              { ...command, type: "provider.switch", modelSelection },
+              events,
+              effects,
+              "failover",
+            ),
+          send: (message) => dispatchMessage(message, events, effects),
+        });
+        break;
+      }
       case "thread.pull-request-watch.checks-reopen":
         yield* dispatchThreadMutation(command, events, effects);
         break;
@@ -20483,7 +20525,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Taken before the lineage read, so a message whose read yields keeps its
     // place ahead of later messages to the same thread.
     const message =
-      command.type === "thread.metadata.update" ? metadataUpdateContinuation(command) : command;
+      command.type === "thread.metadata.update"
+        ? metadataUpdateContinuation(command)
+        : command.type === "thread.failover"
+          ? failoverMessage(command)
+          : command;
     if (message?.type === "message.dispatch")
       return yield* messageIntake.withLock(
         message.threadId,

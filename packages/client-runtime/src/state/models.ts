@@ -260,6 +260,8 @@ export interface EnvironmentThreadShell {
     | import("@t3tools/contracts/orchestrationV2").OrchestrationV2LimitRecovery
     | null;
   readonly pinnedAt: string | null;
+  /** duHell fork: the account the thread moves to when its own is unusable. */
+  readonly backupProviderInstanceId?: ProviderInstanceId | null;
   readonly autoSettleDisabledAt?: string | null;
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
@@ -452,6 +454,9 @@ export function presentThreadShell(
     snoozedAt: nullableIso(thread.snoozedAt ?? null),
     limitRecovery: thread.limitRecovery ?? null,
     pinnedAt: nullableIso(thread.pinnedAt ?? null),
+    ...(thread.backupProviderInstanceId == null
+      ? {}
+      : { backupProviderInstanceId: thread.backupProviderInstanceId }),
     autoSettleDisabledAt: nullableIso(thread.autoSettleDisabledAt ?? null),
     pinOrderKey: thread.pinOrderKey ?? null,
     activeOrderKey: thread.activeOrderKey ?? null,

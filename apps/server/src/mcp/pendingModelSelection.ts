@@ -5,7 +5,6 @@ import { modelSelectionCommandType, modelSelectionsEqual } from "@t3tools/shared
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-import { isBackgroundWorkRefusal } from "../orchestration-v2/ProviderFailoverSwitch.ts";
 import { queuedRunsInDeliveryOrder } from "../orchestration-v2/QueuedRunOrder.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { dispatchFailure, newCommandId } from "./threadAccess.ts";
@@ -14,6 +13,22 @@ type Threads = Pick<
   ThreadManagement.ThreadManagementService["Service"],
   "waitForThread" | "getProjectThreadRecords" | "dispatch"
 >;
+
+const BACKGROUND_WORK_REJECTION = /still running background agents or commands/;
+
+/** A refusal carries its text as `cause`; one replayed from a command receipt as `detail`. */
+const rejectionText = (error: unknown): string => {
+  if (typeof error !== "object" || error === null) return String(error);
+  const fields = error as { readonly cause?: unknown; readonly detail?: unknown };
+  for (const value of [fields.cause, fields.detail]) {
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  return error instanceof Error ? error.message : String(error);
+};
+
+/** Whether a selection change was refused only because background work still runs. */
+const isBackgroundWorkRefusal = (error: unknown): boolean =>
+  BACKGROUND_WORK_REJECTION.test(rejectionText(error));
 
 const PENDING_SELECTION_WAIT_MS = 60_000;
 const PENDING_SELECTION_GIVE_UP = Duration.hours(24);

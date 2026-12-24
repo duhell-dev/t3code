@@ -185,7 +185,10 @@ import {
   type ThreadHistoryPrefix,
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
-import { makeProviderFailoverThreadIds } from "./providerFailoverThreads.ts";
+import {
+  makeProviderFailoverStart,
+  type ProviderFailoverStart,
+} from "./providerFailoverThreads.ts";
 import { unreadMessageCount, unreadMessageCountColumn } from "./threadUnreadCount.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
@@ -1092,10 +1095,10 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
-  /** duHell fork: threads a provider failover may act on (failed for an account cause, or moved by failover) since `since`. */
-  readonly getProviderFailoverThreadIds: (
+  /** duHell fork: what the failover worker reads once when it starts. */
+  readonly getProviderFailoverStart: (
     since: DateTime.Utc,
-  ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
+  ) => Effect.Effect<ProviderFailoverStart, ProjectionStoreV2Error>;
   /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
@@ -2790,6 +2793,9 @@ export function threadShellFromProjection(
     pinnedAt: projection.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: projection.thread.autoSettleDisabledAt ?? null,
+    ...(projection.thread.backupProviderInstanceId == null
+      ? {}
+      : { backupProviderInstanceId: projection.thread.backupProviderInstanceId }),
     pinOrderKey: projection.thread.pinOrderKey ?? null,
     ...(projection.thread.group ? { group: projection.thread.group } : {}),
     ...(projection.thread.tags?.length ? { tags: projection.thread.tags } : {}),
@@ -3075,6 +3081,9 @@ function shellFromState(input: {
     pinnedAt: input.state.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: input.state.thread.autoSettleDisabledAt ?? null,
+    ...(input.state.thread.backupProviderInstanceId == null
+      ? {}
+      : { backupProviderInstanceId: input.state.thread.backupProviderInstanceId }),
     pinOrderKey: input.state.thread.pinOrderKey ?? null,
     ...(input.state.thread.group ? { group: input.state.thread.group } : {}),
     ...(input.state.thread.tags?.length ? { tags: input.state.thread.tags } : {}),
@@ -7732,9 +7741,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
-    const providerFailoverThreadIds = makeProviderFailoverThreadIds(sql);
-    const getProviderFailoverThreadIds = (since: DateTime.Utc) =>
-      providerFailoverThreadIds(since).pipe(
+    const providerFailoverStart = makeProviderFailoverStart(sql);
+    const getProviderFailoverStart = (since: DateTime.Utc) =>
+      providerFailoverStart(since).pipe(
         Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
       );
 
@@ -15164,7 +15173,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getProviderControlContext: readOnReader(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
-      getProviderFailoverThreadIds: readOnReader(getProviderFailoverThreadIds),
+      getProviderFailoverStart: readOnReader(getProviderFailoverStart),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       endDeletedThreadProviderWork,
       getUnreadableThreadIds: readOnReader(getUnreadableThreadIds),

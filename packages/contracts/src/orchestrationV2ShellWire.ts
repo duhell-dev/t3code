@@ -114,6 +114,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   snoozedAt: "null",
   limitRecovery: "null",
   pinnedAt: "null",
+  backupProviderInstanceId: "keep",
   autoSettleDisabledAt: "null",
   pinOrderKey: "null",
   activeOrderKey: "keep",

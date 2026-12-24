@@ -686,6 +686,10 @@ export const OrchestrationV2AppThread = Schema.Struct({
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   compactionDeferral: Schema.optional(Schema.NullOr(ThreadCompactionDeferral)),
   repositoryPins: Schema.optional(Schema.Array(ThreadRepositoryPin)),
+  /** duHell fork: the account this thread moves to when its own is unusable; never its own. */
+  backupProviderInstanceId: Schema.optional(Schema.NullOr(ProviderInstanceId)),
+  /** duHell fork: the run whose agent asked to move to the backup once the thread is idle. */
+  backupSwitchRunId: Schema.optional(Schema.NullOr(RunId)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2923,6 +2927,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  backupProviderInstanceId: Schema.optional(Schema.NullOr(ProviderInstanceId)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
@@ -3017,6 +3022,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   snoozedAt: OrchestrationV2ThreadShell.fields.snoozedAt,
   limitRecovery: OrchestrationV2ThreadShell.fields.limitRecovery,
   pinnedAt: OrchestrationV2ThreadShell.fields.pinnedAt,
+  backupProviderInstanceId: OrchestrationV2ThreadShell.fields.backupProviderInstanceId,
   autoSettleDisabledAt: OrchestrationV2ThreadShell.fields.autoSettleDisabledAt,
   pinOrderKey: OrchestrationV2ThreadShell.fields.pinOrderKey,
   activeOrderKey: OrchestrationV2ThreadShell.fields.activeOrderKey,
@@ -4283,6 +4289,38 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
+  // duHell fork: the thread's backup account. `replaces` refuses when another value is stored by now.
+  Schema.Struct({
+    type: Schema.Literal("thread.backup.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    providerInstanceId: ProviderInstanceId,
+    replaces: Schema.optional(Schema.NullOr(ProviderInstanceId)),
+  }),
+  // duHell fork: the agent of the active run `runId` asks to move to the backup after its turn.
+  Schema.Struct({
+    type: Schema.Literal("thread.backup.request-switch"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+  }),
+  // duHell fork: continues a thread after `runId`, on its backup unless `to` is its own account.
+  // Account, next backup, queued messages and the continuing run commit together or not at all.
+  Schema.Struct({
+    type: Schema.Literal("thread.failover"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    from: ProviderInstanceId,
+    to: ProviderInstanceId,
+    nextBackup: ProviderInstanceId,
+    requested: Schema.Boolean,
+    releaseQueue: Schema.Boolean,
+    notice: Schema.NullOr(
+      Schema.Struct({ signal: Schema.String, title: Schema.String, message: Schema.String }),
+    ),
+    text: Schema.String,
+  }),
   // Moves a deferral on once its turn ended: to a grace period ending at compactAt, or away.
   Schema.Struct({
     type: Schema.Literal("thread.compaction-deferral.advance"),
