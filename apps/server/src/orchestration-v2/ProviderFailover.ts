@@ -36,6 +36,9 @@ export const FAILOVER_AUTH_BACKOFF_MS = 30 * 60 * 1000;
 const FAILOVER_BILLING_BACKOFF_MS = 30 * 60 * 1000;
 export const FAILOVER_LIMIT_BACKOFF_MS = 5 * 60 * 60 * 1000;
 
+/** How long after the failure a move without its continuation is still finished. */
+const UNFINISHED_FAILOVER_MS = 24 * 60 * 60 * 1000;
+
 const CONTINUATION_MESSAGE_PREFIX = "failover-continue:";
 /** The continuation after a switch. It names the switch: the handoff carries the old failure. */
 export function failoverContinuationText(from: string, to: string, cause: FailoverCause): string {
@@ -275,6 +278,8 @@ export interface FailoverInput {
   readonly noticedRunIds: ReadonlySet<string>;
   /** Run ids whose only notice is a stop: the thread waits there for a usable instance. */
   readonly stoppedRunIds?: ReadonlySet<string>;
+  /** Run ids whose switch or resume went through (its notice or accepted command says so). */
+  readonly movedRunIds?: ReadonlySet<string>;
   readonly health: ReadonlyMap<string, InstanceHealth>;
   /** Instance id -> epoch ms until which it is exhausted, from its failed runs. */
   readonly exhaustedUntil: ReadonlyMap<string, number>;
@@ -310,6 +315,14 @@ export type FailoverDecision =
       readonly cause: FailoverCause;
     }
   | {
+      /** The thread moved, but the server stopped or failed before it sent the continuation. */
+      readonly type: "continue";
+      readonly failedRunId: RunId;
+      readonly from: string;
+      readonly to: string;
+      readonly cause: FailoverCause;
+    }
+  | {
       readonly type: "return";
       readonly lastRunId: RunId;
       readonly from: string;
@@ -335,7 +348,7 @@ function isInstanceUsable(
   return true;
 }
 
-function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
+export function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
   let latest: FailoverRun | null = null;
   for (const run of runs) {
     if (run.status === "queued") continue;
@@ -394,6 +407,21 @@ export function providerFailoverDecision(input: FailoverInput): FailoverDecision
     // An interrupted run has status "interrupted" and never reaches this branch.
     const cause = failoverCause(latest.failure);
     if (cause === null) return null;
+    if (input.movedRunIds?.has(latest.id) === true) {
+      const failedAtMs =
+        latest.completedAt === null ? 0 : DateTime.toEpochMillis(latest.completedAt);
+      const continued = input.runs.some(
+        (run) => failoverContinuedRunId(input.threadId, run.userMessageId) === latest.id,
+      );
+      if (continued || input.nowMs - failedAtMs > UNFINISHED_FAILOVER_MS) return null;
+      return {
+        type: "continue",
+        failedRunId: latest.id,
+        from: latest.providerInstanceId,
+        to: input.threadInstanceId,
+        cause,
+      };
+    }
     // Someone already moved the thread after the failure; leave it alone.
     if (latest.providerInstanceId !== input.threadInstanceId) return null;
     if (!chain.includes(latest.providerInstanceId)) return null;

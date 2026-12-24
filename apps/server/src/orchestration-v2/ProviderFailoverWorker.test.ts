@@ -1,0 +1,210 @@
+import { assert, describe, it } from "@effect/vitest";
+import { NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import {
+  makeRun,
+  makeThread,
+  runEvent,
+  threadCreatedEvent,
+  turnItemUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import * as EventSink from "./EventSink.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import { failoverContinuationMessageId } from "./ProviderFailover.ts";
+import * as ProviderFailoverWorker from "./ProviderFailoverWorker.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
+
+const driver = ProviderDriverKind.make("claudeAgent");
+const planA = ProviderInstanceId.make("planA");
+const planB = ProviderInstanceId.make("planB");
+const model = "claude-test";
+const threadId = ThreadId.make("thread:failover-worker");
+const failedRunId = RunId.make("run:failover-worker");
+
+const provider = (instanceId: ProviderInstanceId): ServerProvider => ({
+  instanceId,
+  driver,
+  enabled: true,
+  installed: true,
+  version: "1.0.0",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-10-25T00:00:00.000Z",
+  models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
+  slashCommands: [],
+  skills: [],
+});
+
+type Dispatch = ThreadManagement.ThreadManagementServiceShape["dispatch"];
+
+/** The worker over a real orchestrator and database; `start` runs it as a freshly started server. */
+const harness = Effect.gen(function* () {
+  const cwd = yield* checkpointWorkspace("failover-worker");
+  const adapters = [planA, planB].map((instanceId) =>
+    McpToolkitSupport.makeScriptedProviderAdapter({
+      instanceId,
+      driver,
+      model,
+      cwd,
+      capabilities: ClaudeProviderCapabilities,
+      turns: [],
+    }),
+  );
+  const base = McpToolkitSupport.makeMcpTestBaseLayer({
+    prefix: "t3-failover-worker-",
+    name: "failover-worker",
+    adapterRegistry: ProviderAdapterRegistry.layerFromAdapters(adapters),
+    settings: {
+      providerFailoverChain: [planA, planB],
+      providerInstances: {
+        [planA]: { driver, enabled: true, config: {} },
+        [planB]: { driver, enabled: true, config: {} },
+      },
+    },
+    providerRegistry: Layer.effect(
+      ProviderRegistry.ProviderRegistry,
+      Effect.map(ProviderRegistry.ProviderRegistry, (real) => ({
+        ...real,
+        getProviders: Effect.succeed([provider(planA), provider(planB)]),
+      })),
+    ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
+  });
+  return { base, cwd };
+});
+
+const start = Effect.fn("startFailoverWorker")(function* (
+  wrapDispatch: (dispatch: Dispatch) => Dispatch = (dispatch) => dispatch,
+) {
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  let sweep: Effect.Effect<void> = Effect.void;
+  yield* Layer.build(
+    Layer.fresh(ProviderFailoverWorker.layer).pipe(
+      Layer.provide(
+        Layer.succeed(ThreadManagement.ThreadManagementService, {
+          ...threads,
+          dispatch: wrapDispatch(threads.dispatch),
+        }),
+      ),
+      Layer.provide(
+        Layer.succeed(Scheduler.Scheduler, {
+          register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+            Effect.gen(function* () {
+              const context = yield* Effect.context<R>();
+              sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+            }),
+        }),
+      ),
+    ),
+  );
+  return Effect.suspend(() => sweep);
+});
+
+const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (cwd: string) {
+  const sink = yield* EventSink.EventSinkV2;
+  const now = yield* DateTime.now;
+  const modelSelection = { instanceId: planA, model };
+  const rootNodeId = NodeId.make("node:failover-worker");
+  yield* sink.write({
+    events: [
+      threadCreatedEvent(
+        "event:failover-worker:thread",
+        makeThread(threadId, now, { providerInstanceId: planA, modelSelection, worktreePath: cwd }),
+        now,
+      ),
+      runEvent(
+        "event:failover-worker:run",
+        "run.created",
+        makeRun(threadId, failedRunId, now, {
+          status: "failed",
+          providerInstanceId: planA,
+          modelSelection,
+          rootNodeId,
+          completedAt: now,
+        }),
+        now,
+      ),
+      turnItemUpdatedEvent(
+        "event:failover-worker:error",
+        {
+          id: TurnItemId.make("item:failover-worker:error"),
+          threadId,
+          runId: failedRunId,
+          nodeId: rootNodeId,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "failed",
+          title: "Error",
+          startedAt: now,
+          completedAt: now,
+          updatedAt: now,
+          type: "error",
+          failure: {
+            class: "usage_limit",
+            message: "You've hit your weekly limit",
+            code: "api_error_429",
+            retryable: true,
+          },
+        },
+        now,
+      ),
+    ],
+  });
+});
+
+describe("ProviderFailoverWorker", () => {
+  it.effect.each([{ lost: "message.dispatch" }, { lost: "notice" }] as const)(
+    "finishes a switch that a restart cut off before its $lost",
+    ({ lost }) =>
+      Effect.gen(function* () {
+        const { base, cwd } = yield* harness;
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          yield* seedLimitedThread(cwd);
+
+          // The server goes down right after the switch (or after its notice).
+          const cutOff = yield* start((dispatch) => (command) => {
+            if (command.type === "message.dispatch") return Effect.interrupt;
+            return lost === "notice" && command.type === "provider.switch"
+              ? dispatch(command).pipe(Effect.andThen(Effect.interrupt))
+              : dispatch(command);
+          });
+          yield* Effect.exit(cutOff);
+          const stranded = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(stranded.thread.providerInstanceId, planB);
+          assert.lengthOf(stranded.runs, 1);
+
+          const restarted = yield* start();
+          yield* restarted;
+          const { runs, turnItems } = yield* orchestrator.getThreadProjection(threadId);
+          assert.deepEqual(
+            runs.map((run) => [run.userMessageId as string, run.providerInstanceId as string]),
+            [
+              [`message:${failedRunId}`, "planA"],
+              [failoverContinuationMessageId(threadId, failedRunId), "planB"],
+            ],
+          );
+          assert.lengthOf(
+            turnItems.filter((item) => item.type === "system_notice"),
+            1,
+          );
+          // The continuation is there now, so nothing is sent twice.
+          yield* restarted;
+          assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 2);
+        }).pipe(Effect.provide(base));
+      }).pipe(Effect.scoped),
+  );
+});

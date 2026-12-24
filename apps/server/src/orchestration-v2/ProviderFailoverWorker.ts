@@ -3,7 +3,7 @@
  * cause to the next usable chain instance and continues it; between runs it goes back to a
  * cheaper instance that works again. Decisions live in ProviderFailover.ts.
  */
-import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isProviderNativeSubagentThread,
   type OrchestrationV2DomainEvent,
@@ -30,10 +30,12 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 import {
   exhaustionFromRun,
   isLimitLifted,
+  failoverCause,
   failoverContinuationMessageId,
   failoverContinuationText,
   failoverNoticeText,
   isPaidProvider,
+  latestExecuted,
   failoverResumeText,
   normalizeFailoverChain,
   providerFailoverDecision,
@@ -44,6 +46,7 @@ import {
   type InstanceHealth,
   type RunExhaustion,
 } from "./ProviderFailover.ts";
+import { makeSwitchReceipts, switchCommandPrefix } from "./ProviderFailoverReceipts.ts";
 import {
   makeSwitchAttempts,
   SWITCH_FAILED_SIGNAL,
@@ -52,13 +55,18 @@ import {
 
 /** Failures older than this neither move threads nor mark instances exhausted. */
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+/** Notices written after a switch or resume went through; the continuation follows them. */
+const MOVE_SIGNALS = ["provider-failover", "provider-failover-resume"];
 const NOTICE_SIGNALS = [
-  "provider-failover",
+  ...MOVE_SIGNALS,
   "provider-failover-stop",
-  "provider-failover-resume",
   "provider-failover-return",
   SWITCH_FAILED_SIGNAL,
 ];
+
+/** Tries at sending a continuation that a restart or a failure left out; then the thread stays. */
+const CONTINUE_ATTEMPTS = 5;
+const CONTINUE_RETRY_MS = 10_000;
 
 const affectsFailover = (event: OrchestrationV2DomainEvent) =>
   event.type.startsWith("thread.") ||
@@ -89,6 +97,8 @@ const makeSweep = Effect.gen(function* () {
   // the others; rebuilt from failed runs after a restart.
   const exhaustions = new Map<string, RunExhaustion>();
   const switches = makeSwitchAttempts();
+  const switched = yield* makeSwitchReceipts;
+  const continues = new Map<string, { readonly attempts: number; readonly retryAtMs: number }>();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamDomainEvents, (event) =>
       affectsFailover(event) ||
@@ -172,7 +182,7 @@ const makeSweep = Effect.gen(function* () {
     const outcome = yield* switches.attempt({
       key: `${input.signal}:${run.id}`,
       threadId,
-      commandPrefix: `${input.signal}-switch:${run.id}`,
+      commandPrefix: switchCommandPrefix(input.signal, run.id),
       nowMs: input.nowMs,
       from: input.displayName(input.from),
       to: input.displayName(input.to),
@@ -189,17 +199,56 @@ const makeSweep = Effect.gen(function* () {
     return outcome.type === "switched" ? null : outcome;
   });
 
+  /** `retry` sends under a fresh command id, because a refused id stays refused. */
+  const sendContinuation = (
+    threadId: ThreadId,
+    failedRunId: RunId,
+    text: string,
+    retry?: string,
+  ) => {
+    const messageId = failoverContinuationMessageId(threadId, failedRunId);
+    return threads.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(retry === undefined ? messageId : `${messageId}:${retry}`),
+      messageId: MessageId.make(messageId),
+      threadId,
+      text,
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+  };
+
   const carryOut = Effect.fn("ProviderFailoverWorker.carryOut")(function* (input: {
     readonly threadId: ThreadId;
     readonly decision: FailoverDecision;
     readonly runs: ReadonlyMap<string, OrchestrationV2Run>;
     readonly modelSelection: OrchestrationV2Run["modelSelection"];
+    readonly moveNoticedRunIds: ReadonlySet<string>;
     readonly waitNoticedRunIds: ReadonlySet<string>;
     readonly nowMs: number;
     readonly displayName: (instanceId: string) => string;
     readonly isPaid: (instanceId: string) => boolean;
   }) {
     const { decision, threadId, displayName } = input;
+    const writeSwitchNotice = (
+      run: OrchestrationV2Run,
+      moved: Extract<FailoverDecision, { readonly type: "switch" | "continue" }>,
+    ) =>
+      writeNotice({
+        threadId,
+        run,
+        signal: "provider-failover",
+        title: "Provider failover",
+        message: failoverNoticeText({
+          type: "switch",
+          from: displayName(moved.from),
+          to: displayName(moved.to),
+          cause: moved.cause,
+          paid: input.isPaid(moved.to),
+        }),
+      });
     if (decision.type === "stop") {
       const run = input.runs.get(decision.failedRunId)!;
       const message = failoverNoticeText({
@@ -221,6 +270,26 @@ const makeSweep = Effect.gen(function* () {
         title: "Provider failover stopped",
         message,
       });
+      return null;
+    }
+    if (decision.type === "continue") {
+      const run = input.runs.get(decision.failedRunId)!;
+      yield* Effect.logWarning("orchestration-v2.provider-failover.continue", {
+        threadId,
+        runId: decision.failedRunId,
+        from: decision.from,
+        to: decision.to,
+        cause: decision.cause,
+      });
+      if (!input.moveNoticedRunIds.has(run.id)) {
+        yield* writeSwitchNotice(run, decision);
+      }
+      yield* sendContinuation(
+        threadId,
+        decision.failedRunId,
+        failoverContinuationText(decision.from, decision.to, decision.cause),
+        `${input.nowMs}`,
+      );
       return null;
     }
     const target = ProviderInstanceId.make(decision.to);
@@ -256,18 +325,11 @@ const makeSweep = Effect.gen(function* () {
         title: "Provider failover: resumed",
         message: failoverNoticeText({ type: "resume", to: displayName(decision.to) }),
       });
-      const messageId = failoverContinuationMessageId(threadId, decision.failedRunId);
-      yield* threads.dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make(messageId),
-        messageId: MessageId.make(messageId),
+      yield* sendContinuation(
         threadId,
-        text: failoverResumeText(decision.from, decision.to, decision.cause),
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-        createdBy: "agent",
-        creationSource: "server",
-      });
+        decision.failedRunId,
+        failoverResumeText(decision.from, decision.to, decision.cause),
+      );
       return null;
     }
     if (decision.type === "switch") {
@@ -291,31 +353,12 @@ const makeSweep = Effect.gen(function* () {
         displayName,
       });
       if (blocked !== null) return blocked;
-      yield* writeNotice({
+      yield* writeSwitchNotice(run, decision);
+      yield* sendContinuation(
         threadId,
-        run,
-        signal: "provider-failover",
-        title: "Provider failover",
-        message: failoverNoticeText({
-          type: "switch",
-          from: displayName(decision.from),
-          to: displayName(decision.to),
-          cause: decision.cause,
-          paid: input.isPaid(decision.to),
-        }),
-      });
-      const messageId = failoverContinuationMessageId(threadId, decision.failedRunId);
-      yield* threads.dispatch({
-        type: "message.dispatch",
-        commandId: CommandId.make(messageId),
-        messageId: MessageId.make(messageId),
-        threadId,
-        text: failoverContinuationText(decision.from, decision.to, decision.cause),
-        attachments: [],
-        dispatchMode: { type: "start_immediately" },
-        createdBy: "agent",
-        creationSource: "server",
-      });
+        decision.failedRunId,
+        failoverContinuationText(decision.from, decision.to, decision.cause),
+      );
       return null;
     }
     const run = input.runs.get(decision.lastRunId)!;
@@ -389,6 +432,8 @@ const makeSweep = Effect.gen(function* () {
       readonly failoverRuns: ReadonlyArray<FailoverRun>;
       readonly noticedRunIds: ReadonlySet<string>;
       readonly stoppedRunIds: ReadonlySet<string>;
+      readonly moveNoticedRunIds: ReadonlySet<string>;
+      readonly movedRunIds: ReadonlySet<string>;
       readonly waitNoticedRunIds: ReadonlySet<string>;
     }> = [];
     for (const threadId of threadIds) {
@@ -433,6 +478,22 @@ const makeSweep = Effect.gen(function* () {
         ...run,
         failure: latestRootProviderFailure(run, turnItems),
       }));
+      const moveNoticedRunIds = new Set(
+        [...noticeSignals]
+          .filter(([, signals]) => MOVE_SIGNALS.some((signal) => signals.has(signal)))
+          .map(([runId]) => runId),
+      );
+      const movedRunIds = new Set(moveNoticedRunIds);
+      const latest = latestExecuted(failoverRuns);
+      if (
+        latest !== null &&
+        latest.providerInstanceId !== thread.providerInstanceId &&
+        !movedRunIds.has(latest.id) &&
+        failoverCause(latest.failure) !== null &&
+        (yield* switched(MOVE_SIGNALS, latest.id))
+      ) {
+        movedRunIds.add(latest.id);
+      }
       for (const run of failoverRuns) {
         const exhausted = exhaustionFromRun(run);
         if (exhausted === null || nowMs - exhausted.untilMs > LOOKBACK_MS) continue;
@@ -455,6 +516,8 @@ const makeSweep = Effect.gen(function* () {
         failoverRuns,
         noticedRunIds,
         stoppedRunIds,
+        moveNoticedRunIds,
+        movedRunIds,
         waitNoticedRunIds,
       });
     }
@@ -464,6 +527,7 @@ const makeSweep = Effect.gen(function* () {
     let acted = false;
     let wakeAt = Infinity;
     const switchKeys = new Set<string>();
+    const unfinished = new Set<string>();
     for (const state of states) {
       const usageExhaustedUntil = new Map<string, number>();
       for (const id of chain) {
@@ -480,6 +544,7 @@ const makeSweep = Effect.gen(function* () {
         blocked: state.blocked,
         noticedRunIds: state.noticedRunIds,
         stoppedRunIds: state.stoppedRunIds,
+        movedRunIds: state.movedRunIds,
         health,
         exhaustedUntil,
         usageFreeAt,
@@ -488,6 +553,18 @@ const makeSweep = Effect.gen(function* () {
         allowPaid: preferences.providerFailoverAllowPaid,
       });
       if (decision === null) continue;
+      if (decision.type === "continue") {
+        unfinished.add(decision.failedRunId);
+        const last = continues.get(decision.failedRunId);
+        if (last !== undefined && last.retryAtMs > nowMs) {
+          wakeAt = Math.min(wakeAt, last.retryAtMs);
+          continue;
+        }
+        const attempts = (last?.attempts ?? 0) + 1;
+        if (attempts > CONTINUE_ATTEMPTS) continue;
+        const retryAtMs = nowMs + CONTINUE_RETRY_MS * attempts;
+        continues.set(decision.failedRunId, { attempts, retryAtMs });
+      }
       switchKeys.add(
         decision.type === "return"
           ? `provider-failover-return:${decision.lastRunId}`
@@ -498,6 +575,7 @@ const makeSweep = Effect.gen(function* () {
         decision,
         runs: new Map(state.runs.map((run) => [run.id as string, run])),
         modelSelection: state.modelSelection,
+        moveNoticedRunIds: state.moveNoticedRunIds,
         waitNoticedRunIds: state.waitNoticedRunIds,
         nowMs,
         displayName: (instanceId) => providers.get(instanceId)?.displayName ?? instanceId,
@@ -519,6 +597,7 @@ const makeSweep = Effect.gen(function* () {
       acted = true;
     }
     switches.keepOnly(switchKeys);
+    for (const runId of continues.keys()) if (!unfinished.has(runId)) continues.delete(runId);
     if (acted) return;
     // Wake when the next exhausted instance may be usable again, for the way back.
     for (const { untilMs: until } of exhaustions.values()) {
