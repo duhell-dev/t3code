@@ -5071,6 +5071,8 @@
   "d93c0db04f4c8e46": "Editar automatización",
   "3fe420ed9b5bdb75": "Ejecutar ahora",
   "8fb82cd39825c13e": ["No se pudieron cargar las automatizaciones: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(API de pago)",
+  "58cd882fd89cf770": ["Respaldo: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Control de versiones",
   "913eaa8bec3d6292": "Para tomar un bloque, pulsa Espacio o Intro. Muévelo con las flechas, suéltalo con Espacio o Intro y cancela con Escape.",
   "aef65e1ba59f67a4": [["item"], " seleccionado."],

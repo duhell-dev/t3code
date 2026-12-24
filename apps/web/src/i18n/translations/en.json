@@ -4577,6 +4577,8 @@
   "d93c0db04f4c8e46": "Edit automation",
   "3fe420ed9b5bdb75": "Run now",
   "8fb82cd39825c13e": ["Could not load automations: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(paid API)",
+  "58cd882fd89cf770": ["Backup: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Version Control",
   "913eaa8bec3d6292": "To pick up a block, press Space or Enter. Use the arrow keys to move it, Space or Enter to drop it, and Escape to cancel.",
   "aef65e1ba59f67a4": ["Picked up ", ["item"], "."],

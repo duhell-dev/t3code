@@ -5241,6 +5241,8 @@
   "d93c0db04f4c8e46": "Automatisierung bearbeiten",
   "3fe420ed9b5bdb75": "Jetzt ausführen",
   "8fb82cd39825c13e": ["Automatisierungen konnten nicht geladen werden: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(API mit Abrechnung)",
+  "58cd882fd89cf770": ["Backup: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Versionskontrolle",
   "913eaa8bec3d6292": "Drücke Leertaste oder Eingabe, um einen Block aufzunehmen. Verschiebe ihn mit den Pfeiltasten, lege ihn mit Leertaste oder Eingabe ab und brich mit Escape ab.",
   "aef65e1ba59f67a4": [["item"], " aufgenommen."],

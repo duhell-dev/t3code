@@ -4829,6 +4829,8 @@
   "d93c0db04f4c8e46": "Redigera automatisering",
   "3fe420ed9b5bdb75": "Kör nu",
   "8fb82cd39825c13e": ["Kunde inte läsa in automatiseringar: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(betalt API)",
+  "58cd882fd89cf770": ["Reserv: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Versionshantering",
   "913eaa8bec3d6292": "Tryck på blanksteg eller Retur för att plocka upp ett block. Flytta det med piltangenterna, släpp det med blanksteg eller Retur och avbryt med Escape.",
   "aef65e1ba59f67a4": [["item"], " har plockats upp."],

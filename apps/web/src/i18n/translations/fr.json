@@ -5102,6 +5102,8 @@
   "d93c0db04f4c8e46": "Modifier l’automatisation",
   "3fe420ed9b5bdb75": "Exécuter maintenant",
   "8fb82cd39825c13e": ["Impossible de charger les automatisations : ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(API payante)",
+  "58cd882fd89cf770": ["Secours : ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Gestion de versions",
   "913eaa8bec3d6292": "Pour saisir un bloc, appuie sur Espace ou Entrée. Déplace-le avec les flèches, dépose-le avec Espace ou Entrée, et annule avec Échap.",
   "aef65e1ba59f67a4": [["item"], " saisi."],

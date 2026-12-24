@@ -5035,6 +5035,8 @@
   "d93c0db04f4c8e46": "Editar automação",
   "3fe420ed9b5bdb75": "Executar agora",
   "8fb82cd39825c13e": ["Não foi possível carregar as automações: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(API paga)",
+  "58cd882fd89cf770": ["Reserva: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Controle de versão",
   "913eaa8bec3d6292": "Para pegar um bloco, pressione Espaço ou Enter. Mova-o com as setas, solte-o com Espaço ou Enter e cancele com Esc.",
   "aef65e1ba59f67a4": [["item"], " selecionado."],

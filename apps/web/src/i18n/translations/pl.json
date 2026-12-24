@@ -5580,6 +5580,8 @@
   "d93c0db04f4c8e46": "Edytuj automatyzację",
   "3fe420ed9b5bdb75": "Uruchom teraz",
   "8fb82cd39825c13e": ["Nie udało się wczytać automatyzacji: ", { "i": 1, "v": "v" }],
+  "a92b55a1144f3c04": "(płatne API)",
+  "58cd882fd89cf770": ["Zapas: ", { "i": 1, "v": "v" }],
   "6cfcdea92cfd773f": "Kontrola wersji",
   "913eaa8bec3d6292": "Aby podnieść blok, naciśnij Spację lub Enter. Przesuwaj go strzałkami, upuść Spacją lub Enterem, a anuluj Escape.",
   "aef65e1ba59f67a4": ["Podniesiono: ", ["item"], "."],
