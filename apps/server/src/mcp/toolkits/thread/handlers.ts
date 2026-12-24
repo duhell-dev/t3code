@@ -101,9 +101,7 @@ const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function*
       })
       .pipe(
         Effect.as(null),
-        Effect.catch((error) =>
-          isBackgroundWorkRefusal(error) ? Effect.succeed(error) : Effect.fail(error),
-        ),
+        Effect.catchIf(isBackgroundWorkRefusal, (error) => Effect.succeed(error)),
       );
     if (refusal === null) return;
     // The turn is over but its background work is not, and a switch now would end that work.

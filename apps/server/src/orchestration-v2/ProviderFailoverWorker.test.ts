@@ -286,7 +286,10 @@ describe("ProviderFailoverWorker", () => {
             return real.streamReactorEvents(reactor, afterSequence);
           },
         });
-        yield* start().pipe(Effect.provideService(Orchestrator.OrchestratorV2, observed));
+        const sweep = yield* start().pipe(
+          Effect.provideService(Orchestrator.OrchestratorV2, observed),
+        );
+        yield* sweep;
         yield* CompactionDeferralService.make.pipe(
           Effect.provideService(Orchestrator.OrchestratorV2, observed),
         );

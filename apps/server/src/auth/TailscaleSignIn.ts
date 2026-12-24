@@ -1,8 +1,7 @@
 // duhell: signs a device in with the Tailscale identity Tailscale Serve vouches for, instead of a
 // pairing code. Off unless T3CODE_TAILSCALE_SIGN_IN_LOGINS names the logins that may sign in.
-// The server's own node is always refused: every local process (other OS users included) reaches
-// Serve from it and would carry the node owner's login. A process that skips Serve and connects to
-// this port directly could invent the headers, so on Linux the connecting socket's owner counts too.
+// The server's own node is refused, since every local process reaches Serve from it. One that skips
+// Serve could invent the headers, so on Linux the owner of the connecting socket counts too.
 import * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
