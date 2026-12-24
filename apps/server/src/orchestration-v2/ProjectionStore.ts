@@ -1091,11 +1091,11 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
-  /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   /** duHell fork: threads a provider failover may act on (failed for an account cause, or moved by failover) since `since`. */
   readonly getProviderFailoverThreadIds: (
     since: DateTime.Utc,
   ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
+  /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
   ) => Effect.Effect<number | null, ProjectionStoreV2Error>;
@@ -7746,6 +7746,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND json_extract(t.payload_json, '$.archivedAt') IS NULL
             AND t.thread_id IN (
               SELECT failure.thread_id FROM orchestration_v2_projection_turn_items failure
+                INDEXED BY orchestration_v2_projection_turn_items_failed_error_idx
               WHERE failure.type = 'error' AND failure.status = 'failed'
                 AND julianday(failure.updated_at) >= julianday(${sinceIso})
                 AND (
@@ -7753,9 +7754,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   OR json_extract(failure.payload_json, '$.failure.code') IN ('authentication_failed', 'billing_error')
                 )
               UNION
-              SELECT hop.thread_id FROM orchestration_v2_projection_runs hop
-              WHERE julianday(hop.requested_at) >= julianday(${sinceIso})
-                AND json_extract(hop.payload_json, '$.userMessageId') LIKE 'failover-continue:%'
+              SELECT hop.thread_id FROM orchestration_v2_projection_messages hop
+              WHERE hop.message_id >= 'failover-continue:' AND hop.message_id < 'failover-continue;'
+                AND julianday(hop.created_at) >= julianday(${sinceIso})
             )
           ORDER BY t.thread_id
         `;
