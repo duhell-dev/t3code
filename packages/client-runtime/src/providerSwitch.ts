@@ -41,6 +41,15 @@ export function failoverNoticeSignal(item: OrchestrationV2TurnItem): FailoverSig
 
 const details = new WeakMap<OrchestrationV2TurnItem, ProviderSwitchDetail>();
 
+/** The row each notice folded into last, by its source row. */
+const foldedRows = new WeakMap<object, { readonly item: OrchestrationV2TurnItem }>();
+
+const sameDetail = (left: ProviderSwitchDetail, right: ProviderSwitchDetail) =>
+  left.failure === right.failure &&
+  left.continuation === right.continuation &&
+  left.handoffs.length === right.handoffs.length &&
+  left.handoffs.every((handoff, index) => handoff === right.handoffs[index]);
+
 /** What foldProviderSwitchItems folded into this notice, or undefined for any other item. */
 export function providerSwitchDetail(
   item: OrchestrationV2TurnItem,
@@ -112,10 +121,18 @@ export function foldProviderSwitchItems<Row extends { readonly item: Orchestrati
         hidden.add(candidate);
       }
     }
-    // A fresh item per fold, so a row that renders the notice sees the handoffs that came later.
-    const notice = { ...item };
-    details.set(notice, { signal, failure, handoffs, continuation });
-    notices.set(item, { ...rows[index]!, item: notice });
+    const source = rows[index]!;
+    const detail: ProviderSwitchDetail = { signal, failure, handoffs, continuation };
+    // The timeline reuses its work by row identity, so an unchanged notice keeps its row. A new
+    // one, when handoffs arrive later, makes the row that renders it draw again.
+    let folded = foldedRows.get(source) as Row | undefined;
+    if (folded === undefined || !sameDetail(details.get(folded.item)!, detail)) {
+      const notice = { ...item };
+      details.set(notice, detail);
+      folded = { ...source, item: notice };
+      foldedRows.set(source, folded);
+    }
+    notices.set(item, folded);
   });
   if (hidden.size === 0 && notices.size === 0) return rows;
   return rows.flatMap((row) => (hidden.has(row.item) ? [] : [notices.get(row.item) ?? row]));
