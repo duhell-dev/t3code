@@ -18,9 +18,8 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, mSource, msg } from "gt-react";
 
-import { APP_VERSION, HOSTED_APP_CHANNEL } from "~/branding";
+import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
-import { isElectron } from "~/env";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { desktopUpdateStateAtom } from "~/state/desktopUpdate";
 import { serverEnvironment } from "~/state/server";
@@ -35,14 +34,14 @@ import {
   closeFinishedUpdateRun,
   getUpdateEverythingToastView,
   isServerUpdateHandedOff,
-  newerServedBuild,
   type RestoredRetry,
   type UpdateEverythingResult,
   type UpdateEverythingRun,
   type UpdateRunMachine,
 } from "./updateEverything.logic";
+import { servedBuildReloadPending } from "./servedBuildReload";
 
-const updateEverythingRunAtom = Atom.make<UpdateEverythingRun | null>(null).pipe(
+export const updateEverythingRunAtom = Atom.make<UpdateEverythingRun | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("update-everything-run"),
 );
@@ -496,75 +495,4 @@ export function startDesktopUpdateLaunchNotice(m: M = mSource): () => void {
     },
     { immediate: true },
   );
-}
-
-// duhell: a browser page is the build of the server that served it. Once that server runs a newer
-// build (updated from here, from another client, or by hand), the page reloads into it, after any
-// update run here has finished. Once per build, so a server still handing out the old page cannot
-// loop it (DUHELL.md, "Update check in the browser").
-const SERVED_BUILD_RELOAD_KEY = "t3code:served-build-reload:v1";
-const SERVED_BUILD_RELOAD_DELAY_MS = 1_000;
-
-function servesThisPage(httpBaseUrl: string): boolean {
-  try {
-    return new URL(httpBaseUrl).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
-const newerServedBuildAtom = Atom.make((get): string | null => {
-  if (isElectron || HOSTED_APP_CHANNEL !== null || import.meta.env.DEV) return null;
-  for (const [environmentId, entry] of get(environmentCatalog.catalogValueAtom).entries) {
-    if (entry.target._tag !== "PrimaryConnectionTarget") continue;
-    if (!servesThisPage(entry.target.httpBaseUrl)) return null;
-    return newerServedBuild(
-      APP_VERSION,
-      get(serverEnvironment.configValueAtom(environmentId))?.environment.serverVersion,
-    );
-  }
-  return null;
-}).pipe(Atom.withLabel("served-build-newer"));
-
-function servedBuildReloaded(build: string): boolean {
-  try {
-    return window.sessionStorage.getItem(SERVED_BUILD_RELOAD_KEY) === build;
-  } catch {
-    // Without storage nothing stops a reload loop, so never reload.
-    return true;
-  }
-}
-
-function servedBuildReloadPending(): boolean {
-  const build = appAtomRegistry.get(newerServedBuildAtom);
-  return build !== null && !servedBuildReloaded(build);
-}
-
-export function startServedBuildReload(): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const check = () => {
-    clearTimeout(timer);
-    if (!servedBuildReloadPending() || appAtomRegistry.get(updateEverythingRunAtom) !== null) {
-      return;
-    }
-    // Lets a run that just closed save its result for the reloaded page first.
-    timer = setTimeout(() => {
-      const build = appAtomRegistry.get(newerServedBuildAtom);
-      if (build === null || servedBuildReloaded(build)) return;
-      if (appAtomRegistry.get(updateEverythingRunAtom) !== null) return;
-      try {
-        window.sessionStorage.setItem(SERVED_BUILD_RELOAD_KEY, build);
-      } catch {
-        return;
-      }
-      window.location.reload();
-    }, SERVED_BUILD_RELOAD_DELAY_MS);
-  };
-  const stopBuild = appAtomRegistry.subscribe(newerServedBuildAtom, check, { immediate: true });
-  const stopRun = appAtomRegistry.subscribe(updateEverythingRunAtom, check);
-  return () => {
-    clearTimeout(timer);
-    stopBuild();
-    stopRun();
-  };
 }

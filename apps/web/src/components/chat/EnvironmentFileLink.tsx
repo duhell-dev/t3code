@@ -4,6 +4,7 @@ import type { EnvironmentQualifiedFileLink } from "@t3tools/shared/environmentFi
 import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
 import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
 import { useGT } from "gt-react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { useEnvironmentReach, useHostFileMissing } from "../../environmentFileLinks";
 import { cn } from "../../lib/utils";
@@ -110,5 +111,35 @@ export function EnvironmentFileLinkChip(props: {
       variant="code"
       className="pointer-events-auto"
     />
+  );
+}
+
+/** The link as written, then the file's chip; only the chip when the text just repeats the path. */
+export function EnvironmentFileAnchor({
+  href,
+  written,
+  children,
+  ...chipProps
+}: Omit<ComponentProps<typeof EnvironmentFileLinkChip>, "copyMarkdown"> & {
+  readonly href: string;
+  readonly written: string;
+  readonly children: ReactNode;
+}) {
+  const { path } = chipProps.link;
+  const copy = `[${(written || path).replace(/[\\[\]]/g, "\\$&")}](${href})`;
+  const chip = <EnvironmentFileLinkChip {...chipProps} copyMarkdown={copy} />;
+  if (
+    !written ||
+    written === href ||
+    written === path ||
+    written.endsWith(`/${path.split("/").at(-1)}`)
+  ) {
+    return chip;
+  }
+  return (
+    <span data-markdown-copy={copy}>
+      <span className="whitespace-normal">{children} </span>
+      {chip}
+    </span>
   );
 }

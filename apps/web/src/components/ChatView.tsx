@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/composer-shortcut-context";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { msg, useGT, useLocale, useMessages, plural, part as gtPart } from "gt-react";
+import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -108,10 +108,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveIdleCompaction } from "@t3tools/contracts/settings";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
-import { compactionDeferralBannerItem } from "./chat/CompactionDeferralBanner";
-import { deriveCompactionDeferralNotice } from "@t3tools/client-runtime/state/compaction-deferral";
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import * as DateTime from "effect/DateTime";
+import { useCompactionDeferralBannerItems } from "./chat/useCompactionDeferralBannerItems";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import {
@@ -629,7 +626,6 @@ const selectShellWorktreePath = (shell: EnvironmentThreadShell | null) =>
 export default function ChatView(props: ChatViewProps) {
   const gt = useGT();
   const messages = useMessages();
-  const locale = useLocale();
   const {
     environmentId,
     threadId,
@@ -663,9 +659,6 @@ export default function ChatView(props: ChatViewProps) {
     };
   }, [routeThreadKey]);
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
-  const setCompactionDeferral = useOrchestrationCommand(threadEnvironment.setCompactionDeferral, {
     reportFailure: false,
   });
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
@@ -3203,47 +3196,16 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
-  const compactionDeferral = serverProjection?.thread.compactionDeferral ?? null;
-  const compactionDeferralNowMs = useNowAfter(
-    compactionDeferral?.compactAt ? Date.parse(compactionDeferral.compactAt) : null,
-  );
-  const compactionDeferralNotice =
-    isServerThread && canOperateThread && multipleModelSelections === null
-      ? deriveCompactionDeferralNotice({
-          driver: activeProviderThread?.driver,
-          deferral: compactionDeferral,
-          usedTokens: activeContextWindow?.usedTokens,
-          autoCompactThreshold: activeContextWindow?.autoCompactThreshold,
-          latestCompactionAtMs: serverCompactionRows.reduce<number | null>(
-            (latest, { item }) =>
-              item.type === "compaction" && item.status === "completed" && item.startedAt !== null
-                ? Math.max(latest ?? 0, DateTime.toEpochMillis(item.startedAt))
-                : latest,
-            null,
-          ),
-          compacting: isCompacting,
-          nowMs: toServerClock(environmentId, compactionDeferralNowMs),
-        })
-      : null;
-  const compactionDeferralItem =
-    compactionDeferralNotice === null || activeThreadShell === null
-      ? null
-      : compactionDeferralBannerItem(
-          {
-            notice: compactionDeferralNotice,
-            environmentId,
-            compactAt: compactionDeferral?.compactAt ?? null,
-            locale,
-            onChange: async (deferred) => {
-              const result = await setCompactionDeferral({
-                environmentId,
-                input: { threadId: activeThreadShell.id, deferred },
-              });
-              if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-            },
-          },
-          messages,
-        );
+  const compactionDeferralItems = useCompactionDeferralBannerItems({
+    environmentId,
+    threadId: activeThreadShell?.id ?? null,
+    enabled: isServerThread && canOperateThread && multipleModelSelections === null,
+    driver: activeProviderThread?.driver,
+    deferral: serverProjection?.thread.compactionDeferral ?? null,
+    contextWindow: activeContextWindow,
+    compactionRows: serverCompactionRows,
+    compacting: isCompacting,
+  });
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
@@ -3295,7 +3257,6 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
-    const compactionDeferralItems = compactionDeferralItem === null ? [] : [compactionDeferralItem];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
