@@ -476,7 +476,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
     const result = await interruptThreadTurn({
       environmentId,
-      input: { threadId: activeThread.id },
+      input: { threadId: activeThread.id, stopDelegatedTasks: true },
     });
     setBackgroundWorkStops((current) =>
       current[request.threadKey] !== request
