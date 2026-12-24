@@ -40,6 +40,7 @@ import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageInt
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
+import { isBackgroundWorkRefusal } from "../../../orchestration-v2/ProviderFailoverSwitch.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
 
@@ -60,11 +61,14 @@ export function queueEntry(
 }
 const PENDING_SELECTION_WAIT_MS = 60_000;
 const PENDING_SELECTION_GIVE_UP = Duration.hours(24);
+const PENDING_SELECTION_RETRY = Duration.seconds(10);
+/** The latest selection scheduled per thread; an earlier one that still waits gives way to it. */
+const pendingSelections = new Map<ThreadId, ModelSelection>();
 
 /**
  * Applies a provider selection a busy thread could not take yet, once its turn and background work
  * have ended. It never interrupts them. It gives up when the selection changed meanwhile, which
- * includes a queued message that already carried it.
+ * includes a queued message that already carried it, or when a later request replaced it.
  */
 const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function* (
   threads: Pick<
@@ -75,25 +79,35 @@ const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function*
   previous: ModelSelection,
   next: ModelSelection,
 ) {
-  while (true) {
+  while (pendingSelections.get(target.threadId) === next) {
     yield* threads
       .waitForThread({ ...target, timeoutMs: PENDING_SELECTION_WAIT_MS })
       .pipe(Effect.ignore);
     const projection = yield* threads.getProjectThreadRecords(target, ["runs"], {
       turnItemTypes: [],
     });
+    if (pendingSelections.get(target.threadId) !== next) return;
     if (!modelSelectionsEqual(projection.thread.modelSelection, previous)) return;
     if (projection.runs.some(ThreadManagement.isActiveRun)) {
       yield* Effect.sleep(Duration.seconds(2));
       continue;
     }
-    yield* threads.dispatch({
-      type: modelSelectionCommandType(projection.thread.providerInstanceId, next),
-      threadId: target.threadId,
-      commandId: yield* newCommandId(),
-      modelSelection: next,
-    });
-    return;
+    const refusal = yield* threads
+      .dispatch({
+        type: modelSelectionCommandType(projection.thread.providerInstanceId, next),
+        threadId: target.threadId,
+        commandId: yield* newCommandId(),
+        modelSelection: next,
+      })
+      .pipe(
+        Effect.as(null),
+        Effect.catch((error) =>
+          isBackgroundWorkRefusal(error) ? Effect.succeed(error) : Effect.fail(error),
+        ),
+      );
+    if (refusal === null) return;
+    // The turn is over but its background work is not, and a switch now would end that work.
+    yield* Effect.sleep(PENDING_SELECTION_RETRY);
   }
 });
 
@@ -378,6 +392,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const queued = queuedRunsInDeliveryOrder(projection);
         const busy = projection.runs.some(ThreadManagement.isActiveRun) || queued.length > 0;
         if (!busy) {
+          pendingSelections.delete(thread.id);
           const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
           const result = yield* threads
             .dispatch({
@@ -414,6 +429,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             .pipe(Effect.mapError(dispatchFailure));
           queuedMessagesUpdated += 1;
         }
+        pendingSelections.set(thread.id, modelSelection);
         yield* applySelectionWhenIdle(
           threads,
           { projectId: thread.projectId, threadId: thread.id },
@@ -423,6 +439,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           Effect.timeout(PENDING_SELECTION_GIVE_UP),
           Effect.catchCause((cause) =>
             Effect.logWarning("pending provider selection was not applied", { cause }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (pendingSelections.get(thread.id) === modelSelection) {
+                pendingSelections.delete(thread.id);
+              }
+            }),
           ),
           Effect.forkDetach,
         );
