@@ -22,9 +22,7 @@ import {
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2LimitRecovery,
-  type OrchestrationV2RunStatus,
   type OrchestrationV2ThreadProjection,
-  silentIdleCompactionRunIds,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
@@ -281,27 +279,6 @@ function presentedLatestRun(
 export function deriveLatestThreadRun(projection: ThreadStructure): ThreadRunSummary | null {
   const run = presentedLatestRun(projection);
   return run === null ? null : summarizeThreadRun(projection, run);
-}
-
-/**
- * The latest run as the server's thread shell presents it, without T3 Code's own idle
- * compactions, so a detail compares with its shell (see isDetailBehindShell).
- */
-export function deriveShellLatestRun(
-  projection: ThreadStructure,
-): { readonly runId: RunId; readonly status: OrchestrationV2RunStatus } | null {
-  const silentRunIds = silentIdleCompactionRunIds(projection);
-  const runs = projection.runs.filter((run) => !silentRunIds.has(run.id));
-  const providerSession = projection.providerSessions.findLast(
-    (session) => session.providerInstanceId === projection.thread.providerInstanceId,
-  );
-  const run =
-    usageLimitRunPresentedAsLatest(
-      runs,
-      projection.turnItems,
-      providerSession?.lastError ?? null,
-    ) ?? latestUnheldRun(runs);
-  return run === null ? null : { runId: run.id, status: run.status };
 }
 
 export function deriveThreadActivityRun(

@@ -27,7 +27,6 @@ import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 import {
   canResumeThread,
   deriveLatestThreadRun,
-  deriveShellLatestRun,
   deriveResumableRunId,
   deriveThreadActivityRun,
   deriveThreadRuntime,
@@ -37,6 +36,7 @@ import {
   threadRuntimeHasInterruptibleRun,
   deriveThreadPendingBackgroundTasks,
 } from "./threadExecution.ts";
+import { deriveShellLatestRun } from "./shellLatestRun.ts";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
 
