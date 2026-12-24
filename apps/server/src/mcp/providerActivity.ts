@@ -4,7 +4,6 @@ import type {
   OrchestratorMcpProviderActivityInput,
   OrchestratorMcpProviderActivityResult,
   OrchestratorMcpThreadListInput,
-  OrchestratorMcpThreadListItem,
   OrchestratorMcpThreadListResult,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
@@ -27,7 +26,7 @@ const groupByProvider = (
   listing: OrchestratorMcpThreadListResult,
   providerInstanceId: OrchestratorMcpProviderActivityInput["providerInstanceId"],
 ): Pick<OrchestratorMcpProviderActivityEnvironment, "providers" | "truncated"> => {
-  const byProvider = new Map<string, Array<OrchestratorMcpThreadListItem>>();
+  const byProvider = new Map<string, Array<OrchestratorMcpThreadListResult["threads"][number]>>();
   for (const thread of listing.threads) {
     if (providerInstanceId !== undefined && thread.providerInstanceId !== providerInstanceId)
       continue;
