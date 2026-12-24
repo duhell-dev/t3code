@@ -448,6 +448,42 @@ describe("providerFailoverDecision", () => {
     );
   });
 
+  it("switches past messages that wait because of the failure itself", () => {
+    // A usage limit keeps later messages queued without a hold; nothing starts them.
+    for (const failure of [limit, spendCap]) {
+      const decision = providerFailoverDecision(
+        input({
+          runs: [run(1, "claudeAgent", "failed", { failure }), run(2, "claudeAgent", "queued")],
+        }),
+      );
+      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
+    }
+    // Signed out or out of credit: the orchestrator holds the queue until someone resumes it.
+    for (const failure of [signedOut, noCredit, pastDue]) {
+      const decision = providerFailoverDecision(
+        input({
+          runs: [
+            run(1, "claudeAgent", "failed", { failure }),
+            { ...run(2, "claudeAgent", "queued"), queueHeld: true },
+          ],
+        }),
+      );
+      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
+    }
+    // Not held yet: the queue is about to start or hold it.
+    assert.equal(
+      providerFailoverDecision(
+        input({
+          runs: [
+            run(1, "claudeAgent", "failed", { failure: signedOut }),
+            run(2, "claudeAgent", "queued"),
+          ],
+        }),
+      ),
+      null,
+    );
+  });
+
   it("leaves blocked threads, foreign instances and threads already moved alone", () => {
     const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
     assert.equal(providerFailoverDecision(input({ runs, blocked: true })), null);

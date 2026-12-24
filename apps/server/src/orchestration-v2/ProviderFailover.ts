@@ -236,7 +236,14 @@ export function normalizeFailoverChain(chain: ReadonlyArray<unknown>): ReadonlyA
 
 export type FailoverRun = Pick<
   OrchestrationV2Run,
-  "id" | "ordinal" | "status" | "providerInstanceId" | "userMessageId" | "startedAt" | "completedAt"
+  | "id"
+  | "ordinal"
+  | "status"
+  | "queueHeld"
+  | "providerInstanceId"
+  | "userMessageId"
+  | "startedAt"
+  | "completedAt"
 > & {
   /** The run's latest root failure (latestRootProviderFailure). */
   readonly failure: OrchestrationV2ProviderFailure | null;
@@ -338,6 +345,21 @@ function latestExecuted(runs: ReadonlyArray<FailoverRun>): FailoverRun | null {
   return latest;
 }
 
+const isActiveRun = (run: FailoverRun): boolean =>
+  run.status === "preparing" ||
+  run.status === "starting" ||
+  run.status === "running" ||
+  run.status === "waiting";
+
+/**
+ * A queued run the orchestrator will start or hold on its own. A held one waits for the user, and
+ * one behind a usage limit waits for the reset, so neither may keep a failover from happening.
+ */
+const isStartingSoon = (run: FailoverRun, latest: FailoverRun): boolean =>
+  run.status === "queued" &&
+  run.queueHeld !== true &&
+  !(latest.status === "failed" && latest.failure?.class === "usage_limit");
+
 /** The runs of one failover streak, newest first: `run` and every failed run it continued. */
 function failoverStreak(
   threadId: ThreadId,
@@ -362,20 +384,10 @@ function failoverStreak(
 export function providerFailoverDecision(input: FailoverInput): FailoverDecision | null {
   const chain = normalizeFailoverChain(input.chain);
   if (chain.length < 2 || input.blocked) return null;
-  // Never mid-run: a run that still owns the thread's provider turn, or one waiting to start.
-  if (
-    input.runs.some(
-      (run) =>
-        run.status === "queued" ||
-        run.status === "preparing" ||
-        run.status === "starting" ||
-        run.status === "running" ||
-        run.status === "waiting",
-    )
-  )
-    return null;
   const latest = latestExecuted(input.runs);
   if (latest === null) return null;
+  // Never mid-run: a run that still owns the thread's provider turn, or one about to start.
+  if (input.runs.some((run) => isActiveRun(run) || isStartingSoon(run, latest))) return null;
   const byId = new Map(input.runs.map((run) => [run.id as string, run]));
 
   if (latest.status === "failed") {
