@@ -96,8 +96,8 @@ Three pieces let a device reach every environment of a group without pairing cod
   signed in to this server joins by itself, each paired over this server's full-access link
   (`apps/web/src/state/deviceJoin.ts`). Only listed environments are joined, whatever else the
   server links to. An environment the user removes from a device is not joined again.
-- **Browser sessions renew.** A browser cookie session moves 30 days out when the page checks its
-  session, at most once a day, like a peer link in use. Revoking it still ends it.
+- **Browser sessions stay.** A browser cookie session lasts ten years and moves out again when the
+  page checks its session, at most once a day, like a peer link in use. Revoking it still ends it.
 
 ## File links to another environment
 

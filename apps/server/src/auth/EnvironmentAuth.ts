@@ -527,7 +527,7 @@ export class EnvironmentAuth extends Context.Service<
     ) => Effect.Effect<AuthSessionState, ServerAuthInternalError>;
     /**
      * duhell: the later expiry of a browser cookie session in use, when it was issued to renew and
-     * this use finds it a day short of 30 days out. None for any other credential.
+     * this use finds it a day short of its full lifetime. None for any other credential.
      */
     readonly renewBrowserSession: (
       token: string,
