@@ -6,7 +6,6 @@ import {
   readToolOutputImage,
   toolOutputImageBlocks,
 } from "@t3tools/shared/toolOutput";
-import { isNetworkPath, isWindowsDrivePath } from "@t3tools/shared/path";
 
 const IMAGE_MIME_KEYS = ["mimeType", "mime_type", "media_type", "type"] as const;
 const IMAGE_BODY_KEYS = new Set(["data", "blob", "base64"]);
@@ -147,20 +146,4 @@ export function stripUnservedToolOutputImageBytes(
     0,
   );
   return output === item.output ? item : { ...item, output };
-}
-
-/** duhell: the one image file a tool read, which the tool-output-image asset serves instead of bytes. */
-export function toolOutputImageFilePath(
-  item: OrchestrationV2TurnItem,
-  platform: NodeJS.Platform,
-): string | undefined {
-  if (item.type !== "dynamic_tool" || item.viewedImagePath === undefined) return undefined;
-  const filePath = item.viewedImagePath;
-  if (isNetworkPath(filePath) || toolOutputImageBlocks(item.output).length > 1) return undefined;
-  // Only paths this host opens as written; a WSL server keeps bytes for a Windows path.
-  const servable =
-    platform === "win32"
-      ? isWindowsDrivePath(filePath) || /^\/[a-zA-Z]\//.test(filePath)
-      : filePath.startsWith("/");
-  return servable ? filePath : undefined;
 }

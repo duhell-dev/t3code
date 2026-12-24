@@ -4,10 +4,7 @@ import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  stripUnservedToolOutputImageBytes,
-  toolOutputImageFilePath,
-} from "./toolOutputImageBytes.ts";
+import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
 
 const PNG_BYTES = 3_000;
 const PNG_BASE64 = Buffer.alloc(PNG_BYTES, 7).toString("base64");
@@ -199,40 +196,5 @@ describe("stripUnservedToolOutputImageBytes", () => {
     });
 
     expect(stripUnservedToolOutputImageBytes(item)).toBe(item);
-  });
-});
-
-describe("toolOutputImageFilePath", () => {
-  const readItem = (viewedImagePath: string, images = 1): OrchestrationV2TurnItem => ({
-    ...itemBase,
-    type: "dynamic_tool",
-    toolName: "Read",
-    viewedImagePath,
-    input: {},
-    output: {
-      content: Array.from({ length: images }, () => ({
-        type: "image",
-        source: { type: "base64", data: PNG_BASE64, media_type: "image/png" },
-      })),
-    },
-  });
-
-  it.each([
-    { viewedImagePath: "/work/frame.png", platform: "linux", expected: "/work/frame.png" },
-    { viewedImagePath: "C:\\work\\frame.png", platform: "win32", expected: "C:\\work\\frame.png" },
-    { viewedImagePath: "/c/work/frame.png", platform: "win32", expected: "/c/work/frame.png" },
-    { viewedImagePath: "frame.png", platform: "linux", expected: undefined },
-    { viewedImagePath: "//share/frame.png", platform: "linux", expected: undefined },
-    { viewedImagePath: "C:\\work\\frame.png", platform: "linux", expected: undefined },
-    { viewedImagePath: "/work/frame.png", platform: "win32", expected: undefined },
-  ] as const)(
-    "serves $viewedImagePath on $platform from disk only when the host opens it as written",
-    ({ viewedImagePath, platform, expected }) => {
-      expect(toolOutputImageFilePath(readItem(viewedImagePath), platform)).toBe(expected);
-    },
-  );
-
-  it("serves nothing from disk when a read returned several images for one path", () => {
-    expect(toolOutputImageFilePath(readItem("/work/frames.png", 2), "linux")).toBeUndefined();
   });
 });
