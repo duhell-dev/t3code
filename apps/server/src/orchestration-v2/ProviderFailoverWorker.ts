@@ -3,7 +3,13 @@
  * cause to the next usable chain instance and continues it; between runs it goes back to a
  * cheaper instance that works again. Decisions live in ProviderFailover.ts.
  */
-import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  MessageId,
+  type ProjectId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import {
   isProviderNativeSubagentThread,
   type OrchestrationV2DomainEvent,
@@ -12,6 +18,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
@@ -425,6 +432,7 @@ const makeSweep = Effect.gen(function* () {
     // Read every candidate first so all failures count before any thread picks a target.
     const states: Array<{
       readonly threadId: ThreadId;
+      readonly projectId: ProjectId;
       readonly blocked: boolean;
       readonly threadInstanceId: ProviderInstanceId;
       readonly modelSelection: OrchestrationV2Run["modelSelection"];
@@ -504,6 +512,7 @@ const makeSweep = Effect.gen(function* () {
       }
       states.push({
         threadId,
+        projectId: thread.projectId,
         blocked:
           thread.archivedAt !== null ||
           thread.deletedAt != null ||
@@ -545,7 +554,22 @@ const makeSweep = Effect.gen(function* () {
         noticedRunIds: state.noticedRunIds,
         stoppedRunIds: state.stoppedRunIds,
         movedRunIds: state.movedRunIds,
-        health,
+        // A project can turn an account off; a run there is refused, so it is no target.
+        health: new Map(
+          [...health].map(([instanceId, entry]) => [
+            instanceId,
+            {
+              ...entry,
+              usable:
+                entry.usable &&
+                resolveProjectProviderInstanceEnabled(
+                  preferences,
+                  state.projectId,
+                  ProviderInstanceId.make(instanceId),
+                ),
+            },
+          ]),
+        ),
         exhaustedUntil,
         usageFreeAt,
         usageExhaustedUntil,

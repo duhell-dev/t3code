@@ -30,6 +30,7 @@ const planA = ProviderInstanceId.make("planA");
 const planB = ProviderInstanceId.make("planB");
 const model = "claude-test";
 const threadId = ThreadId.make("thread:failover-worker");
+const projectId = makeThread(threadId, DateTime.makeUnsafe(0)).projectId;
 const failedRunId = RunId.make("run:failover-worker");
 
 const provider = (instanceId: ProviderInstanceId): ServerProvider => ({
@@ -49,7 +50,7 @@ const provider = (instanceId: ProviderInstanceId): ServerProvider => ({
 type Dispatch = ThreadManagement.ThreadManagementServiceShape["dispatch"];
 
 /** The worker over a real orchestrator and database; `start` runs it as a freshly started server. */
-const harness = Effect.gen(function* () {
+const harness = Effect.fn("failoverHarness")(function* (disabledInProject?: ProviderInstanceId) {
   const cwd = yield* checkpointWorkspace("failover-worker");
   const adapters = [planA, planB].map((instanceId) =>
     McpToolkitSupport.makeScriptedProviderAdapter({
@@ -66,6 +67,13 @@ const harness = Effect.gen(function* () {
     name: "failover-worker",
     adapterRegistry: ProviderAdapterRegistry.layerFromAdapters(adapters),
     settings: {
+      ...(disabledInProject === undefined
+        ? {}
+        : {
+            projectSettingsOverrides: {
+              [projectId]: { providerInstances: { [disabledInProject]: { enabled: false } } },
+            },
+          }),
       providerFailoverChain: [planA, planB],
       providerInstances: {
         [planA]: { driver, enabled: true, config: {} },
@@ -170,7 +178,7 @@ describe("ProviderFailoverWorker", () => {
     "finishes a switch that a restart cut off before its $lost",
     ({ lost }) =>
       Effect.gen(function* () {
-        const { base, cwd } = yield* harness;
+        const { base, cwd } = yield* harness();
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           yield* seedLimitedThread(cwd);
@@ -206,5 +214,23 @@ describe("ProviderFailoverWorker", () => {
           assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 2);
         }).pipe(Effect.provide(base));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("never moves a thread to an account its project has turned off", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness(planB);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* seedLimitedThread(cwd);
+        const sweep = yield* start();
+        yield* sweep;
+        const { thread, turnItems } = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(thread.providerInstanceId, planA);
+        assert.deepEqual(
+          turnItems.flatMap((item) => (item.type === "system_notice" ? [item.title] : [])),
+          ["Provider failover stopped"],
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
   );
 });
