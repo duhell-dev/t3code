@@ -5,9 +5,9 @@ import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeI
 
 const RECORDED_RUNTIME_INFO_END = "T3 Code's files viewer.</runtime_info>";
 
-/** Muse recordings hold upstream's notes as text; the fork's notes go on after that sentence. */
+/** Some recordings hold upstream's notes as text; the fork's notes go on after that sentence. */
 function withForkRuntimeInfo(transcript: ProviderReplayTranscript): ProviderReplayTranscript {
-  const notes = buildRuntimeInstructions({ harness: "Muse Code" });
+  const notes = buildRuntimeInstructions({ harness: "replay" });
   const start = notes.indexOf("T3 Code's files viewer.");
   const end = "</runtime_info>";
   const current = notes.slice(start, notes.indexOf(end) + end.length);
@@ -23,9 +23,10 @@ function withForkRuntimeInfo(transcript: ProviderReplayTranscript): ProviderRepl
 }
 
 export function materializeReplayTranscriptRuntimeInstructions(
-  transcript: ProviderReplayTranscript,
+  recorded: ProviderReplayTranscript,
   runtime: { readonly driver: ProviderDriverKind; readonly model: string },
 ): ProviderReplayTranscript {
+  const transcript = withForkRuntimeInfo(recorded);
   const harness =
     runtime.driver === "cursor"
       ? "Cursor"
@@ -36,7 +37,6 @@ export function materializeReplayTranscriptRuntimeInstructions(
           : runtime.driver === "fx"
             ? "fx"
             : undefined;
-  if (runtime.driver === "muse") return withForkRuntimeInfo(transcript);
   if (harness === undefined) return transcript;
   // The notes name the model and effort, so each prompt expects the ones its session runs with.
   const sessionModels = new Map<unknown, string>();
