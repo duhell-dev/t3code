@@ -3,6 +3,25 @@ import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 
+const RECORDED_RUNTIME_INFO_END = "T3 Code's files viewer.</runtime_info>";
+
+/** Muse recordings hold upstream's notes as text; the fork's notes go on after that sentence. */
+function withForkRuntimeInfo(transcript: ProviderReplayTranscript): ProviderReplayTranscript {
+  const notes = buildRuntimeInstructions({ harness: "Muse Code" });
+  const start = notes.indexOf("T3 Code's files viewer.");
+  const end = "</runtime_info>";
+  const current = notes.slice(start, notes.indexOf(end) + end.length);
+  const update = (value: unknown): unknown =>
+    typeof value === "string"
+      ? value.replaceAll(RECORDED_RUNTIME_INFO_END, () => current)
+      : Array.isArray(value)
+        ? value.map(update)
+        : typeof value === "object" && value !== null
+          ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, update(entry)]))
+          : value;
+  return update(transcript) as ProviderReplayTranscript;
+}
+
 export function materializeReplayTranscriptRuntimeInstructions(
   transcript: ProviderReplayTranscript,
   runtime: { readonly driver: ProviderDriverKind; readonly model: string },
@@ -17,6 +36,7 @@ export function materializeReplayTranscriptRuntimeInstructions(
           : runtime.driver === "fx"
             ? "fx"
             : undefined;
+  if (runtime.driver === "muse") return withForkRuntimeInfo(transcript);
   if (harness === undefined) return transcript;
   // The notes name the model and effort, so each prompt expects the ones its session runs with.
   const sessionModels = new Map<unknown, string>();
