@@ -13381,7 +13381,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ) AS pending_link_request_payload_json,
               ${awarenessOnly ? sql`NULL` : latestUserMessageAt} AS latest_user_message_at,
               ${awarenessOnly ? linkReplyAt : latestUserAuthoredMessageAt} AS latest_user_authored_message_at,
-              ${awarenessOnly ? sql`0 AS unread_message_count` : unreadMessageCountColumn(sql, isIdleCompactionMessage)},
+              ${awarenessOnly ? sql`0 AS unread_message_count` : unreadMessageCountColumn(sql, isIdleCompactionMessage, latestUserAuthoredMessageAt)},
               EXISTS (
                 SELECT 1
                 FROM orchestration_v2_projection_plans plan

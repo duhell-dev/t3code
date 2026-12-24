@@ -31,23 +31,22 @@ export function unreadMessageCount(
   ).length;
 }
 
-/** `unreadMessageCount` of the thread row `t`, for the shell query. */
+/**
+ * `unreadMessageCount` of the thread row `t`, for the shell query. The bound is one value per
+ * thread, so the count starts at it in the (thread_id, created_at) index. Looking for a later own
+ * message per counted message instead reads a long thread's messages quadratically.
+ */
 export const unreadMessageCountColumn = (
   sql: SqlClient.SqlClient,
   isIdleCompactionMessage: (alias: string) => Statement.Fragment,
-) => sql`(
+  latestUserAuthoredMessageAt: Statement.Fragment,
+) => sql`CASE WHEN json_extract(t.payload_json, '$.lastVisitedAt') IS NULL THEN 0 ELSE (
                 SELECT COUNT(*)
                 FROM orchestration_v2_projection_messages message
                 WHERE message.thread_id = t.thread_id
-                  AND message.created_at > json_extract(t.payload_json, '$.lastVisitedAt')
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM orchestration_v2_projection_messages authored
-                    WHERE authored.thread_id = t.thread_id
-                      AND authored.role = 'user'
-                      AND json_extract(authored.payload_json, '$.createdBy') = 'user'
-                      AND NOT ${isIdleCompactionMessage("authored")}
-                      AND authored.updated_at >= message.created_at
+                  AND message.created_at > MAX(
+                    json_extract(t.payload_json, '$.lastVisitedAt'),
+                    COALESCE(${latestUserAuthoredMessageAt}, '')
                   )
                   AND (
                     message.role = 'assistant'
@@ -57,4 +56,4 @@ export const unreadMessageCountColumn = (
                       AND NOT ${isIdleCompactionMessage("message")}
                     )
                   )
-              ) AS unread_message_count`;
+              ) END AS unread_message_count`;

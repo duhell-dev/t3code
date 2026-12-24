@@ -8657,6 +8657,28 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ?.unreadMessageCount,
         3,
       );
+      // A search per message for a later own message made long threads quadratic: the count has
+      // to start at one read mark per thread.
+      const { tracer, statements } = traceSqlStatements();
+      yield* projectionStore.getShellSnapshot().pipe(Effect.withTracer(tracer));
+      const sql = yield* SqlClient.SqlClient;
+      const query = statements.find((statement) => statement.includes("unread_message_count"))!;
+      const plan = yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${query}`,
+        query
+          .split("?")
+          .slice(1)
+          .map(() => ""),
+      );
+      const steps = plan.map((row) => row.detail);
+      assert.include(
+        steps,
+        "SEARCH message USING INDEX orchestration_v2_projection_messages_thread_created_idx (thread_id=? AND created_at>?)",
+      );
+      assert.isFalse(
+        steps.some((step) => step.startsWith("SEARCH authored")),
+        steps.join("\n"),
+      );
       // Writing in the thread reads everything before it, though the visit mark stays behind.
       yield* message("own-follow-up", 16, "user", "user");
       yield* message("answer-3", 17, "assistant", "agent");
