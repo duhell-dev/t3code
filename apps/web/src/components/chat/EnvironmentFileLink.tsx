@@ -128,11 +128,12 @@ export function EnvironmentFileAnchor({
   const { path } = chipProps.link;
   const copy = `[${(written || path).replace(/[\\[\]]/g, "\\$&")}](${href})`;
   const chip = <EnvironmentFileLinkChip {...chipProps} copyMarkdown={copy} />;
+  const names = [path, splitFilePathPosition(path).path].map((name) => name.split("/").at(-1));
   if (
     !written ||
     written === href ||
     written === path ||
-    written.endsWith(`/${path.split("/").at(-1)}`)
+    names.some((name) => written === name || written.endsWith(`/${name}`))
   ) {
     return chip;
   }
