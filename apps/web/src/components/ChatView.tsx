@@ -1198,21 +1198,6 @@ export default function ChatView(props: ChatViewProps) {
       ? originRef.environmentId
       : null);
   const originEnvironmentLabel = useEnvironmentLabel(originEnvironmentId);
-  const linkOriginLabel = serverThread?.linkOrigin?.label ?? null;
-  const headerOriginLabel =
-    (delegatedFrom === null ? null : originEnvironmentLabel) ?? linkOriginLabel;
-  const headerThreadOrigin =
-    delegatedFrom !== null && headerOriginLabel !== null
-      ? {
-          badge: gt`Delegated from ${{ environment: headerOriginLabel }}`,
-          detail: gt`An agent in “${{ thread: originTitle || delegatedFrom.title }}” on ${{ environment: headerOriginLabel }} started this thread.`,
-        }
-      : linkOriginLabel !== null
-        ? {
-            badge: gt`From ${{ environment: linkOriginLabel }}`,
-            detail: gt`Started by an agent on ${{ environment: linkOriginLabel }} through a linked environment.`,
-          }
-        : null;
   const { threadError, sessionDismissal: threadErrorSessionDismissal } = resolveThreadErrorBanner({
     isServerThread,
     localServerError,
@@ -4298,7 +4283,11 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
-              activeThreadOrigin={headerThreadOrigin}
+              activeThreadLinkOrigin={
+                activeThreadShell?.linkOrigin == null
+                  ? null
+                  : (originEnvironmentLabel ?? activeThreadShell.linkOrigin.label)
+              }
               activeProject={activeProject ?? null}
               originTitle={originLink?.title ?? null}
               originDescription={originLink?.description ?? null}

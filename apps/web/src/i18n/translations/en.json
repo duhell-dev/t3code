@@ -4556,7 +4556,6 @@
   "3ec95125ff90f5aa": ["Waiting · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Running · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Stopping...",
-  "4bf9327818b58241": "Stop",
   "b39e709c216e32ce": ["This thread last ran on ", { "i": 1, "v": "v" }, ". Sending will continue on", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [
     { "t": "span", "i": 1, "c": "Branch changed from" },
@@ -8779,7 +8778,6 @@
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
-  "afcc7d5b90debb54": "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
@@ -12458,20 +12456,6 @@
   "ff4374c12d770c48": ["As of ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["On ", ["machine"], ", not connected here: ", ["path"]],
-  "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
-  "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
   "18752a81bbcff834": "Show fewer",
   "4010967c17708b27": [
     [

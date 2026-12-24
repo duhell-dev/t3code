@@ -5050,7 +5050,6 @@
   "3ec95125ff90f5aa": ["Esperando · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Ejecutando · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Deteniendo...",
-  "4bf9327818b58241": "Detener",
   "b39e709c216e32ce": ["Este hilo se ejecutó por última vez en ", { "i": 1, "v": "v" }, ". Al enviar continuará en", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [
     { "t": "span", "i": 1, "c": "La rama cambió desde" },
@@ -9310,7 +9309,6 @@
   "f3615838d74a4416": "Restablecer el pull automático predeterminado al valor predeterminado",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
   "4151c479194b4590": "Pull automático predeterminado",
-  "afcc7d5b90debb54": "Quita las líneas de crédito de agentes reconocidas de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes.",
   "ad503706e1739f5f": "Restablecer la eliminación de créditos del agente al valor predeterminado",
   "657c5f528413deee": "Mantener créditos de agentes",
   "e2c145d54ad3df58": "Quitar créditos de agentes al fusionar",
@@ -12992,20 +12990,6 @@
   "ff4374c12d770c48": ["A las ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["En ", ["machine"], ", no conectado aquí: ", ["path"]],
-  "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
-  "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
   "18752a81bbcff834": "Mostrar menos",
   "4010967c17708b27": [
     [

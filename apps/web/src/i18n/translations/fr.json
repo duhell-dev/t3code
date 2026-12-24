@@ -5081,7 +5081,6 @@
   "3ec95125ff90f5aa": ["En attente · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["En cours · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Arrêt...",
-  "4bf9327818b58241": "Arrêter",
   "b39e709c216e32ce": ["Ce fil a tourné pour la dernière fois sur ", { "i": 1, "v": "v" }, ". L’envoi continuera sur", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [
     { "t": "span", "i": 1, "c": "Branche modifiée depuis" },
@@ -9362,7 +9361,6 @@
   "f3615838d74a4416": "Réinitialiser le pull automatique par défaut à la valeur par défaut",
   "0cea10482d460bc6": "Désactiver le pull automatique",
   "4151c479194b4590": "Pull automatique par défaut",
-  "afcc7d5b90debb54": "Retire les lignes de crédit d’agent reconnues des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants.",
   "ad503706e1739f5f": "Réinitialiser la suppression des crédits d’agent à la valeur par défaut",
   "657c5f528413deee": "Garder les crédits d’agent",
   "e2c145d54ad3df58": "Retirer les crédits d’agent lors de la fusion",
@@ -13051,20 +13049,6 @@
   "ff4374c12d770c48": ["À ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Sur ", ["machine"], ", non connecté ici : ", ["path"]],
-  "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
-  "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
   "18752a81bbcff834": "Afficher moins",
   "4010967c17708b27": [
     [

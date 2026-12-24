@@ -5220,7 +5220,6 @@
   "3ec95125ff90f5aa": ["Wartet · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Läuft · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Wird gestoppt...",
-  "4bf9327818b58241": "Stoppen",
   "b39e709c216e32ce": ["Dieser Thread lief zuletzt auf ", { "i": 1, "v": "v" }, ". Beim Senden geht es auf", " ", { "i": 2, "v": "v" }, " weiter."],
   "baec24b57be07732": [
     { "t": "span", "i": 1, "c": "Branch geändert von" },
@@ -9551,7 +9550,6 @@
   "f3615838d74a4416": "Standardmäßiges automatisches Pullen auf Standard zurücksetzen",
   "0cea10482d460bc6": "Automatisches Pullen auf Aus zurücksetzen",
   "4151c479194b4590": "Standard für automatisches Pullen",
-  "afcc7d5b90debb54": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits.",
   "ad503706e1739f5f": "Entfernen der Agenten-Credits auf Standard zurücksetzen",
   "657c5f528413deee": "Agenten-Credits behalten",
   "e2c145d54ad3df58": "Agenten-Credits beim Mergen entfernen",
@@ -13246,20 +13244,6 @@
   "ff4374c12d770c48": ["Stand ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Auf ", ["machine"], ", hier nicht verbunden: ", ["path"]],
-  "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
-  "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
   "18752a81bbcff834": "Weniger anzeigen",
   "4010967c17708b27": [
     [

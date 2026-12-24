@@ -5014,7 +5014,6 @@
   "3ec95125ff90f5aa": ["Aguardando · ", { "i": 1, "v": "v" }],
   "9c5f184018ed82ab": ["Executando · ", { "i": 1, "v": "v" }],
   "58ac05b9fbce58ce": "Parando...",
-  "4bf9327818b58241": "Parar",
   "b39e709c216e32ce": ["Esta thread rodou por último em ", { "i": 1, "v": "v" }, ". O envio vai continuar em", " ", { "i": 2, "v": "v" }, "."],
   "baec24b57be07732": [
     { "t": "span", "i": 1, "c": "Branch alterado de" },
@@ -9271,7 +9270,6 @@
   "f3615838d74a4416": "Redefinir o pull automático padrão para o padrão",
   "0cea10482d460bc6": "Redefinir pull automático para desativado",
   "4151c479194b4590": "Pull automático padrão",
-  "afcc7d5b90debb54": "Remove as linhas de crédito de agentes reconhecidas das mensagens de merge e squash nos hosts que oferecem suporte, mantendo os coautores humanos. Inclui o auto-merge. Exclui merge queues, merges de stack e commits existentes.",
   "ad503706e1739f5f": "Redefinir a remoção de créditos de agentes para o padrão",
   "657c5f528413deee": "Manter créditos de agentes",
   "e2c145d54ad3df58": "Remover créditos de agentes ao mesclar",
@@ -12952,20 +12950,6 @@
   "ff4374c12d770c48": ["Às ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Em ", ["machine"], ", não conectado aqui: ", ["path"]],
-  "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
-  "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
   "18752a81bbcff834": "Mostrar menos",
   "4010967c17708b27": [
     [
