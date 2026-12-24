@@ -5,7 +5,6 @@ import {
   type RuntimeRequestId,
   type RunId,
   ThreadId,
-  type ProjectId,
 } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ThreadProjection,
@@ -16,10 +15,9 @@ import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy
 import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as Effect from "effect/Effect";
-import * as Duration from "effect/Duration";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { modelSelectionCommandType, modelSelectionsEqual } from "@t3tools/shared/model";
+import { modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -33,14 +31,14 @@ import {
 } from "../../threadAccess.ts";
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import { scheduleSelectionWhenBusy } from "../../pendingModelSelection.ts";
 import { resolveProviderInstanceRef } from "../../providerInventory.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
-import { isBackgroundWorkRefusal } from "../../../orchestration-v2/ProviderFailoverSwitch.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
 
@@ -59,56 +57,6 @@ export function queueEntry(
   if (run === undefined || message === undefined) return undefined;
   return { queuedRunId: run.id, ...cutQueuedText(message.text, limit) };
 }
-const PENDING_SELECTION_WAIT_MS = 60_000;
-const PENDING_SELECTION_GIVE_UP = Duration.hours(24);
-const PENDING_SELECTION_RETRY = Duration.seconds(10);
-/** The latest selection scheduled per thread; an earlier one that still waits gives way to it. */
-const pendingSelections = new Map<ThreadId, ModelSelection>();
-
-/**
- * Applies a provider selection a busy thread could not take yet, once its turn and background work
- * have ended. It never interrupts them. It gives up when the selection changed meanwhile, which
- * includes a queued message that already carried it, or when a later request replaced it.
- */
-const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function* (
-  threads: Pick<
-    ThreadManagement.ThreadManagementService["Service"],
-    "waitForThread" | "getProjectThreadRecords" | "dispatch"
-  >,
-  target: { readonly projectId: ProjectId; readonly threadId: ThreadId },
-  previous: ModelSelection,
-  next: ModelSelection,
-) {
-  while (pendingSelections.get(target.threadId) === next) {
-    yield* threads
-      .waitForThread({ ...target, timeoutMs: PENDING_SELECTION_WAIT_MS })
-      .pipe(Effect.ignore);
-    const projection = yield* threads.getProjectThreadRecords(target, ["runs"], {
-      turnItemTypes: [],
-    });
-    if (pendingSelections.get(target.threadId) !== next) return;
-    if (!modelSelectionsEqual(projection.thread.modelSelection, previous)) return;
-    if (projection.runs.some(ThreadManagement.isActiveRun)) {
-      yield* Effect.sleep(Duration.seconds(2));
-      continue;
-    }
-    const refusal = yield* threads
-      .dispatch({
-        type: modelSelectionCommandType(projection.thread.providerInstanceId, next),
-        threadId: target.threadId,
-        commandId: yield* newCommandId(),
-        modelSelection: next,
-      })
-      .pipe(
-        Effect.as(null),
-        Effect.catchIf(isBackgroundWorkRefusal, (error) => Effect.succeed(error)),
-      );
-    if (refusal === null) return;
-    // The turn is over but its background work is not, and a switch now would end that work.
-    yield* Effect.sleep(PENDING_SELECTION_RETRY);
-  }
-});
-
 const dispatch = Effect.fn("mcp.dispatchThreadCommand")(function* (
   threadId: ThreadId | undefined,
   command: (common: { commandId: CommandId; threadId: ThreadId }) => OrchestrationV2Command,
@@ -387,72 +335,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               ? thread.modelSelection.options
               : undefined,
         });
-        const queued = queuedRunsInDeliveryOrder(projection);
-        const busy = projection.runs.some(ThreadManagement.isActiveRun) || queued.length > 0;
-        if (!busy) {
-          pendingSelections.delete(thread.id);
-          const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
-          const result = yield* threads
-            .dispatch({
-              type,
-              threadId: thread.id,
-              commandId: yield* newCommandId(),
-              modelSelection,
-            })
-            .pipe(Effect.mapError(dispatchFailure));
-          return { sequence: result.sequence };
-        }
-        // Queued messages start their turns on the selection they carry, so they take it now.
-        let queuedMessagesUpdated = 0;
-        for (const run of queued) {
-          const message = projection.messages.find((entry) => entry.id === run.userMessageId);
-          // Completion deliveries and guest messages cannot be edited; they follow the thread.
-          if (
-            message === undefined ||
-            message.delegatedCompletion !== undefined ||
-            message.notification !== undefined ||
-            message.context?.guest !== undefined
-          ) {
-            continue;
-          }
-          yield* threads
-            .dispatch({
-              type: "queued-run.edit",
-              threadId: thread.id,
-              commandId: yield* newCommandId(),
-              runId: run.id,
-              text: message.text,
-              modelSelection,
-            })
-            .pipe(Effect.mapError(dispatchFailure));
-          queuedMessagesUpdated += 1;
-        }
-        pendingSelections.set(thread.id, modelSelection);
-        yield* applySelectionWhenIdle(
-          threads,
-          { projectId: thread.projectId, threadId: thread.id },
-          thread.modelSelection,
-          modelSelection,
-        ).pipe(
-          Effect.timeout(PENDING_SELECTION_GIVE_UP),
-          Effect.catchCause((cause) =>
-            Effect.logWarning("pending provider selection was not applied", { cause }),
-          ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (pendingSelections.get(thread.id) === modelSelection) {
-                pendingSelections.delete(thread.id);
-              }
-            }),
-          ),
-          Effect.forkDetach,
-        );
-        return {
-          deferred: true as const,
-          queuedMessagesUpdated,
-          message:
-            "The thread is busy, so the change is scheduled: it applies from the next turn, queued messages included. The running turn and background work keep going on the current provider.",
-        };
+        const scheduled = yield* scheduleSelectionWhenBusy(threads, projection, modelSelection);
+        if (scheduled !== undefined) return scheduled;
+        const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
+        const result = yield* threads
+          .dispatch({ type, threadId: thread.id, commandId: yield* newCommandId(), modelSelection })
+          .pipe(Effect.mapError(dispatchFailure));
+        return { sequence: result.sequence };
       }),
     ),
   ),

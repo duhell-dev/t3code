@@ -1,12 +1,14 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  OrchestratorMcpProviderActivityEnvironment,
-  OrchestratorMcpProviderActivityInput,
-  OrchestratorMcpProviderActivityResult,
   OrchestratorMcpThreadListInput,
   OrchestratorMcpThreadListResult,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
+import type {
+  OrchestratorMcpProviderActivityEnvironment,
+  OrchestratorMcpProviderActivityInput,
+  OrchestratorMcpProviderActivityResult,
+} from "@t3tools/contracts/orchestratorMcpProviders";
 import * as Effect from "effect/Effect";
 
 import type { McpInvocationScope } from "./McpInvocationContext.ts";

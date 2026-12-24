@@ -35,10 +35,6 @@ import {
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadListInput,
   OrchestratorMcpThreadListResult,
-  OrchestratorMcpInventoryInput,
-  OrchestratorMcpInventoryResult,
-  OrchestratorMcpProviderActivityInput,
-  OrchestratorMcpProviderActivityResult,
   OrchestratorMcpThreadReadInput,
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadSendInput,
@@ -46,6 +42,12 @@ import {
   OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
 } from "@t3tools/contracts/orchestratorMcp";
+import {
+  OrchestratorMcpInventoryInput,
+  OrchestratorMcpInventoryResult,
+  OrchestratorMcpProviderActivityInput,
+  OrchestratorMcpProviderActivityResult,
+} from "@t3tools/contracts/orchestratorMcpProviders";
 import {
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,

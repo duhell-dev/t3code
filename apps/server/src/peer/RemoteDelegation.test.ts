@@ -25,10 +25,8 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type {
-  OrchestratorMcpThreadReadInput,
-  OrchestratorMcpInventoryResult,
-} from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpThreadReadInput } from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpInventoryResult } from "@t3tools/contracts/orchestratorMcpProviders";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";

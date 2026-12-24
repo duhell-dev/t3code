@@ -50,6 +50,7 @@
     "./orchestrationProject": "./src/orchestrationProject.ts",
     "./orchestrationV2": "./src/orchestrationV2.ts",
     "./orchestratorMcp": "./src/orchestratorMcp.ts",
+    "./orchestratorMcpProviders": "./src/orchestratorMcpProviders.ts",
     "./orchestratorMcpTurnState": "./src/orchestratorMcpTurnState.ts",
     "./peerLink": "./src/peerLink.ts",
     "./preview": "./src/preview.ts",
