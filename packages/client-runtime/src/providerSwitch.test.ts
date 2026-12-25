@@ -61,6 +61,17 @@ describe("foldProviderSwitchItems", () => {
     ]);
   });
 
+  it("keeps a notice's row until something else folds into it", () => {
+    const rows = [notice("r1", "provider-failover-return"), handoff("switch", "r2", "Handoff")];
+    const first = foldProviderSwitchItems(rows)[0];
+    // A long streaming reply adds rows; the notice above must not re-render the timeline each time.
+    const answer = item({ id: "answer", runId: "r2", type: "assistant_message" });
+    expect(foldProviderSwitchItems([...rows, answer])[0]).toBe(first);
+    const later = foldProviderSwitchItems([...rows, handoff("late", "r2", "Handoff")])[0]!;
+    expect(later).not.toBe(first);
+    expect(providerSwitchDetail(later.item)?.handoffs).toHaveLength(2);
+  });
+
   it("folds a switch's failure and continuation, and leaves later runs alone", () => {
     const rows = [
       item({ id: "error", runId: "r1", type: "error", status: "failed", failure: creditFailure }),

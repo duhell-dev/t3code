@@ -40,6 +40,18 @@ export function failoverNoticeSignal(item: OrchestrationV2TurnItem): FailoverSig
 }
 
 const details = new WeakMap<OrchestrationV2TurnItem, ProviderSwitchDetail>();
+// A notice's folded row by its source row. Timelines re-derive every row whose identity changed,
+// so a notice keeps its folded row until something else folds into it.
+const foldedRows = new WeakMap<object, { readonly item: OrchestrationV2TurnItem }>();
+
+function sameDetail(left: ProviderSwitchDetail, right: ProviderSwitchDetail): boolean {
+  return (
+    left.failure === right.failure &&
+    left.continuation === right.continuation &&
+    left.handoffs.length === right.handoffs.length &&
+    left.handoffs.every((handoff, index) => handoff === right.handoffs[index])
+  );
+}
 
 /** What foldProviderSwitchItems folded into this notice, or undefined for any other item. */
 export function providerSwitchDetail(
@@ -112,10 +124,20 @@ export function foldProviderSwitchItems<Row extends { readonly item: Orchestrati
         hidden.add(candidate);
       }
     }
-    // A fresh item per fold, so a row that renders the notice sees the handoffs that came later.
+    const source = rows[index]!;
+    const detail: ProviderSwitchDetail = { signal, failure, handoffs, continuation };
+    const before = foldedRows.get(source);
+    const detailBefore = before && details.get(before.item);
+    if (before && detailBefore && sameDetail(detailBefore, detail)) {
+      notices.set(item, before as Row);
+      return;
+    }
+    // A fresh item, so a row that renders the notice sees the handoffs that came later.
     const notice = { ...item };
-    details.set(notice, { signal, failure, handoffs, continuation });
-    notices.set(item, { ...rows[index]!, item: notice });
+    details.set(notice, detail);
+    const folded = { ...source, item: notice };
+    foldedRows.set(source, folded);
+    notices.set(item, folded);
   });
   if (hidden.size === 0 && notices.size === 0) return rows;
   return rows.flatMap((row) => (hidden.has(row.item) ? [] : [notices.get(row.item) ?? row]));
