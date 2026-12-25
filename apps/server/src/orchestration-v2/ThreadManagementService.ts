@@ -94,7 +94,7 @@ import { isToolOutputExpired, projectTurnItemForDetail } from "./WireProjection.
 import {
   cancelledBeforeStart,
   carriesAwaitedWorkOf,
-  latestRestartContinuation,
+  answeringRestartContinuation,
   neverStarted,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
@@ -1379,7 +1379,7 @@ const make = Effect.gen(function* () {
         anchorRun = current;
       }
       targetRunId = current.id;
-      let run = latestRestartContinuation(chain, current);
+      let run = answeringRestartContinuation(chain, current);
       // duHell fork: a failover goes on in a new run, linked by the message that started it.
       while (
         run.status === "failed" ||
@@ -1394,7 +1394,7 @@ const make = Effect.gen(function* () {
         const next = nextChain.find((candidate) => candidate.id === nextId);
         if (next === undefined) break;
         targetRunId = next.id;
-        run = latestRestartContinuation(nextChain, next);
+        run = answeringRestartContinuation(nextChain, next);
       }
       const terminal = isTerminalRunStatus(run.status);
       const pending = terminal && (yield* orchestrator.restartContinuationPending(run));
