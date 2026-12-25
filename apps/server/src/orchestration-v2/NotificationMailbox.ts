@@ -78,6 +78,17 @@ export function isLaunchNoticeItem(item: OrchestrationV2TurnItem) {
   );
 }
 
+/** A delegated result the provider queued behind the running turn and has not reported read. */
+export function isUnreadDelegatedSteer(item: OrchestrationV2TurnItem) {
+  return (
+    item.type === "notification" &&
+    item.source.kind === "delegated_task" &&
+    // An "updated" one is a task's question, which stays open in the task itself.
+    item.outcome !== "updated" &&
+    item.status === "pending"
+  );
+}
+
 export function isUnreadSteer(item: OrchestrationV2TurnItem) {
   if (item.type === "notification") {
     return isLaunchNoticeItem(item) && item.status === "pending";
