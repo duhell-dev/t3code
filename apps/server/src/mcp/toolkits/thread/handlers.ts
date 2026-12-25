@@ -36,6 +36,7 @@ import { firstLineTitle } from "../../firstLineTitle.ts";
 import { resolveProviderInstanceRef } from "../../providerInventory.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import { dispatchErrorCode } from "../../../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
@@ -60,13 +61,16 @@ export function queueEntry(
 }
 const PENDING_SELECTION_WAIT_MS = 60_000;
 const PENDING_SELECTION_GIVE_UP = Duration.hours(24);
+const BACKGROUND_WORK_RETRY = Duration.seconds(15);
+// The newest selection asked for per thread. An older one still waiting must not apply after it.
+const newestSelections = new Map<ThreadId, ModelSelection>();
 
 /**
  * Applies a provider selection a busy thread could not take yet, once its turn and background work
  * have ended. It never interrupts them. It gives up when the selection changed meanwhile, which
- * includes a queued message that already carried it.
+ * includes a queued message that already carried it, or when another one was asked for since.
  */
-const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function* (
+export const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function* (
   threads: Pick<
     ThreadManagement.ThreadManagementService["Service"],
     "waitForThread" | "getProjectThreadRecords" | "dispatch"
@@ -75,27 +79,45 @@ const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function*
   previous: ModelSelection,
   next: ModelSelection,
 ) {
+  newestSelections.set(target.threadId, next);
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      if (newestSelections.get(target.threadId) === next) newestSelections.delete(target.threadId);
+    }),
+  );
   while (true) {
     yield* threads
       .waitForThread({ ...target, timeoutMs: PENDING_SELECTION_WAIT_MS })
       .pipe(Effect.ignore);
+    if (newestSelections.get(target.threadId) !== next) return;
     const projection = yield* threads.getProjectThreadRecords(target, ["runs"], {
       turnItemTypes: [],
     });
     if (!modelSelectionsEqual(projection.thread.modelSelection, previous)) return;
+    if (modelSelectionsEqual(previous, next)) return;
     if (projection.runs.some(ThreadManagement.isActiveRun)) {
       yield* Effect.sleep(Duration.seconds(2));
       continue;
     }
-    yield* threads.dispatch({
-      type: modelSelectionCommandType(projection.thread.providerInstanceId, next),
-      threadId: target.threadId,
-      commandId: yield* newCommandId(),
-      modelSelection: next,
-    });
-    return;
+    const applied = yield* threads
+      .dispatch({
+        type: modelSelectionCommandType(projection.thread.providerInstanceId, next),
+        threadId: target.threadId,
+        commandId: yield* newCommandId(),
+        modelSelection: next,
+      })
+      .pipe(
+        Effect.as(true),
+        Effect.catchIf(isBackgroundWorkRefusal, () => Effect.succeed(false)),
+      );
+    if (applied) return;
+    // The turn ended but its background work did not, and nothing here reports when it does.
+    yield* Effect.sleep(BACKGROUND_WORK_RETRY);
   }
-});
+}, Effect.scoped);
+
+const isBackgroundWorkRefusal = (error: { readonly cause?: unknown }) =>
+  typeof error.cause === "string" && dispatchErrorCode(error.cause) !== undefined;
 
 const dispatch = Effect.fn("mcp.dispatchThreadCommand")(function* (
   threadId: ThreadId | undefined,
@@ -378,6 +400,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const queued = queuedRunsInDeliveryOrder(projection);
         const busy = projection.runs.some(ThreadManagement.isActiveRun) || queued.length > 0;
         if (!busy) {
+          newestSelections.delete(thread.id);
           const type = modelSelectionCommandType(thread.providerInstanceId, modelSelection);
           const result = yield* threads
             .dispatch({
