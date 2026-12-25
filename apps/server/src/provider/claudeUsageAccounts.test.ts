@@ -113,6 +113,19 @@ describe("ClaudeUsageAccounts", () => {
     }),
   );
 
+  it.effect("forgets the previous login's limits when a Claude home signs in to another", () =>
+    Effect.gen(function* () {
+      const accounts = yield* ClaudeUsageAccounts.make;
+      yield* accounts.signedInAs("home", "first@example.com");
+      yield* accounts.recordHeaders("home", yield* readingNow([window("five_hour", 100)]));
+      yield* accounts.signedInAs("home", " First@example.com");
+      yield* accounts.signedInAs("home", undefined);
+      expect((yield* accounts.headerReading("home", undefined))?.windows).toHaveLength(1);
+      yield* accounts.signedInAs("home", "second@example.com");
+      expect(yield* accounts.headerReading("home", undefined)).toBeUndefined();
+    }),
+  );
+
   it.effect("a turn's reading skips the read until its oldest window ages", () =>
     Effect.gen(function* () {
       const accounts = yield* ClaudeUsageAccounts.make;

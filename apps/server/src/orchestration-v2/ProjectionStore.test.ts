@@ -19,6 +19,7 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RuntimeRequestId,
+  ScheduledTaskId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -8619,6 +8620,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         role: "user" | "assistant",
         createdBy: "user" | "agent",
         text = id,
+        scheduledTaskId?: ScheduledTaskId,
       ) =>
         projectionStore.apply({
           id: EventId.make(`event:projection-unread:${id}`),
@@ -8635,6 +8637,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             attachments: [],
             streaming: false,
             createdBy,
+            ...(scheduledTaskId === undefined ? {} : { scheduledTaskId }),
             creationSource: createdBy === "user" ? "web" : "server",
             createdAt: at(seconds),
             updatedAt: at(seconds),
@@ -8688,6 +8691,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ?.unreadMessageCount,
         1,
       );
+      // A scheduled prompt runs as the user but nobody typed it, so it reads nothing.
+      const scheduledTaskId = ScheduledTaskId.make("task:projection-unread");
+      yield* message("scheduled", 18, "user", "user", "scheduled", scheduledTaskId);
+      assert.equal(yield* unread, 1);
       yield* projectionStore.apply({
         id: EventId.make("event:projection-unread:visited"),
         type: "thread.visited",

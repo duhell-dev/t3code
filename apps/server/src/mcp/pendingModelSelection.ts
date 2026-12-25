@@ -56,6 +56,8 @@ const applySelectionWhenIdle = Effect.fn("mcp.applySelectionWhenIdle")(function*
     });
     if (pendingSelections.get(target.threadId) !== next) return;
     if (!modelSelectionsEqual(projection.thread.modelSelection, previous)) return;
+    // Asking for the current selection again only took back what was scheduled before.
+    if (modelSelectionsEqual(previous, next)) return;
     if (projection.runs.some(ThreadManagement.isActiveRun)) {
       yield* Effect.sleep(Duration.seconds(2));
       continue;
