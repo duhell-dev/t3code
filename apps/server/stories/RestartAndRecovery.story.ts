@@ -390,3 +390,103 @@ describe("Regressions: Restart Continuation", () => {
     },
   );
 });
+
+describe("Regressions: Delegated Results Across a Restart", () => {
+  const settings = (continueThreadsAfterServerUpdate: boolean) => ({
+    name: "restart-delegated-results",
+    providers: { codex: { driver: "codex", reportsSteerAcceptance: true } } as const,
+    continueThreadsAfterServerUpdate,
+  });
+
+  it.effect("delivers a result again when the cut turn had accepted but not read it", () => {
+    const parent = Thread.ref("restart-unread-parent");
+    const child = Thread.ref("restart-unread-child");
+    return Story.make(settings(true))(
+      Story.runningTurn(parent, "start one"),
+      Story.when(Thread.delegate(parent, "one", { as: child, completionWake: "always" })),
+      Story.turnStarts(child, /one/),
+      Story.emit(Provider.assistantMessage(child, "ONE_DONE")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.call(Provider.steerTurn, { threadId: parent }),
+      Story.emit(Provider.steerUpdated(parent, { status: "pending" })),
+      Story.succeed(Provider.steerTurn),
+
+      Story.reconcile("startup"),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.turnStarts(parent, /ONE_DONE/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.runs(parent, ["cancelled", "completed", "completed"]),
+    );
+  });
+
+  it.effect("continues a cut wake without delivering its result a second time", () => {
+    const parent = Thread.ref("restart-wake-parent");
+    const child = Thread.ref("restart-wake-child");
+    return Story.make(settings(true))(
+      Story.runningTurn(parent, "start one"),
+      Story.when(Thread.delegate(parent, "one", { as: child, completionWake: "always" })),
+      Story.turnStarts(child, /one/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(child, "ONE_DONE")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /ONE_DONE/),
+      Story.emit(Provider.assistantMessage(parent, "working on it")),
+
+      Story.reconcile("startup"),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.runs(parent, ["completed", "cancelled", "completed"]),
+    );
+  });
+
+  // Neither a compaction nor a thread with continuation turned off gets a run that would release
+  // the queue when it completes.
+  for (const compacting of [true, false]) {
+    it.effect(
+      `starts queued results and agent messages after a cut ${compacting ? "compaction" : "turn that is not continued"}`,
+      () => {
+        const parent = Thread.ref(`restart-held-parent-${compacting}`);
+        const child = Thread.ref(`restart-held-child-${compacting}`);
+        return Story.make(settings(compacting))(
+          Story.runningTurn(parent, "start one"),
+          Story.when(Thread.delegate(parent, "one", { as: child, completionWake: "always" })),
+          Story.turnStarts(child, /one/),
+          ...(compacting
+            ? [
+                Story.emit(Provider.turnCompleted(parent)),
+                Story.when(Thread.send(parent, "/compact")),
+                Story.call(Provider.compactThread, { threadId: parent }),
+                Story.succeed(Provider.compactThread),
+                Story.emit(Provider.turnRunning(parent)),
+              ]
+            : []),
+          Story.emit(Provider.assistantMessage(child, "ONE_DONE")),
+          Story.emit(Provider.turnCompleted(child)),
+          ...(compacting
+            ? []
+            : [
+                Story.call(Provider.steerTurn, { threadId: parent }),
+                Story.fail(Provider.steerTurn, Provider.steerDeclined()),
+              ]),
+          Story.when(
+            Thread.queue(parent, "from an agent", { createdBy: "agent", creationSource: "mcp" }),
+          ),
+          Story.when(Thread.queue(parent, "from the user")),
+
+          Story.reconcile("startup"),
+          Story.turnStarts(parent, /ONE_DONE/),
+          Story.emit(Provider.turnCompleted(parent)),
+          Story.turnStarts(parent, /from an agent/),
+          Story.emit(Provider.turnCompleted(parent)),
+          Story.projection(parent, (p) => {
+            assert.lengthOf(
+              p.runs.filter((run) => run.status === "queued" && run.queueHeld === true),
+              1,
+            );
+          }),
+        );
+      },
+    );
+  }
+});
