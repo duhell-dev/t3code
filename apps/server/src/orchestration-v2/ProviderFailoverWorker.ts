@@ -6,6 +6,7 @@
 import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isProviderNativeSubagentThread,
+  type OrchestrationV2AccountSwitch,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
@@ -29,16 +30,17 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as FailoverSignals from "./FailoverSignals.ts";
+import { failoverNoticeText } from "./failoverNoticeText.ts";
 import { callerOf, makeHelperWaits, runsOfWait } from "./HelperWaits.ts";
 import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import {
   FAILOVER_LOOKBACK_MS,
+  accountSwitchReason,
   exhaustionFromRun,
   failedAgainOnResume,
   failoverCause,
   failoverContinuationText,
   failoverDeclinedText,
-  failoverNoticeText,
   failoverResumeText,
   latestExecuted,
   providerFailoverDecision,
@@ -76,6 +78,12 @@ const isThreadEvent = (
   event.type === "thread.created" ||
   event.type === "thread.metadata-updated" ||
   event.type === "thread.provider-switched";
+
+/** A step as text in the server's language and as data for clients with one of their own. */
+const said = (input: AccountsInput, accountSwitch: OrchestrationV2AccountSwitch) => ({
+  message: failoverNoticeText(accountSwitch, input.settings.noticeLanguage),
+  accountSwitch,
+});
 
 const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -264,6 +272,7 @@ const make = Effect.gen(function* () {
     readonly signal: string;
     readonly title: string;
     readonly message: string;
+    readonly accountSwitch: OrchestrationV2AccountSwitch;
     readonly level?: "error";
   }) {
     const { thread, run, ...notice } = input;
@@ -395,19 +404,18 @@ const make = Effect.gen(function* () {
             ? {
                 signal: "provider-failover",
                 title: "Provider failover",
-                message: failoverNoticeText({
+                ...said(input, {
                   type: "switch",
-                  from: name(from),
                   to: name(to),
-                  cause,
                   paid,
+                  reason: cause === null ? null : accountSwitchReason(cause, name(from)),
                 }),
               }
             : cause !== null
               ? {
                   signal: "provider-failover-resume",
                   title: "Provider failover: resumed",
-                  message: failoverNoticeText({ type: "resume", to: name(to) }),
+                  ...said(input, { type: "back", to: name(to), usableAgain: true }),
                 }
               : null,
         text,
@@ -435,11 +443,7 @@ const make = Effect.gen(function* () {
       signal: FAILED_SIGNAL,
       title: "Provider failover failed",
       level: "error",
-      message: failoverNoticeText({
-        type: "failed",
-        to: name(to),
-        reason: result.failure.message,
-      }),
+      ...said(input, { type: "failed", to: name(to), detail: result.failure.message }),
     });
     yield* giveUp(thread.id, run.id);
   });
@@ -514,11 +518,10 @@ const make = Effect.gen(function* () {
       run,
       signal: STOP_SIGNAL,
       title: "Provider failover stopped",
-      message: failoverNoticeText({
-        type: "stop",
-        from: name(thread.providerInstanceId),
+      ...said(input, {
+        type: "wait",
+        reason: accountSwitchReason(decision.cause, name(thread.providerInstanceId)),
         backup: backup === null ? null : name(backup),
-        cause: decision.cause,
       }),
     });
     yield* tellCaller(input, threadId, true);

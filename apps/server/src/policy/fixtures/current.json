@@ -66,6 +66,7 @@
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
+    "noticeLanguage": { "value": "en", "locked": true },
     "offeredSourceControlProviders": { "value": {}, "locked": true },
     "previousWorktreesDirectories": { "value": [], "locked": true },
     "projectSettingsFolded": { "value": false, "locked": true },

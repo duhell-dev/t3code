@@ -1673,6 +1673,11 @@ export const ServerSettings = Schema.Struct({
    * this is on. Off (default), such accounts are neither picked nor accepted as a backup.
    */
   providerFailoverAllowPaid: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
+   * duHell fork: the language, as a locale code, of notices this server writes about a thread's
+   * account, for apps that show them as they come.
+   */
+  noticeLanguage: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("en"))),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -2482,6 +2487,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   providerFailoverAllowPaid: Schema.optionalKey(Schema.Boolean),
+  noticeLanguage: Schema.optionalKey(Schema.String),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),

@@ -80,11 +80,13 @@ export function ProviderSwitchRow(props: {
       }
     }
   };
-  const notice = parseProviderSwitchNotice(
-    props.item.message,
-    (instanceId) =>
-      entries.find((entry) => entry.instanceId === instanceId)?.displayName ?? instanceId,
-  );
+  const notice =
+    props.item.accountSwitch ??
+    parseProviderSwitchNotice(
+      props.item.message,
+      (instanceId) =>
+        entries.find((entry) => entry.instanceId === instanceId)?.displayName ?? instanceId,
+    );
   const label = notice === null ? props.item.message : noticeText(notice);
   const failed =
     detail?.signal === "provider-failover-stop" || detail?.signal === "provider-failover-failed";

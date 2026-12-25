@@ -289,6 +289,9 @@ const readThread = Effect.gen(function* () {
     runs,
     continuations: messages.filter((message) => message.id.startsWith("failover-continue:")),
     notices: turnItems.flatMap((item) => (item.type === "system_notice" ? [item.message] : [])),
+    switches: turnItems.flatMap((item) =>
+      item.type === "system_notice" ? [item.accountSwitch] : [],
+    ),
   };
 });
 
@@ -600,6 +603,29 @@ describe("ProviderFailoverWorker", () => {
         yield* yield* start();
         const { account, backup, continuations } = yield* readThread;
         assert.deepEqual([account, backup, continuations.length], ["planA", "planB", 1]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("writes the notice in the server's language, with the step as data beside it", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness();
+      yield* Effect.gen(function* () {
+        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+          noticeLanguage: "de",
+        });
+        yield* seedLimitedThread(cwd);
+        yield* yield* start();
+        const { notices, switches } = yield* readThread;
+        assert.deepEqual(notices, ["Gewechselt zu planB: planA ist voll"]);
+        assert.deepEqual(switches, [
+          {
+            type: "switch",
+            to: "planB",
+            paid: false,
+            reason: { cause: "usage limit reached", from: "planA" },
+          },
+        ]);
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );

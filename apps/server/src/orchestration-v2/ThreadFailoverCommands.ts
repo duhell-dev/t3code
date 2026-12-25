@@ -5,6 +5,7 @@
  */
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type {
+  OrchestrationV2AccountSwitch,
   OrchestrationV2AppThread,
   OrchestrationV2Command,
   OrchestrationV2ContextTransfer,
@@ -323,6 +324,7 @@ export const failoverNoticeItem = (
     readonly signal: string;
     readonly title: string;
     readonly message: string;
+    readonly accountSwitch: OrchestrationV2AccountSwitch;
     readonly level?: "error";
   },
 ): OrchestrationV2TurnItem => ({
@@ -343,5 +345,6 @@ export const failoverNoticeItem = (
   updatedAt: input.now,
   type: "system_notice",
   message: input.message,
+  accountSwitch: input.accountSwitch,
   ...(input.level === undefined ? {} : { level: input.level }),
 });
