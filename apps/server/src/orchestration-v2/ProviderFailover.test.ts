@@ -1,39 +1,29 @@
-import { CommandId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 
-import { OrchestratorDispatchError } from "./Orchestrator.ts";
-
+import { isPaidProvider } from "@t3tools/shared/paidProvider";
 import {
   exhaustedUntilMs,
   exhaustionFromRun,
+  failedAgainOnResume,
   FAILOVER_AUTH_BACKOFF_MS,
   FAILOVER_LIMIT_BACKOFF_MS,
   failoverCause,
   failoverContinuationMessageId,
   failoverNoticeText,
-  isPaidProvider,
-  normalizeFailoverChain,
+  isLimitLifted,
   providerFailoverDecision,
   usageExhaustedUntilMs,
   usageFreeAtMs,
   type FailoverInput,
   type FailoverRun,
 } from "./ProviderFailover.ts";
-import {
-  makeSwitchAttempts,
-  SWITCH_FAILED_SIGNAL,
-  SWITCH_WAIT_SIGNAL,
-  type SwitchNotice,
-} from "./ProviderFailoverSwitch.ts";
-
 const threadId = ThreadId.make("thread-1");
-const chain = ["claudeAgent", "claudeSubB", "claudeApiA", "claudeApiB"];
 const nowMs = Date.parse("2026-11-12T22:00:00.000Z");
 const at = (minutesBeforeNow: number) => DateTime.makeUnsafe(nowMs - minutesBeforeNow * 60_000);
 
@@ -101,20 +91,15 @@ function run(
   };
 }
 
-const allUsable = new Map(chain.map((id) => [id, { usable: true }]));
-
 function input(overrides: Partial<FailoverInput>): FailoverInput {
   return {
-    chain,
     threadId,
-    threadInstanceId: ProviderInstanceId.make("claudeAgent"),
+    accountId: "main",
+    backupId: "second",
+    requestedByRunId: null,
     runs: [],
     blocked: false,
-    noticedRunIds: new Set(),
-    health: allUsable,
-    exhaustedUntil: new Map(),
-    usageExhaustedUntil: new Map(),
-    nowMs,
+    usable: () => true,
     ...overrides,
   };
 }
@@ -147,8 +132,17 @@ describe("failoverNoticeText", () => {
       "Switched to API key: usage limit reached on Main plan",
     );
     assert.equal(
-      failoverNoticeText({ type: "stop", from: "API key", cause: "billing" }),
-      "Failover stopped: out of API credit on API key, and no other account is usable",
+      failoverNoticeText({
+        type: "stop",
+        from: "API key",
+        backup: "Main plan",
+        cause: "billing",
+      }),
+      "Waiting: out of API credit on API key, and the backup Main plan is not usable either",
+    );
+    assert.equal(
+      failoverNoticeText({ type: "switch", from: "A", to: "API key", cause: null, paid: true }),
+      "Switched to API key (paid API account): asked for by the agent",
     );
     assert.equal(
       failoverNoticeText({
@@ -159,7 +153,6 @@ describe("failoverNoticeText", () => {
       }),
       "Switched to Backup plan: subscription payment past due on Main plan",
     );
-    assert.equal(failoverNoticeText({ type: "return", to: "Main plan" }), "Back on Main plan");
     assert.equal(
       failoverNoticeText({ type: "resume", to: "Main plan" }),
       "Back on Main plan: usable again",
@@ -189,6 +182,7 @@ describe("exhaustedUntilMs", () => {
     assert.deepStrictEqual(
       exhaustionFromRun(run(1, "claudeSubB", "failed", { failure: noCredit })),
       {
+        runId: RunId.make("run-1"),
         instanceId: "claudeSubB",
         cause: "billing",
         failedAtMs: DateTime.toEpochMillis(at(98)),
@@ -263,388 +257,74 @@ describe("usageExhaustedUntilMs", () => {
   });
 });
 
-describe("normalizeFailoverChain", () => {
-  it("keeps strings once, in order", () => {
-    assert.deepStrictEqual(normalizeFailoverChain(["a", " b ", 3, "a", "", null, "c"]), [
-      "a",
-      "b",
-      "c",
-    ]);
-  });
-});
-
 describe("providerFailoverDecision", () => {
-  it("does nothing without a chain of two", () => {
-    const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
-    assert.equal(providerFailoverDecision(input({ runs, chain: [] })), null);
-    assert.equal(providerFailoverDecision(input({ runs, chain: ["claudeAgent"] })), null);
-  });
+  const usable =
+    (...ids: ReadonlyArray<string>) =>
+    (id: string) =>
+      ids.includes(id);
+  const failed = run(1, "main", "failed", { failure: limit });
 
-  it("moves to the next chain instance for each of the five causes", () => {
+  it("moves to the backup for each of the five causes, and to nothing else", () => {
     for (const failure of [limit, spendCap, signedOut, noCredit, pastDue]) {
       const decision = providerFailoverDecision(
-        input({ runs: [run(1, "claudeAgent", "failed", { failure })] }),
+        input({ runs: [run(1, "main", "failed", { failure })], usable: usable("second", "third") }),
       );
-      assert.deepStrictEqual(decision, {
-        type: "switch",
-        failedRunId: RunId.make("run-1"),
-        from: "claudeAgent",
-        to: "claudeSubB",
-        cause: failoverCause(failure)!,
-      });
+      assert.strictEqual(decision?.type === "switch" ? decision.to : null, "second");
     }
+    // The backup is the only other account the server ever picks for a failed thread.
+    assert.strictEqual(
+      providerFailoverDecision(input({ runs: [failed], usable: usable("third") }))?.type,
+      "wait",
+    );
   });
 
-  it("prefers the cheapest usable instance in chain order", () => {
-    const decision = providerFailoverDecision(
-      input({
-        threadInstanceId: ProviderInstanceId.make("claudeApiA"),
-        runs: [run(1, "claudeApiA", "failed", { failure: noCredit })],
-      }),
+  it("goes on where it is once its own account works again", () => {
+    assert.strictEqual(
+      providerFailoverDecision(input({ runs: [failed], usable: usable("main", "second") }))?.type,
+      "resume",
     );
-    assert.equal(decision?.type === "switch" ? decision.to : null, "claudeAgent");
   });
 
-  it("skips exhausted instances, and uses them again once the time has passed", () => {
-    const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
-    const exhausted = providerFailoverDecision(
-      input({ runs, exhaustedUntil: new Map([["claudeSubB", nowMs + 1]]) }),
-    );
-    assert.equal(exhausted?.type === "switch" ? exhausted.to : null, "claudeApiA");
-    const expired = providerFailoverDecision(
-      input({ runs, exhaustedUntil: new Map([["claudeSubB", nowMs]]) }),
-    );
-    assert.equal(expired?.type === "switch" ? expired.to : null, "claudeSubB");
-  });
-
-  it("skips an instance whose usage shows a full window, until that window resets", () => {
-    const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
-    const full = providerFailoverDecision(
-      input({ runs, usageExhaustedUntil: new Map([["claudeSubB", Date.parse(weeklyReset)]]) }),
-    );
-    assert.equal(full?.type === "switch" ? full.to : null, "claudeApiA");
-    const reset = providerFailoverDecision(
-      input({ runs, usageExhaustedUntil: new Map([["claudeSubB", nowMs]]) }),
-    );
-    assert.equal(reset?.type === "switch" ? reset.to : null, "claudeSubB");
-  });
-
-  it("skips unauthenticated, disabled and unknown instances", () => {
-    const decision = providerFailoverDecision(
-      input({
-        runs: [run(1, "claudeAgent", "failed", { failure: signedOut })],
-        health: new Map([
-          ["claudeAgent", { usable: true }],
-          ["claudeSubB", { usable: false }],
-          ["claudeApiB", { usable: true }],
-        ]),
-      }),
-    );
-    assert.equal(decision?.type === "switch" ? decision.to : null, "claudeApiB");
-  });
-
-  it("moves one step per failed run and never back to a streak instance its failure still blocks", () => {
-    const runs = [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: limit, continues: 1 }),
+  it("never acts mid-run, on a blocked thread, or after somebody changed the account", () => {
+    const states: ReadonlyArray<Partial<FailoverInput>> = [
+      { runs: [failed, run(2, "main", "running")] },
+      { runs: [run(1, "main", "failed", { failure: signedOut }), run(2, "main", "queued")] },
+      { runs: [failed], blocked: true },
+      { runs: [failed], accountId: "third" },
+      { runs: [run(1, "main", "interrupted")] },
+      { runs: [run(1, "main", "failed", { failure: otherError })] },
     ];
-    const decision = providerFailoverDecision(
-      input({ runs, threadInstanceId: ProviderInstanceId.make("claudeSubB") }),
-    );
-    assert.deepStrictEqual(decision, {
-      type: "switch",
-      failedRunId: RunId.make("run-2"),
-      from: "claudeSubB",
-      to: "claudeApiA",
-      cause: "usage_limit",
-    });
-  });
-
-  it("stops once every chain instance failed in the streak", () => {
-    const runs = [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: limit, continues: 1 }),
-      run(3, "claudeApiA", "failed", { failure: spendCap, continues: 2 }),
-      run(4, "claudeApiB", "failed", { failure: spendCap, continues: 3 }),
-    ];
-    const state = input({
-      runs,
-      threadInstanceId: ProviderInstanceId.make("claudeApiB"),
-    });
-    assert.deepStrictEqual(providerFailoverDecision(state), {
-      type: "stop",
-      failedRunId: RunId.make("run-4"),
-      from: "claudeApiB",
-      cause: "spend_limit",
-      tried: chain,
-    });
-    // After a switch notice nothing more happens; after a stop it waits for a usable instance.
-    assert.equal(providerFailoverDecision({ ...state, noticedRunIds: new Set(["run-4"]) }), null);
-    const stopped = {
-      ...state,
-      noticedRunIds: new Set(["run-4"]),
-      stoppedRunIds: new Set(["run-4"]),
-    };
-    assert.equal(providerFailoverDecision(stopped), null);
-    assert.deepStrictEqual(
-      providerFailoverDecision({ ...stopped, nowMs: Date.parse(weeklyReset) }),
-      {
-        type: "resume",
-        failedRunId: RunId.make("run-4"),
-        from: "claudeApiB",
-        to: "claudeAgent",
-        cause: "spend_limit",
-      },
-    );
-  });
-
-  it("starts over at the front once a streak instance's failure stopped blocking it", () => {
-    const runs = [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: limit, continues: 1 }),
-      run(3, "claudeApiA", "failed", { failure: noCredit, continues: 2 }),
-      run(4, "claudeApiB", "failed", { failure: spendCap, continues: 3 }),
-    ];
-    // Run 3's credit back-off (30 min) has passed; the weekly limits have not reset.
-    const decision = providerFailoverDecision(
-      input({ runs, threadInstanceId: ProviderInstanceId.make("claudeApiB") }),
-    );
-    assert.equal(decision?.type === "switch" ? decision.to : null, "claudeApiA");
-  });
-
-  it("starts a fresh walk after a message from the user", () => {
-    const runs = [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: limit, continues: 1 }),
-      run(3, "claudeSubB", "failed", { failure: limit }),
-    ];
-    const decision = providerFailoverDecision(
-      input({ runs, threadInstanceId: ProviderInstanceId.make("claudeSubB") }),
-    );
-    assert.equal(decision?.type === "switch" ? decision.to : null, "claudeAgent");
-  });
-
-  it("never acts on an interrupted, active or unrelated run", () => {
-    assert.equal(
-      providerFailoverDecision(input({ runs: [run(1, "claudeAgent", "interrupted")] })),
-      null,
-    );
-    assert.equal(
-      providerFailoverDecision(
-        input({
-          runs: [
-            run(1, "claudeAgent", "failed", { failure: limit }),
-            run(2, "claudeAgent", "running"),
-          ],
-        }),
-      ),
-      null,
-    );
-    assert.equal(
-      providerFailoverDecision(
-        input({ runs: [run(1, "claudeAgent", "failed", { failure: otherError })] }),
-      ),
-      null,
-    );
-  });
-
-  it("switches past messages that wait because of the failure itself", () => {
-    // A usage limit keeps later messages queued without a hold; nothing starts them.
-    for (const failure of [limit, spendCap]) {
-      const decision = providerFailoverDecision(
-        input({
-          runs: [run(1, "claudeAgent", "failed", { failure }), run(2, "claudeAgent", "queued")],
-        }),
-      );
-      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
+    for (const state of states) {
+      assert.isNull(providerFailoverDecision(input({ usable: usable("second"), ...state })));
     }
-    // Signed out or out of credit: the orchestrator holds the queue until someone resumes it.
-    for (const failure of [signedOut, noCredit, pastDue]) {
-      const decision = providerFailoverDecision(
-        input({
-          runs: [
-            run(1, "claudeAgent", "failed", { failure }),
-            { ...run(2, "claudeAgent", "queued"), queueHeld: true },
-          ],
-        }),
-      );
-      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
-    }
-    // Not held yet: the queue is about to start or hold it.
-    assert.equal(
+    // A usage limit keeps messages queued until its reset, so those do not hold the move.
+    assert.strictEqual(
       providerFailoverDecision(
-        input({
-          runs: [
-            run(1, "claudeAgent", "failed", { failure: signedOut }),
-            run(2, "claudeAgent", "queued"),
-          ],
-        }),
-      ),
-      null,
+        input({ runs: [failed, run(2, "main", "queued")], usable: usable("second") }),
+      )?.type,
+      "switch",
     );
   });
 
-  it("leaves blocked threads, foreign instances and threads already moved alone", () => {
-    const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
-    assert.equal(providerFailoverDecision(input({ runs, blocked: true })), null);
-    assert.equal(
+  it("answers a request to move once its turn is over, unless the user stopped that turn", () => {
+    const asked = (status: FailoverRun["status"], ...accounts: ReadonlyArray<string>) =>
       providerFailoverDecision(
         input({
-          runs: [run(1, "codex", "failed", { failure: limit })],
-          threadInstanceId: ProviderInstanceId.make("codex"),
-        }),
-      ),
-      null,
-    );
-    assert.equal(
-      providerFailoverDecision(
-        input({ runs, threadInstanceId: ProviderInstanceId.make("claudeSubB") }),
-      ),
-      null,
-    );
-  });
-
-  describe("going back", () => {
-    const moved = [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: signedOut, continues: 1 }),
-      run(3, "claudeApiA", "completed", { continues: 2 }),
-    ];
-    const movedState = input({
-      runs: moved,
-      threadInstanceId: ProviderInstanceId.make("claudeApiA"),
-      exhaustedUntil: new Map([
-        ["claudeAgent", nowMs + 60_000],
-        ["claudeSubB", nowMs + 60_000],
-      ]),
-    });
-
-    it("stays while the earlier instances are exhausted", () => {
-      assert.equal(providerFailoverDecision(movedState), null);
-    });
-
-    it("returns to the first earlier instance that works again, between runs", () => {
-      const decision = providerFailoverDecision({
-        ...movedState,
-        exhaustedUntil: new Map([["claudeSubB", nowMs + 60_000]]),
-      });
-      assert.deepStrictEqual(decision, {
-        type: "return",
-        lastRunId: RunId.make("run-3"),
-        from: "claudeApiA",
-        to: "claudeAgent",
-      });
-    });
-
-    it("never goes back to an instance whose usage shows a full window", () => {
-      const free = { ...movedState, exhaustedUntil: new Map() };
-      const decision = providerFailoverDecision({
-        ...free,
-        usageExhaustedUntil: new Map([["claudeAgent", Date.parse(weeklyReset)]]),
-      });
-      assert.equal(decision?.type === "return" ? decision.to : null, "claudeSubB");
-      assert.equal(
-        providerFailoverDecision({
-          ...free,
-          usageExhaustedUntil: new Map([
-            ["claudeAgent", Date.parse(weeklyReset)],
-            ["claudeSubB", nowMs + 60_000],
-          ]),
-        }),
-        null,
-      );
-    });
-
-    it("never goes back mid-run or after a manual switch", () => {
-      const free = { ...movedState, exhaustedUntil: new Map<string, number>() };
-      assert.equal(
-        providerFailoverDecision({
-          ...free,
-          runs: [...moved, run(4, "claudeApiA", "running")],
-        }),
-        null,
-      );
-      assert.equal(
-        providerFailoverDecision({
-          ...free,
-          threadInstanceId: ProviderInstanceId.make("claudeApiB"),
-        }),
-        null,
-      );
-      assert.equal(
-        providerFailoverDecision({
-          ...free,
-          runs: [...moved, run(4, "claudeApiB", "completed")],
-        }),
-        null,
-      );
-    });
-
-    it("returns to the first usable instance of the whole chain, before where the thread started", () => {
-      const startedOnSecond = [
-        run(1, "claudeSubB", "failed", { failure: limit }),
-        run(2, "claudeApiA", "completed", { continues: 1 }),
-      ];
-      const decision = providerFailoverDecision(
-        input({
-          runs: startedOnSecond,
-          threadInstanceId: ProviderInstanceId.make("claudeApiA"),
+          runs: [run(1, "main", status)],
+          requestedByRunId: "run-1",
+          usable: usable(...accounts),
         }),
       );
-      assert.equal(decision?.type === "return" ? decision.to : null, "claudeAgent");
-    });
+    assert.isNull(asked("running", "main", "second"));
+    assert.isNull(asked("interrupted", "main", "second"));
+    const moved = asked("completed", "main", "second");
+    assert.strictEqual(moved?.type === "requested" ? moved.to : undefined, "second");
+    const declined = asked("completed", "main");
+    assert.strictEqual(declined?.type === "requested" ? declined.to : undefined, null);
   });
 });
 
-describe("paid API accounts in the chain", () => {
-  const paidApis = new Map([
-    ["claudeAgent", { usable: true }],
-    ["claudeSubB", { usable: true }],
-    ["claudeApiA", { usable: true, paid: true }],
-    ["claudeApiB", { usable: true, paid: true }],
-  ]);
-  const failedOnSecondPlan = {
-    threadInstanceId: ProviderInstanceId.make("claudeSubB"),
-    runs: [
-      run(1, "claudeAgent", "failed", { failure: limit }),
-      run(2, "claudeSubB", "failed", { failure: limit, continues: 1 }),
-    ],
-    health: paidApis,
-  };
-
-  it("stops instead of moving to a paid account without the setting", () => {
-    assert.deepStrictEqual(providerFailoverDecision(input(failedOnSecondPlan)), {
-      type: "stop",
-      failedRunId: RunId.make("run-2"),
-      from: "claudeSubB",
-      cause: "usage_limit",
-      tried: ["claudeAgent", "claudeSubB"],
-    });
-  });
-
-  it("moves to a paid account only when allowed, and says so in the notice", () => {
-    assert.deepStrictEqual(
-      providerFailoverDecision(input({ ...failedOnSecondPlan, allowPaid: true })),
-      {
-        type: "switch",
-        failedRunId: RunId.make("run-2"),
-        from: "claudeSubB",
-        to: "claudeApiA",
-        cause: "usage_limit",
-      },
-    );
-    assert.equal(
-      failoverNoticeText({
-        type: "switch",
-        from: "Second plan",
-        to: "API key",
-        cause: "usage_limit",
-        paid: true,
-      }),
-      "Switched to API key (paid API account): usage limit reached on Second plan",
-    );
-  });
-
+describe("isPaidProvider", () => {
   it("recognises API key, Bedrock and Vertex accounts as paid", () => {
     const withAuth = (type: string | undefined) =>
       ({ auth: { status: "authenticated", ...(type === undefined ? {} : { type }) } }) as Pick<
@@ -658,110 +338,6 @@ describe("paid API accounts in the chain", () => {
       [true, true, true, true, false, false, false],
     );
   });
-});
-
-describe("failover switch while background work runs", () => {
-  // The orchestrator's refusal of provider.switch while the session still runs background work.
-  const backgroundRefusal =
-    "The current session is still running background agents or commands, and this change would end them. Wait for them to finish, or press Stop, then try again.";
-
-  const sweeps = (refuse: () => string | null) => {
-    const switches = makeSwitchAttempts();
-    const commandIds: Array<CommandId> = [];
-    const notices: Array<SwitchNotice> = [];
-    const attempt = (atMs: number) =>
-      switches.attempt({
-        key: "provider-failover:run-1",
-        threadId,
-        commandPrefix: "provider-failover-switch:run-1",
-        nowMs: atMs,
-        from: "Plan A",
-        to: "Plan B",
-        waitNoticed: notices.some((notice) => notice.signal === SWITCH_WAIT_SIGNAL),
-        dispatch: (commandId) =>
-          Effect.suspend(() => {
-            commandIds.push(commandId);
-            const refusal = refuse();
-            return refusal === null
-              ? Effect.void
-              : Effect.fail(
-                  new OrchestratorDispatchError({
-                    commandId,
-                    commandType: "provider.switch",
-                    cause: refusal,
-                  }),
-                );
-          }),
-        notice: (notice) => Effect.sync(() => notices.push(notice)),
-      });
-    return { switches, attempt, commandIds, notices };
-  };
-
-  it.effect("waits at the limit while background work runs and switches once it ends", () =>
-    Effect.gen(function* () {
-      let backgroundWork = true;
-      const failover = sweeps(() => (backgroundWork ? backgroundRefusal : null));
-
-      assert.deepStrictEqual(yield* failover.attempt(nowMs), {
-        type: "waiting",
-        retryAtMs: nowMs + 5_000,
-      });
-      assert.deepStrictEqual(failover.notices, [
-        {
-          signal: SWITCH_WAIT_SIGNAL,
-          title: "Provider failover waiting",
-          message:
-            "Switch to Plan B waits: Plan A is still running background agents or commands. It follows as soon as they finish, or press Stop to switch now",
-        },
-      ]);
-
-      // Not due: no dispatch, so no tight loop of refusals.
-      yield* failover.attempt(nowMs + 1_000);
-      assert.lengthOf(failover.commandIds, 1);
-
-      // Due while the work still runs: another refusal under a new id, no second wait line.
-      assert.deepStrictEqual(yield* failover.attempt(nowMs + 5_000), {
-        type: "waiting",
-        retryAtMs: nowMs + 15_000,
-      });
-      assert.lengthOf(failover.notices, 1);
-
-      // The work ends; the provider thread update nudges the switch before its back-off.
-      backgroundWork = false;
-      assert.isTrue(failover.switches.nudge(threadId));
-      assert.deepStrictEqual(yield* failover.attempt(nowMs + 6_000), { type: "switched" });
-      assert.lengthOf(failover.commandIds, 3);
-      assert.strictEqual(new Set(failover.commandIds).size, 3);
-      assert.isFalse(failover.switches.nudge(threadId));
-    }),
-  );
-
-  it.effect("reports any other refusal as an error line at once", () =>
-    Effect.gen(function* () {
-      const failover = sweeps(() => "The target provider instance is unavailable.");
-      assert.deepStrictEqual(yield* failover.attempt(nowMs), {
-        type: "failed",
-        reason: "The target provider instance is unavailable.",
-      });
-      assert.deepStrictEqual(failover.notices, [
-        {
-          signal: SWITCH_FAILED_SIGNAL,
-          title: "Provider failover failed",
-          level: "error",
-          message: "Switch to Plan B failed: The target provider instance is unavailable.",
-        },
-      ]);
-    }),
-  );
-
-  it.effect("forgets a wait whose decision went away", () =>
-    Effect.gen(function* () {
-      const failover = sweeps(() => backgroundRefusal);
-      yield* failover.attempt(nowMs);
-      failover.switches.keepOnly(new Set());
-      assert.isFalse(failover.switches.nudge(threadId));
-    }),
-  );
 });
 
 describe("a plan that reopens before its reported reset", () => {
@@ -802,28 +378,18 @@ describe("a plan that reopens before its reported reset", () => {
     assert.isNull(usageFreeAtMs(withWindow("seven_day_other"), "claude-opus-5-5"));
   });
 
-  it("resumes a stopped thread on the instance whose newer reading shows room", () => {
-    const first = run(1, "claudeAgent", "failed", { failure: limit });
-    const stopped = {
-      runs: [first],
-      noticedRunIds: new Set(["run-1"]),
-      stoppedRunIds: new Set(["run-1"]),
-    };
-    const full = new Map(chain.map((id) => [id, nowMs + 60_000]));
-    const otherFull = new Map([...full].filter(([id]) => id !== "claudeAgent"));
-    assert.isNull(providerFailoverDecision(input({ ...stopped, exhaustedUntil: full })));
-    // A reading from before the refusal says nothing.
-    const before = new Map([["claudeAgent", DateTime.toEpochMillis(first.completedAt!) - 1]]);
-    assert.isNull(
-      providerFailoverDecision(
-        input({ ...stopped, exhaustedUntil: otherFull, usageFreeAt: before }),
-      ),
+  it("lifts a limit only by a reading taken after the refusal, and not once that proved wrong", () => {
+    const refusal = exhaustionFromRun(run(1, "main", "failed", { failure: limit }))!;
+    assert.isTrue(isLimitLifted(refusal, nowMs));
+    assert.isFalse(isLimitLifted(refusal, refusal.failedAtMs - 1));
+    assert.isFalse(isLimitLifted(refusal, null));
+    const resumed = run(2, "main", "failed", { failure: limit, continues: 1 });
+    assert.isTrue(
+      failedAgainOnResume(threadId, resumed, [
+        run(1, "main", "failed", { failure: limit }),
+        resumed,
+      ]),
     );
-    const after = new Map([["claudeAgent", nowMs]]);
-    const decision = providerFailoverDecision(
-      input({ ...stopped, exhaustedUntil: otherFull, usageFreeAt: after }),
-    );
-    assert.strictEqual(decision?.type, "resume");
-    assert.strictEqual(decision?.type === "resume" ? decision.to : null, "claudeAgent");
+    assert.isFalse(isLimitLifted({ ...refusal, ignoresReadings: true }, nowMs));
   });
 });

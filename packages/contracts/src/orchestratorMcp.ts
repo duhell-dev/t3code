@@ -533,6 +533,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   status: OrchestratorMcpThreadStatus,
   latestRunId: Schema.NullOr(RunId),
   providerInstanceId: ProviderInstanceId,
+  /** The account the thread moves to when its own is unusable. Absent when it has none. */
+  backupProviderInstanceId: Schema.optional(ProviderInstanceId),
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
@@ -630,6 +632,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   latestRunId: Schema.NullOr(RunId),
   activeRunId: Schema.NullOr(RunId),
   providerInstanceId: ProviderInstanceId,
+  /** The account the thread moves to when its own is unusable. Absent when it has none. */
+  backupProviderInstanceId: Schema.optional(ProviderInstanceId),
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,

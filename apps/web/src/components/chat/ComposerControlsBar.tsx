@@ -27,6 +27,7 @@ import {
   describeComposerEffort,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
+import { ThreadBackupLabel } from "./ThreadBackupLabel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
 /**
@@ -266,7 +267,9 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
-
+      {routeKind === "server" && !composerControlsCollapsed ? (
+        <ThreadBackupLabel threadRef={routeThreadRef} entries={providerInstanceEntries} />
+      ) : null}
       <>
         {restingBlockDefs.map((def, index) => {
           const hidden = index >= restingBlockDefs.length - restingHiddenBlockCount;

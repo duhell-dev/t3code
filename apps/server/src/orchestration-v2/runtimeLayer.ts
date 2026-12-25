@@ -1,6 +1,8 @@
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
+import * as FailoverSignals from "./FailoverSignals.ts";
+import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import * as ProviderFailoverWorker from "./ProviderFailoverWorker.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Layer from "effect/Layer";
@@ -438,6 +440,8 @@ const layerLeaves = Layer.mergeAll(
   ProjectionStore.layer,
   CommandOutputHub.layer.pipe(Layer.provide(Layer.merge(layerEventSink, ProjectionStore.layer))),
   TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
+  ProviderAccountRefusals.layer,
+  FailoverSignals.layer,
   // Terminal launch restores through it, so turn start still runs setup.
   layerThreadWorktreeRestore,
 );

@@ -277,6 +277,10 @@ import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
+import { FailoverSignals } from "./FailoverSignals.ts";
+import { failoverContinuationMessageId, failoverContinuedRunId } from "./ProviderFailover.ts";
+import { withAccountChange as withAccountChangeOf } from "./ThreadBackup.ts";
+import { failoverMessage, makeThreadFailoverCommands } from "./ThreadFailoverCommands.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
@@ -853,6 +857,9 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.compaction-deferral.set":
     case "thread.repository-pin.set":
     case "thread.compaction-deferral.advance":
+    case "thread.backup.set":
+    case "thread.backup.request-switch":
+    case "thread.failover":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -2092,6 +2099,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .resolve({ thread, modelSelection, includeWorkspace: false })
       .pipe(Effect.map((policy) => policy.cwd));
   const threadForkService = yield* ThreadForkServiceV2;
+  const failoverSignals = Option.getOrUndefined(yield* Effect.serviceOption(FailoverSignals));
+  const withAccountChange = <Thread extends OrchestrationV2AppThread>(
+    before: OrchestrationV2AppThread,
+    after: Thread,
+  ) =>
+    withAccountChangeOf(
+      before,
+      after,
+      (instanceId) => failoverSignals?.isPlan(instanceId) === true,
+    );
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   // Usage snapshots repeat the running turn. Once the queue is empty, only parking
   // another steer under the thread lock can give this attempt something to deliver.
@@ -3928,12 +3945,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   threadId,
                   providerInstanceId: queuedRun.providerInstanceId,
                   occurredAt: now,
-                  payload: {
+                  payload: withAccountChange(projection.thread, {
                     ...projection.thread,
                     providerInstanceId: queuedRun.providerInstanceId,
                     modelSelection: queuedRun.modelSelection,
                     updatedAt: now,
-                  },
+                  }),
                 },
               ]
             : []),
@@ -5571,7 +5588,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
-    origin: "direct" | "side-chat" | "auto-settle" = "direct",
+    origin: "direct" | "side-chat" | "auto-settle" | "failover" = "direct",
   ) {
     const thread = yield* projectionStore.getThread(command.threadId).pipe(
       Effect.mapError(
@@ -6141,7 +6158,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           omitSettledSubagentRecords: true,
         })
         .pipe(mapDispatchError(command));
-      for (const session of liveSessions) {
+      // A failover never waits: its account refuses work, and the agent hears what ended.
+      for (const session of origin === "failover" ? [] : liveSessions) {
         if (yield* sessionHasBackgroundWork(session, providerThreads)) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -6915,12 +6933,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
         case "thread.model-selection.set":
         case "provider.switch":
-          return {
+          return withAccountChange(thread, {
             ...thread,
             providerInstanceId: command.modelSelection.instanceId,
             modelSelection: command.modelSelection,
             updatedAt: now,
-          };
+          });
       }
     })();
     if (command.type === "thread.pull-request-watch.checks-reopen") {
@@ -7328,6 +7346,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         } satisfies PendingOrchestrationEffectV2,
       ]);
     }
+  });
+
+  const failoverCommands = makeThreadFailoverCommands({
+    projectionStore,
+    ids: idAllocator,
+    refuse: (command, cause) =>
+      new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause,
+      }),
+    mapError: mapDispatchError,
+    emit,
+    pendingThread: (threadId, events) =>
+      Effect.map(getProjectionWithPendingEvents(threadId, events), ({ thread }) => thread),
   });
 
   const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(
@@ -8279,12 +8312,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: input.command.threadId,
           providerInstanceId: input.modelSelection.instanceId,
           occurredAt: now,
-          payload: {
+          payload: withAccountChange(input.projection.thread, {
             ...input.projection.thread,
             providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             updatedAt: now,
-          },
+          }),
         });
       }
       // User steers unblock a waiting `request_secret` call; background wakes and scheduled runs leave the card open.
@@ -8626,12 +8659,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: input.command.threadId,
         providerInstanceId: input.modelSelection.instanceId,
         occurredAt: now,
-        payload: {
+        payload: withAccountChange(input.projection.thread, {
           ...input.projection.thread,
           providerInstanceId: input.modelSelection.instanceId,
           modelSelection: input.modelSelection,
           updatedAt: now,
-        },
+        }),
       });
     }
     if (requiresProviderThreadHandoff || requiresProviderSessionRestart) {
@@ -8866,6 +8899,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.usageLimitContinuationOfRunId,
       command.steerFollowUpOfRunId,
       command.delegatedCompletion?.parentRunId,
+      failoverContinuedRunId(command.threadId, command.messageId) ?? undefined,
       ...(command.dispatchMode.type === "steer_active" ||
       command.dispatchMode.type === "restart_active"
         ? [command.dispatchMode.targetRunId]
@@ -9147,6 +9181,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // spawned the work, which delegatedTaskRuns traces through its delivery message.
     const taskSourceRunId =
       command.restartContinuationOfRunId ??
+      failoverContinuedRunId(command.threadId, command.messageId) ??
       (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const taskSourceRun = projection.runs.find((run) =>
       taskSourceRunId === undefined
@@ -10358,12 +10393,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: command.threadId,
         providerInstanceId: modelSelection.instanceId,
         occurredAt: now,
-        payload: {
+        payload: withAccountChange(projection.thread, {
           ...projection.thread,
           providerInstanceId: modelSelection.instanceId,
           modelSelection,
           updatedAt: now,
-        },
+        }),
       });
     }
     if (
@@ -17949,6 +17984,46 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
 
+  /**
+   * duHell fork: the run failed on an account that refuses work, or its agent asked to move, and
+   * the thread may go on from it.
+   */
+  const awaitsFailover = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
+    if (failoverSignals === undefined || (run.status !== "failed" && run.status !== "completed"))
+      return false;
+    const thread = yield* projectionStore.getThread(run.threadId);
+    const decision = failoverSignals.decision(run.id);
+    if (decision === "moving") return true;
+    if (decision === "given-up") return false;
+    if (decision === "continued") {
+      const messageId = MessageId.make(failoverContinuationMessageId(run.threadId, run.id));
+      const { messages } = yield* projectionStore.getThreadRecords(run.threadId, ["messages"], {
+        messageIds: [messageId],
+      });
+      const nextId = messages[0]?.runId;
+      const next = nextId == null ? undefined : yield* projectionStore.getRun(run.threadId, nextId);
+      // Stopped before it started, it leaves the earlier run as the result.
+      return next != null && !cancelledBeforeStart(next);
+    }
+    const asked =
+      thread.backupSwitchRunId != null &&
+      thread.archivedAt === null &&
+      thread.settledOverride !== "settled";
+    if (run.status === "completed" && !asked) return false;
+    const { turnItems } =
+      run.status === "completed"
+        ? { turnItems: [] }
+        : yield* projectionStore.getThreadRecords(run.threadId, ["turnItems"], {
+            turnItemTypes: ["error"],
+            turnItemRunIds: [run.id],
+          });
+    return failoverSignals.holds(
+      run,
+      { failure: latestRootProviderFailure(run, turnItems), asked },
+      DateTime.toEpochMillis(yield* DateTime.now),
+    );
+  });
+
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
     const continuation = yield* getRestartContinuation(run);
     if (Option.isSome(continuation)) return isPendingRestartContinuation(continuation.value);
@@ -18039,6 +18114,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
               awaitsRestartContinuation,
             ).pipe(
+              // A cancelled task waits for no other account either.
+              Effect.filterOrElse(
+                (pending) => Option.isSome(pending) || taskCancelled,
+                (pending) =>
+                  Effect.map(awaitsFailover(resultRun), (held) =>
+                    held ? Option.some(resultRun) : pending,
+                  ),
+              ),
               Effect.map((pending) => {
                 if (Option.isNone(pending)) return false;
                 onPendingContinuation?.(pending.value);
@@ -19643,6 +19726,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         break;
       }
+      case "thread.backup.set":
+        yield* failoverCommands.setBackup(command, events);
+        break;
+      case "thread.backup.request-switch":
+        yield* failoverCommands.requestSwitch(command, events);
+        break;
+      case "thread.failover": {
+        const thread = yield* refuseNativeSubagentMessage(command);
+        yield* refuseMovedThread(command, thread.handoff);
+        cancelUnsettledEffects = yield* failoverCommands.failover(command, events, {
+          switchAccount: (modelSelection) =>
+            dispatchThreadMutation(
+              { ...command, type: "provider.switch", modelSelection },
+              events,
+              effects,
+              "failover",
+            ),
+          send: (message) => dispatchMessage(message, events, effects),
+        });
+        break;
+      }
       case "thread.pull-request-watch.checks-reopen":
         yield* dispatchThreadMutation(command, events, effects);
         break;
@@ -20592,7 +20696,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Taken before the lineage read, so a message whose read yields keeps its
     // place ahead of later messages to the same thread.
     const message =
-      command.type === "thread.metadata.update" ? metadataUpdateContinuation(command) : command;
+      command.type === "thread.metadata.update"
+        ? metadataUpdateContinuation(command)
+        : command.type === "thread.failover"
+          ? failoverMessage(command)
+          : command;
     if (message?.type === "message.dispatch")
       return yield* messageIntake.withLock(
         message.threadId,
@@ -21365,6 +21473,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               false,
               child.runtimeRequests,
             ).pipe(mapDispatchError(command)))) ||
+          (awaitingRun !== undefined &&
+            (followUpRun !== undefined ||
+              (child.thread.forkedFrom?.type === "node" &&
+                child.thread.forkedFrom.nodeId === input.taskId)) &&
+            (yield* awaitsFailover(awaitingRun).pipe(mapDispatchError(command)))) ||
           (followUpRun === undefined
             ? child.thread.forkedFrom?.type === "node" &&
               child.thread.forkedFrom.nodeId === input.taskId &&
@@ -21468,11 +21581,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }),
     restartContinuationPending: Effect.fn("OrchestratorV2.restartContinuationPending")(
       function (run) {
-        return awaitsRestartContinuation(run).pipe(Effect.orElseSucceed(() => false));
+        return awaitsRestartContinuation(run).pipe(
+          Effect.flatMap((pending) => (pending ? Effect.succeed(true) : awaitsFailover(run))),
+          Effect.orElseSucceed(() => false),
+        );
       },
     ),
     awaitRestartContinuation: Effect.fn("OrchestratorV2.awaitRestartContinuation")(function (run) {
-      return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
+      return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(
+        Effect.andThen(awaitsFailover(run)),
+        Effect.flatMap((held) =>
+          held && failoverSignals !== undefined
+            ? failoverSignals.awaitDecision(run.id)
+            : Effect.void,
+        ),
+        Effect.ignore,
+      );
     }),
     dispatch: dispatchWithReceipt,
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {

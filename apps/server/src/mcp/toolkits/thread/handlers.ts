@@ -33,6 +33,7 @@ import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedT
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import { scheduleSelectionWhenBusy } from "../../pendingModelSelection.ts";
 import { resolveProviderInstanceRef } from "../../providerInventory.ts";
+import { configureBackup } from "../../threadBackupTool.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
@@ -300,7 +301,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     ),
   ),
   t3_thread_configure: McpToolAccess.either(
-    (input) => input.modelSelection === undefined,
+    (input) => input.modelSelection === undefined && input.backup === undefined,
     McpToolAccess.reads((input) =>
       Effect.gen(function* () {
         const {
@@ -309,6 +310,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         return {
           threadId: thread.id,
           modelSelection: thread.modelSelection,
+          ...(thread.backupProviderInstanceId == null
+            ? {}
+            : { backupProviderInstanceId: thread.backupProviderInstanceId }),
           runtimeMode: thread.runtimeMode,
           interactionMode: thread.interactionMode,
         };
@@ -316,6 +320,15 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     ),
     writesThread((input) =>
       Effect.gen(function* () {
+        if (input.backup !== undefined) {
+          if (input.modelSelection !== undefined) {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Set `modelSelection` and `backup` in two calls.",
+            });
+          }
+          return yield* configureBackup({ threadId: input.threadId, ...input.backup });
+        }
         const requested = yield* required(input.modelSelection, "modelSelection");
         const { threads, projection } = yield* readThread(input.threadId, ["runs", "messages"]);
         const { thread } = projection;

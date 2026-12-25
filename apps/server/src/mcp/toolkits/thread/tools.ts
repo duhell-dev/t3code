@@ -10,6 +10,7 @@ import {
   ProjectId,
 } from "@t3tools/contracts/baseSchemas";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   OrchestrationV2ThreadForkSourcePoint,
   OrchestrationV2ContextTransfer,
@@ -41,6 +42,7 @@ import * as Toolkit from "effect/ai/Toolkit";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -182,20 +184,34 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
 const threadConfiguration = Schema.Struct({
   threadId: ThreadId,
   modelSelection: ModelSelection,
+  backupProviderInstanceId: Schema.optional(ProviderInstanceId),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
 });
 const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   ...commandTool,
   description:
-    "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`. A busy thread takes the change from its next turn (`deferred`); queued messages take it too, and running work is not stopped.",
+    "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`. A busy thread takes the change from its next turn (`deferred`); queued messages take it too, and running work is not stopped. `backup` sets the account the thread moves to when its own is full or signed out, at any time and without waking it; with `switchNow` you move there yourself when your turn ends.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     modelSelection: Schema.optional(OrchestratorMcpModelSelectionByInstanceRef),
+    backup: Schema.optional(
+      Schema.Struct({
+        providerInstance: Schema.optional(TrimmedNonEmptyString),
+        /** Only for the calling thread itself. */
+        switchNow: Schema.optional(Schema.Boolean),
+      }),
+    ),
   }),
   success: Schema.Union([
     threadConfiguration,
+    Schema.Struct({
+      threadId: ThreadId,
+      providerInstanceId: ProviderInstanceId,
+      backupProviderInstanceId: ProviderInstanceId,
+      message: Schema.optional(Schema.String),
+    }),
     OrchestrationV2DispatchCommandResult,
     Schema.Struct({
       deferred: Schema.Literal(true),
@@ -203,7 +219,11 @@ const ThreadConfigureTool = Tool.make("t3_thread_configure", {
       message: Schema.String,
     }),
   ]),
-  dependencies: [...commandTool.dependencies, ProviderRegistry.ProviderRegistry],
+  dependencies: [
+    ...commandTool.dependencies,
+    ProviderRegistry.ProviderRegistry,
+    ServerSettings.ServerSettingsService,
+  ],
 }).annotate(Tool.Destructive, true);
 
 const ThreadTransferTool = Tool.make("t3_thread_transfer", {

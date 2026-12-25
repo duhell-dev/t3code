@@ -7,9 +7,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   foldProviderSwitchItems,
+  parseProviderSwitchNotice,
   providerFailureSummary,
   providerSwitchDetail,
-  providerSwitchLabel,
 } from "./providerSwitch.ts";
 
 const item = (fields: Record<string, unknown>) => ({
@@ -123,24 +123,47 @@ describe("foldProviderSwitchItems", () => {
   });
 });
 
-describe("providerSwitchLabel", () => {
+describe("parseProviderSwitchNotice", () => {
   const names: Record<string, string> = { claudeAgent: "Main plan", claudeBackup: "Backup plan" };
-  const displayName = (id: ProviderInstanceId) => names[id] ?? id;
+  const read = (message: string) =>
+    parseProviderSwitchNotice(message, (id: ProviderInstanceId) => names[id] ?? id);
+  const reason = { cause: "usage limit reached", from: "Main: plan on call" };
 
-  it("rewrites the older prose notices with display names", () => {
-    expect(
-      providerSwitchLabel(
-        "Switched back from claudeBackup to claudeAgent because claudeAgent is usable again. The next run starts there.",
-        displayName,
-      ),
-    ).toBe("Back on Main plan");
-    expect(
-      providerSwitchLabel(
-        "Switched from claudeAgent to claudeBackup because claudeAgent failed: its usage limit is reached. Continuing there.",
-        displayName,
-      ),
-    ).toBe("Switched to Backup plan: usage limit reached on Main plan");
-    expect(providerSwitchLabel("Back on Main plan", displayName)).toBe("Back on Main plan");
+  it.each([
+    [
+      "Switched to Backup plan: usage limit reached on Main: plan on call",
+      { type: "switch", to: "Backup plan", paid: false, reason },
+    ],
+    [
+      "Switched to Key (paid API account): asked for by the agent",
+      { type: "switch", to: "Key", paid: true, reason: null },
+    ],
+    [
+      "Waiting: usage limit reached on Main: plan on call, and there is no backup account",
+      { type: "wait", reason, backup: null },
+    ],
+    [
+      "Waiting: usage limit reached on Main: plan on call, and the backup Spare is not usable either",
+      { type: "wait", reason, backup: "Spare" },
+    ],
+    ["Back on Main plan: usable again", { type: "back", to: "Main plan", usableAgain: true }],
+    ["Switch to Spare failed: no room", { type: "failed", to: "Spare", detail: "no room" }],
+    [
+      "Switched back from claudeBackup to claudeAgent because claudeAgent is usable again. The next run starts there.",
+      { type: "back", to: "Main plan", usableAgain: false },
+    ],
+    [
+      "Switched from claudeAgent to claudeBackup because claudeAgent failed: its usage limit is reached. Continuing there.",
+      {
+        type: "switch",
+        to: "Backup plan",
+        paid: false,
+        reason: { cause: "usage limit reached", from: "Main plan" },
+      },
+    ],
+    ["Something new", null],
+  ])("reads %s", (message, notice) => {
+    expect(read(message)).toEqual(notice);
   });
 });
 

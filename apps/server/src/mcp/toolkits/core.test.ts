@@ -19,6 +19,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpThreadReadResult } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -136,6 +137,9 @@ interface CoreSupportOptions {
   /** Provider instances the registry reports; empty unless a test names some. */
   readonly providers?: ReadonlyArray<never>;
   readonly seedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
+  readonly settings?: NonNullable<
+    Parameters<typeof McpToolkitSupport.makeMcpTestBaseLayer>[0]
+  >["settings"];
   readonly wrapThreads?: (
     real: ThreadManagement.ThreadManagementService["Service"],
   ) => Partial<ThreadManagement.ThreadManagementService["Service"]>;
@@ -171,6 +175,7 @@ const seedThreadsLayer = (shells: ReadonlyArray<OrchestrationV2ThreadShell>) =>
 const layerCoreSupport = (options: CoreSupportOptions = {}) => {
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
     ...(options.adapterRegistry ? { adapterRegistry: options.adapterRegistry } : {}),
+    ...(options.settings === undefined ? {} : { settings: options.settings }),
     prefix: options.prefix ?? "t3-mcp-core-",
     name: "mcp-core",
     environmentDescriptor: {
@@ -1039,6 +1044,126 @@ it.effect("t3_thread_configure takes a provider instance by display name, in any
     ),
   );
 });
+
+it.effect(
+  "a managing client sets a sleeping thread's backup and hears why an account is no backup",
+  () => {
+    const managed = ThreadId.make("managed-thread");
+    const account = (instanceId: string, state: Partial<ServerProvider> = {}) =>
+      ({
+        instanceId,
+        driver: "claudeAgent",
+        enabled: true,
+        installed: true,
+        status: "ready",
+        auth: { status: "authenticated" },
+        models: [],
+        ...state,
+      }) as never;
+    const commands: Array<string> = [];
+    let setByPerson: (id: string) => Effect.Effect<unknown> = () => Effect.void;
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const configure = (args: object, access: "full-access" | "read-only" = "full-access") =>
+        server
+          .callTool({ name: "t3_thread_configure", arguments: { threadId: managed, ...args } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(access)),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          );
+      const refusal = (providerInstance: string) =>
+        Effect.map(
+          configure({ backup: { providerInstance } }),
+          (result) => declaredFailure(result).message,
+        );
+      expect(yield* refusal("own")).toContain("already runs on");
+      expect(yield* refusal("full")).toContain("full until");
+      expect(yield* refusal("signed-out")).toContain("is signed out");
+      expect(yield* refusal("key")).toContain("only a person");
+      expect(yield* refusal("other-agent")).toContain("Usable now: free.");
+      // Another thread's turn is not a manager's to end.
+      expect(declaredFailure(yield* configure({ backup: { switchNow: true } })).message).toContain(
+        "Only a thread itself",
+      );
+      expect(
+        declaredFailure(yield* configure({ backup: { providerInstance: "free" } }, "read-only")),
+      ).toMatchObject({ code: "capability_denied" });
+      expect(commands).toEqual([]);
+
+      const set = yield* configure({ backup: { providerInstance: "FREE" } });
+      expect(set.structuredContent).toMatchObject({ backupProviderInstanceId: "free" });
+      expect(commands).toEqual(["thread.backup.set"]);
+      expect((yield* configure({})).structuredContent).toMatchObject({
+        modelSelection: { instanceId: "own" },
+        backupProviderInstanceId: "free",
+      });
+
+      // A paid account a person chose stays valid until somebody replaces it.
+      yield* setByPerson("key");
+      expect(
+        (yield* configure({ backup: { providerInstance: "key" } })).structuredContent,
+      ).toMatchObject({ backupProviderInstanceId: "key" });
+    }).pipe(
+      Effect.provide(
+        layerThreadServer({
+          providers: [
+            account("own"),
+            account("free"),
+            account("full", {
+              usageLimits: {
+                checkedAt: "1970-01-01T00:00:00.000Z",
+                windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 100 }],
+              },
+            }),
+            account("signed-out", { auth: { status: "unauthenticated" } }),
+            account("key", { auth: { status: "authenticated", type: "apiKey" } }),
+            account("other-agent", { driver: "codex" as ServerProvider["driver"] }),
+          ],
+          settings: {
+            providerFailoverAllowPaid: true,
+            providerInstances: Object.fromEntries(
+              ["own", "free", "full", "signed-out", "key", "other-agent"].map((id) => [
+                id,
+                { driver: ProviderDriverKind.make("claudeAgent"), enabled: true, config: {} },
+              ]),
+            ),
+          },
+          seedThreads: [
+            {
+              ...McpToolAccessTestkit.liveThreadShell(managed),
+              activeRunId: null,
+              latestRunId: null,
+              status: "idle",
+              providerInstanceId: ProviderInstanceId.make("own"),
+              modelSelection: {
+                instanceId: ProviderInstanceId.make("own"),
+                model: "claude-opus-5-5",
+              },
+            },
+          ],
+          wrapThreads: (real) => {
+            setByPerson = (id) =>
+              real
+                .dispatch({
+                  type: "thread.backup.set",
+                  commandId: CommandId.make(`command:person:${id}`),
+                  threadId: managed,
+                  providerInstanceId: ProviderInstanceId.make(id),
+                })
+                .pipe(Effect.orDie);
+            return {
+              dispatch: (command) =>
+                Effect.suspend(() => {
+                  commands.push(command.type);
+                  return real.dispatch(command);
+                }),
+            };
+          },
+        }),
+      ),
+    );
+  },
+);
 
 it.effect("hides act-as-caller tools from a client caller", () =>
   Effect.gen(function* () {
