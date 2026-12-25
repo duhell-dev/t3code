@@ -2964,11 +2964,13 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: `turn-${index}`,
     rowIndex: index,
+    own: true,
+    shown: true,
     userText: `Prompt ${index + 1}`,
     assistantText: null,
   }));
   const ref = createRef<{
-    setCurrentIndex(index: number | null): void;
+    setCurrent(index: number | null, above: boolean): void;
     setAtEnd(atEnd: boolean): void;
     step(direction: "previous" | "next"): boolean;
   }>();
@@ -2989,7 +2991,7 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
   const button = document.querySelector<HTMLButtonElement>(
     'button[aria-label^="Jump to message"]',
   )!;
-  await act(() => ref.current?.setCurrentIndex(2));
+  await act(() => ref.current?.setCurrent(2, false));
   await act(() => button.focus());
   // The accessibility API dispatches activation with no pointer coordinates.
   await act(() => button.click());
@@ -3011,6 +3013,8 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: `turn-${index}`,
     rowIndex: index,
+    own: true,
+    shown: true,
     userText: `Prompt ${index + 1}`,
     assistantText: `Reply ${index + 1}`,
   }));

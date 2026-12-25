@@ -4868,17 +4868,7 @@
   "be8f34b3eb795bd9": "Impossible de charger le travail. Cliquez pour réessayer.",
   "af6bc7ae73374c91": "Chargement de l’historique du travail",
   "ee26d9cbfc378e79": "Étapes intermédiaires",
-  "533de757cb2130d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " message entre les deux"],
-        "many": [["count"], " messages entre les deux"],
-        "other": [["count"], " messages entre les deux"]
-      }
-    ]
-  ],
+  "533de757cb2130d4": [["count", "plural", { "one": [["count"], " message entre les deux"], "many": [["count"], " messages entre les deux"], "other": [["count"], " messages entre les deux"] }]],
   "015a485547489ae6": "Pas encore de messages",
   "70267e0b78c1df51": "Envoyez un message pour démarrer la conversation.",
   "34cd7ecdba15034c": "Contexte compacté",

@@ -5007,16 +5007,7 @@
   "be8f34b3eb795bd9": "Arbeit konnte nicht geladen werden. Klicke zum Wiederholen.",
   "af6bc7ae73374c91": "Arbeitsverlauf wird geladen",
   "ee26d9cbfc378e79": "Schritte dazwischen",
-  "533de757cb2130d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Nachricht dazwischen"],
-        "other": [["count"], " Nachrichten dazwischen"]
-      }
-    ]
-  ],
+  "533de757cb2130d4": [["count", "plural", { "one": [["count"], " Nachricht dazwischen"], "other": [["count"], " Nachrichten dazwischen"] }]],
   "015a485547489ae6": "Noch keine Nachrichten",
   "70267e0b78c1df51": "Sende eine Nachricht, um die Unterhaltung zu beginnen.",
   "34cd7ecdba15034c": "Kontext komprimiert",

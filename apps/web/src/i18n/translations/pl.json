@@ -5346,18 +5346,7 @@
   "be8f34b3eb795bd9": "Nie udało się wczytać pracy. Kliknij, aby ponowić.",
   "af6bc7ae73374c91": "Wczytywanie historii pracy",
   "ee26d9cbfc378e79": "Kroki pomiędzy",
-  "533de757cb2130d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " wiadomość pomiędzy"],
-        "few": [["count"], " wiadomości pomiędzy"],
-        "many": [["count"], " wiadomości pomiędzy"],
-        "other": [["count"], " wiadomości pomiędzy"]
-      }
-    ]
-  ],
+  "533de757cb2130d4": [["count", "plural", { "one": [["count"], " wiadomość pomiędzy"], "few": [["count"], " wiadomości pomiędzy"], "many": [["count"], " wiadomości pomiędzy"], "other": [["count"], " wiadomości pomiędzy"] }]],
   "015a485547489ae6": "Nie ma jeszcze wiadomości",
   "70267e0b78c1df51": "Wyślij wiadomość, aby rozpocząć rozmowę.",
   "34cd7ecdba15034c": "Kontekst skompaktowany",

@@ -4343,16 +4343,7 @@
   "be8f34b3eb795bd9": "Couldn't load work. Click to retry.",
   "af6bc7ae73374c91": "Loading work history",
   "ee26d9cbfc378e79": "Steps in between",
-  "533de757cb2130d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " message in between"],
-        "other": [["count"], " messages in between"]
-      }
-    ]
-  ],
+  "533de757cb2130d4": [["count", "plural", { "one": [["count"], " message in between"], "other": [["count"], " messages in between"] }]],
   "015a485547489ae6": "No messages yet",
   "70267e0b78c1df51": "Send a message to start the conversation.",
   "34cd7ecdba15034c": "Context compacted",

@@ -4801,17 +4801,7 @@
   "be8f34b3eb795bd9": "Não foi possível carregar o trabalho. Clique para tentar novamente.",
   "af6bc7ae73374c91": "Carregando o histórico de trabalho",
   "ee26d9cbfc378e79": "Etapas intermediárias",
-  "533de757cb2130d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " mensagem no meio"],
-        "many": [["count"], " mensagens no meio"],
-        "other": [["count"], " mensagens no meio"]
-      }
-    ]
-  ],
+  "533de757cb2130d4": [["count", "plural", { "one": [["count"], " mensagem no meio"], "many": [["count"], " mensagens no meio"], "other": [["count"], " mensagens no meio"] }]],
   "015a485547489ae6": "Nenhuma mensagem ainda",
   "70267e0b78c1df51": "Envie uma mensagem para iniciar a conversa.",
   "34cd7ecdba15034c": "Contexto compactado",
