@@ -9,8 +9,9 @@ any other conflicted file still exits 1 and the caller aborts the merge.
 
 - apps/*/src/i18n/translations/*.json: three-way merge per key. Upstream order
   and upstream values win; keys only the fork changed keep the fork value;
-  keys only the fork added are appended at the end. Upstream keys stay even
-  when the fork dropped them: an unused entry is harmless, a missing one is not.
+  keys only the fork added are appended at the end. A key one side dropped is
+  gone unless the other side changed its text: i18n:check fails on an entry
+  that nothing uses.
   Afterwards a locale catalog keeps only the keys of its app's en.json (the
   source catalog, resolved first when it conflicts), because i18n:check fails
   on any extra key. Each entry keeps the exact text of the file it came from,
@@ -95,6 +96,8 @@ def merge_translations(base: str, ours: str, theirs: str, keep: set[str] | None 
             continue  # gone from en.json
         fork_changed = key in o and o[key] != b.get(key, MISSING)
         upstream_changed = t[key] != b.get(key, MISSING)
+        if keep is None and key not in o and not upstream_changed:
+            continue  # dropped by the fork; the other catalogs follow en.json
         parts.append(ro[key] if fork_changed and not upstream_changed else rt[key])
     for key in o:
         if key not in t and key not in b and (keep is None or key in keep):

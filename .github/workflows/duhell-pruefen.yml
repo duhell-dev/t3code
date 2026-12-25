@@ -48,6 +48,9 @@ jobs:
       - &setup
         name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
+      - name: Auflöser für Abgleich-Konflikte
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/duhell/resolve-sync-conflicts.test.py
       - name: Übersetzungen
         if: ${{ !cancelled() }}
         run: vp run i18n:check
