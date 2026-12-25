@@ -16323,14 +16323,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         continue;
       }
-      if (run.queueHeld === true || liveWakeMessageIds.has(run.userMessageId)) continue;
+      // A wake a restart held for the stopped run has no completed run left to release it.
+      const queueHeld = !liveWakeMessageIds.has(run.userMessageId);
+      if ((run.queueHeld === true) === queueHeld) continue;
       yield* emitEvent({
         type: "run.updated",
         threadId: thread.id,
         runId: run.id,
         providerInstanceId: run.providerInstanceId,
         occurredAt: input.now,
-        payload: { ...run, queueHeld: true },
+        payload: { ...run, queueHeld },
       });
     }
     const pullRequests = thread.pullRequests ?? [];
@@ -19010,7 +19012,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   /**
    * A provider can queue a steered wake and drop it unread after its tasks were accepted
    * (Claude when its process exits). Those tasks go back to pending so another wake delivers them.
-   * Stop drops queued wakes on purpose and starts nothing new, as for unread user steers.
+   * So does Stop when it leaves the delegated tasks running: only a disposed cohort drops its wakes.
    */
   const reopenUnreadDelegatedSteers = Effect.fn("Orchestrator.reopenUnreadDelegatedSteers")(
     function* (threadId: ThreadId, runId: RunId) {
@@ -19026,14 +19028,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         turnItemStatuses: ["pending", "cancelled"],
         turnItemRunIds: [runId],
       });
+      // The end of a stopped run drops its unaccepted steers, so only the offer below is left to
+      // deliver them; without it later results of the cohort would wait behind them for good.
+      if (yield* projectionStore.hasRunInterruptRequest(threadId, runId)) {
+        for (const parentRunId of new Set(
+          delegated.flatMap((message) => message.delegatedCompletion?.parentRunId ?? []),
+        )) {
+          yield* offerDelegatedCompletionDelivery(threadId, parentRunId);
+        }
+      }
       const unread = delegated.flatMap((message) => {
         const itemId = idAllocator.derive.userTurnItem({ messageId: message.id });
         const item = turnItems.find((candidate) => candidate.id === itemId);
         const ownership = message.delegatedCompletion;
         return item === undefined || ownership === undefined ? [] : [{ message, item, ownership }];
       });
-      if (unread.length === 0 || (yield* projectionStore.hasRunInterruptRequest(threadId, runId)))
-        return;
+      if (unread.length === 0) return;
       for (const parentRunId of new Set(unread.map(({ ownership }) => ownership.parentRunId))) {
         const projection = yield* projectionStore.getThreadRecords(
           threadId,
