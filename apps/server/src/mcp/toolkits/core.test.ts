@@ -1061,7 +1061,7 @@ it.effect(
         ...state,
       }) as never;
     const commands: Array<string> = [];
-    let setByPerson: (id: string) => Effect.Effect<unknown, unknown> = () => Effect.void;
+    let setByPerson: (id: string) => Effect.Effect<unknown> = () => Effect.void;
     return Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
       const configure = (args: object, access: "full-access" | "read-only" = "full-access") =>
@@ -1143,12 +1143,14 @@ it.effect(
           ],
           wrapThreads: (real) => {
             setByPerson = (id) =>
-              real.dispatch({
-                type: "thread.backup.set",
-                commandId: CommandId.make(`command:person:${id}`),
-                threadId: managed,
-                providerInstanceId: ProviderInstanceId.make(id),
-              });
+              real
+                .dispatch({
+                  type: "thread.backup.set",
+                  commandId: CommandId.make(`command:person:${id}`),
+                  threadId: managed,
+                  providerInstanceId: ProviderInstanceId.make(id),
+                })
+                .pipe(Effect.orDie);
             return {
               dispatch: (command) =>
                 Effect.suspend(() => {

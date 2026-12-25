@@ -49,6 +49,7 @@ The same for `DelegateResult.tla`:
 | `DoesNotWait`      | The worker looks again only after the caller was told              | `NeverTwice`      |
 | `Blind`            | The move is refused once the caller was told or cancelled the task | `NeverTwice`      |
 | `HoldsCancelled`   | A cancelled task waits for no account                              | `CancelEnds`      |
+| `MarksLate`        | A run is marked before the command that goes on from it            | `NeverTwice`      |
 | `ForgetsOnRestart` | A start looks at the held tasks again                              | `CallerHears`     |
 
 What it cannot see: whether a usage reading is right, how long anything takes, what the provider does

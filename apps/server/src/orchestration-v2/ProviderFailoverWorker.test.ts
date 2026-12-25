@@ -831,7 +831,15 @@ describe("ProviderFailoverWorker", () => {
           threadId: childId,
           runId: turns[1]!.turn.runId,
         });
-        const going = yield* continued;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        // The new run waits its turn until the server is done with the one that asked.
+        const going = yield* orchestrator.streamReactorEvents("lifecycle").pipe(
+          Stream.filter(
+            (event) => event.type === "run.updated" && event.payload.status === "starting",
+          ),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
         yield* endTurn(turns[1]!, null);
         yield* pass;
         yield* Fiber.join(going);

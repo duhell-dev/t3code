@@ -17920,8 +17920,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * the thread may go on from it.
    */
   const awaitsFailover = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
-    if (failoverSignals === undefined) return false;
-    if (failoverSignals.wentOn(run.id)) {
+    if (failoverSignals === undefined || (run.status !== "failed" && run.status !== "completed"))
+      return false;
+    const thread = yield* projectionStore.getThread(run.threadId);
+    const decision = failoverSignals.decision(run.id);
+    if (decision === "moving") return true;
+    if (decision === "given-up") return false;
+    if (decision === "continued") {
       const messageId = MessageId.make(failoverContinuationMessageId(run.threadId, run.id));
       const { messages } = yield* projectionStore.getThreadRecords(run.threadId, ["messages"], {
         messageIds: [messageId],
@@ -17931,22 +17936,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // Stopped before it started, it leaves the earlier run as the result.
       return next != null && !cancelledBeforeStart(next);
     }
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    if (run.status === "completed") {
-      const thread = yield* projectionStore.getThread(run.threadId);
-      const asked =
-        thread.backupSwitchRunId != null &&
-        thread.archivedAt === null &&
-        thread.settledOverride !== "settled";
-      return failoverSignals.holds(run, { failure: null, asked }, nowMs);
-    }
-    if (run.status !== "failed") return false;
-    const { turnItems } = yield* projectionStore.getThreadRecords(run.threadId, ["turnItems"], {
-      turnItemTypes: ["error"],
-      turnItemRunIds: [run.id],
-    });
-    const failure = latestRootProviderFailure(run, turnItems);
-    return failoverSignals.holds(run, { failure, asked: false }, nowMs);
+    const asked =
+      thread.backupSwitchRunId != null &&
+      thread.archivedAt === null &&
+      thread.settledOverride !== "settled";
+    if (run.status === "completed" && !asked) return false;
+    const { turnItems } =
+      run.status === "completed"
+        ? { turnItems: [] }
+        : yield* projectionStore.getThreadRecords(run.threadId, ["turnItems"], {
+            turnItemTypes: ["error"],
+            turnItemRunIds: [run.id],
+          });
+    return failoverSignals.holds(
+      run,
+      { failure: latestRootProviderFailure(run, turnItems), asked },
+      DateTime.toEpochMillis(yield* DateTime.now),
+    );
   });
 
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {

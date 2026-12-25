@@ -331,6 +331,7 @@ const make = Effect.gen(function* () {
                 : backupProblem(input, thread, ProviderInstanceId.make(backup))) ??
                 "is not usable any more",
             );
+    yield* signals.moving(run.id);
     const result = yield* Effect.result(
       threads.dispatch({
         type: "thread.failover",
@@ -373,6 +374,7 @@ const make = Effect.gen(function* () {
       givenUp.delete(thread.id);
       return yield* signals.continued(run.id);
     }
+    yield* signals.refused(run.id);
     refusedMoves.set(run.id, attempts);
     yield* Effect.logWarning("orchestration-v2.provider-failover.refused", {
       threadId: thread.id,
@@ -513,9 +515,11 @@ const make = Effect.gen(function* () {
       Effect.logWarning("orchestration-v2.provider-failover.pass-failed", { cause }),
     ),
   );
-  // Subscribed before the first pass reads the database, so nothing falls between the two.
+  // The stream subscribes some time after its fork. Read from here on, it still brings what
+  // happened between the first pass's look at the database and that moment.
+  const sequence = yield* eventSink.latestSequence();
   yield* forkParked(
-    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
+    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems", sequence), (event) =>
       follow(event) ? passNow : Effect.void,
     ),
   );

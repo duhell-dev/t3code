@@ -22,14 +22,16 @@ interface EndedRun {
   readonly completedAt: DateTime.Utc | null;
 }
 
+type Decision = "moving" | "continued" | "given-up";
+
 const make = () => {
-  const decided = new Map<RunId, "continued" | "given-up">();
+  const decisions = new Map<RunId, Decision>();
   const waiters = new Map<RunId, Deferred.Deferred<void>>();
   let plans: ReadonlySet<string> = new Set();
 
   const decide = (runId: RunId, decision: "continued" | "given-up") =>
     Effect.suspend(() => {
-      decided.set(runId, decision);
+      decisions.set(runId, decision);
       const waiter = waiters.get(runId);
       waiters.delete(runId);
       return waiter === undefined
@@ -38,7 +40,7 @@ const make = () => {
     });
 
   return {
-    /** Whether `run` ended but the worker may still go on from it. */
+    /** Whether `run` ended but the worker may still go on from it, as far as nothing is decided. */
     holds: (
       run: EndedRun,
       why: { readonly failure: OrchestrationV2ProviderFailure | null; readonly asked: boolean },
@@ -47,15 +49,21 @@ const make = () => {
       run.completedAt !== null &&
       DateTime.toEpochMillis(run.completedAt) > nowMs - HELD_MS &&
       ((run.status === "failed" && failoverCause(why.failure) !== null) ||
-        (run.status === "completed" && why.asked)) &&
-      !decided.has(run.id),
-    /** The thread went on from `runId`; a reader with an older snapshot still sees that run last. */
-    wentOn: (runId: RunId) => decided.get(runId) === "continued",
+        (run.status === "completed" && why.asked)),
+    /**
+     * What the worker decided about a run. Read it after the thread: the move takes back what the
+     * thread asked for, and a reader that still has the run as the latest must see one or the other.
+     */
+    decision: (runId: RunId) => decisions.get(runId),
+    /** Set before the command that goes on from the run, and taken back when it is refused. */
+    moving: (runId: RunId) => Effect.sync(() => decisions.set(runId, "moving")),
+    refused: (runId: RunId) => Effect.sync(() => decisions.delete(runId)),
     continued: (runId: RunId) => decide(runId, "continued"),
     giveUp: (runId: RunId) => decide(runId, "given-up"),
     awaitDecision: (runId: RunId) =>
       Effect.suspend(() => {
-        if (decided.has(runId)) return Effect.void;
+        const decision = decisions.get(runId);
+        if (decision !== undefined && decision !== "moving") return Effect.void;
         const waiter = waiters.get(runId) ?? Deferred.makeUnsafe<void>();
         waiters.set(runId, waiter);
         return Deferred.await(waiter);
