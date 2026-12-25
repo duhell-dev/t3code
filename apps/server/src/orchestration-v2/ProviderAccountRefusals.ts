@@ -7,7 +7,12 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 
-import { isLimitLifted, usageFreeAtMs, type RunExhaustion } from "./ProviderFailover.ts";
+import {
+  isRefusalLifted,
+  usageFreeAtMs,
+  usageReadAtMs,
+  type RunExhaustion,
+} from "./ProviderFailover.ts";
 
 const make = () => {
   const refusals = new Map<string, ReadonlyArray<RunExhaustion>>();
@@ -19,7 +24,7 @@ const make = () => {
       );
       refusals.set(refusal.instanceId, [...others, refusal]);
     },
-    /** The longest refusal that still stands for `model`; a newer reading with room lifts one. */
+    /** The longest refusal that still stands for `model`; a newer reading can lift one. */
     standing: (
       providers: ReadonlyArray<ServerProvider>,
       nowMs: number,
@@ -29,9 +34,12 @@ const make = () => {
       const known = refusals.get(instanceId);
       if (known === undefined) return undefined;
       const provider = providers.find((candidate) => candidate.instanceId === instanceId);
-      const freeAtMs = usageFreeAtMs(provider, model);
+      const reading = {
+        readAtMs: usageReadAtMs(provider),
+        freeAtMs: usageFreeAtMs(provider, model),
+      };
       return known
-        .filter((refusal) => refusal.untilMs > nowMs && !isLimitLifted(refusal, freeAtMs))
+        .filter((refusal) => refusal.untilMs > nowMs && !isRefusalLifted(refusal, reading))
         .toSorted((left, right) => right.untilMs - left.untilMs)[0];
     },
   };

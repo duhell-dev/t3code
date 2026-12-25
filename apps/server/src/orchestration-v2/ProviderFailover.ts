@@ -232,6 +232,16 @@ export function usageExhaustedUntilMs(
 /** A rounded reading just below 100 % can still be refused, so only a clear margin counts as free. */
 const FREE_USAGE_PERCENT = 95;
 
+/** When the instance's usage was last read, in epoch ms, or null. A signed out account has none. */
+export function usageReadAtMs(
+  provider: Pick<ServerProvider, "usageLimits"> | undefined,
+): number | null {
+  const limits = provider?.usageLimits;
+  if (limits === undefined || limits.unavailable !== undefined) return null;
+  const checkedMs = Date.parse(limits.checkedAt);
+  return limits.windows.length > 0 && Number.isFinite(checkedMs) ? checkedMs : null;
+}
+
 /**
  * When the instance's own usage reading last showed room in every window that counts for `model`,
  * in epoch ms, or null.
@@ -253,8 +263,7 @@ export function usageFreeAtMs(
   if (windows.some((window) => (window.usedPercent ?? 100) >= FREE_USAGE_PERCENT)) {
     return null;
   }
-  const checkedMs = Date.parse(limits.checkedAt);
-  return Number.isFinite(checkedMs) ? checkedMs : null;
+  return usageReadAtMs(provider);
 }
 
 export type FailoverRun = Pick<
@@ -396,12 +405,20 @@ export interface RunExhaustion {
   readonly ignoresReadings?: boolean;
 }
 
-/** True when a usage reading taken after the refused run shows the plan has room again. */
-export function isLimitLifted(exhaustion: RunExhaustion, usageFreeAtMs: number | null): boolean {
-  return (
-    exhaustion.cause === "usage_limit" &&
-    exhaustion.ignoresReadings !== true &&
-    usageFreeAtMs !== null &&
-    usageFreeAtMs > exhaustion.failedAtMs
-  );
+/**
+ * True when a usage reading taken after the refused run shows the account works again: any reading
+ * for one that was signed out, one with room for a full plan.
+ */
+export function isRefusalLifted(
+  exhaustion: RunExhaustion,
+  reading: { readonly readAtMs: number | null; readonly freeAtMs: number | null },
+): boolean {
+  if (exhaustion.ignoresReadings === true) return false;
+  const liftedAtMs =
+    exhaustion.cause === "authentication"
+      ? reading.readAtMs
+      : exhaustion.cause === "usage_limit"
+        ? reading.freeAtMs
+        : null;
+  return liftedAtMs !== null && liftedAtMs > exhaustion.failedAtMs;
 }

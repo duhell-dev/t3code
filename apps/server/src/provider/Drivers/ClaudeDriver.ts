@@ -594,7 +594,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       credentialKey: continuationGroupKey,
       binaryPath: effectiveConfig.binaryPath,
       environment: yield* makeClaudeEnvironment(effectiveConfig, processEnv),
+      // A read refused while signed out holds back the next ones, and only a new one shows threads
+      // waiting for this account that it works again.
       onChanged: Cache.invalidateAll(capabilitiesProbeCache).pipe(
+        Effect.andThen(usageReads.reset),
         Effect.andThen(snapshot.refresh),
         Effect.ignore,
       ),

@@ -51,6 +51,7 @@ The same for `DelegateResult.tla`:
 | `HoldsCancelled`   | A cancelled task waits for no account                              | `CancelEnds`      |
 | `MarksLate`        | A run is marked before the command that goes on from it            | `NeverTwice`      |
 | `ForgetsOnRestart` | A start looks at the held tasks again                              | `CallerHears`     |
+| `LosesUnsent`      | A start sends the message of a move again until a provider took it | `MoveArrives`     |
 
 What it cannot see: whether a usage reading is right, how long anything takes, what the provider does
 with ended work, and whether the code follows the model. `Prepared` assumes a managing service that

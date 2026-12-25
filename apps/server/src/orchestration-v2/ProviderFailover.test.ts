@@ -16,7 +16,7 @@ import {
   failoverCause,
   failoverContinuationMessageId,
   failoverNoticeText,
-  isLimitLifted,
+  isRefusalLifted,
   providerFailoverDecision,
   usageExhaustedUntilMs,
   usageFreeAtMs,
@@ -378,11 +378,16 @@ describe("a plan that reopens before its reported reset", () => {
     assert.isNull(usageFreeAtMs(withWindow("seven_day_other"), "claude-opus-5-5"));
   });
 
-  it("lifts a limit only by a reading taken after the refusal, and not once that proved wrong", () => {
+  it("lifts a refusal only by a reading taken after the refusal, and not once that proved wrong", () => {
+    const read = (readAtMs: number, freeAtMs: number | null) => ({ readAtMs, freeAtMs });
     const refusal = exhaustionFromRun(run(1, "main", "failed", { failure: limit }))!;
-    assert.isTrue(isLimitLifted(refusal, nowMs));
-    assert.isFalse(isLimitLifted(refusal, refusal.failedAtMs - 1));
-    assert.isFalse(isLimitLifted(refusal, null));
+    assert.isTrue(isRefusalLifted(refusal, read(nowMs, nowMs)));
+    assert.isFalse(isRefusalLifted(refusal, read(nowMs, refusal.failedAtMs - 1)));
+    assert.isFalse(isRefusalLifted(refusal, read(nowMs, null)));
+    // A signed out account answers no reading at all, so a full one is proof enough.
+    const auth = exhaustionFromRun(run(1, "main", "failed", { failure: signedOut }))!;
+    assert.isTrue(isRefusalLifted(auth, read(nowMs, null)));
+    assert.isFalse(isRefusalLifted(auth, read(auth.failedAtMs - 1, null)));
     const resumed = run(2, "main", "failed", { failure: limit, continues: 1 });
     assert.isTrue(
       failedAgainOnResume(threadId, resumed, [
@@ -390,6 +395,6 @@ describe("a plan that reopens before its reported reset", () => {
         resumed,
       ]),
     );
-    assert.isFalse(isLimitLifted({ ...refusal, ignoresReadings: true }, nowMs));
+    assert.isFalse(isRefusalLifted({ ...refusal, ignoresReadings: true }, read(nowMs, nowMs)));
   });
 });

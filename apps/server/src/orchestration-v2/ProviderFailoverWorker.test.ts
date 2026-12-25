@@ -39,6 +39,7 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as FailoverSignals from "./FailoverSignals.ts";
 import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import * as ProviderFailoverWorker from "./ProviderFailoverWorker.ts";
+import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -182,6 +183,7 @@ const start = Effect.fn("startFailoverWorker")(function* (
 const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (
   cwd: string,
   backup: ProviderInstanceId | null = planB,
+  failure: OrchestrationV2ProviderFailure = limitReached,
 ) {
   const modelSelection = { instanceId: planA, model };
   const failedRunId = RunId.make(`run:${threadId}`);
@@ -230,12 +232,7 @@ const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (
           completedAt: now,
           updatedAt: now,
           type: "error",
-          failure: {
-            class: "usage_limit",
-            message: "You've hit your weekly limit",
-            code: "api_error_429",
-            retryable: true,
-          },
+          failure,
         },
         now,
       ),
@@ -305,6 +302,13 @@ const limitReached = {
   message: "You've hit your weekly limit",
   code: "api_error_429",
   retryable: true,
+} as const;
+
+const signedOut = {
+  class: "provider_error",
+  message: "Not logged in",
+  code: "authentication_failed",
+  retryable: false,
 } as const;
 
 /** The provider ends a turn, and everything the server does about it is over when this returns. */
@@ -520,13 +524,19 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("goes on where it is when its own account works again", () =>
+  it.effect.each([
+    { was: "full", failure: limitReached, used: 0 },
+    // Nearly full is no room for a plan that was full, but only a signed in account says so.
+    { was: "signed out", failure: signedOut, used: 97 },
+  ])("goes on where it is once a new reading shows its $was account works again", (test) =>
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
       yield* Effect.gen(function* () {
-        yield* seedLimitedThread(cwd);
+        yield* seedLimitedThread(cwd, planB, test.failure);
         yield* TestClock.adjust("1 minute");
-        accounts.set(planA, { usageLimits: window(0, DateTime.formatIso(yield* DateTime.now)) });
+        accounts.set(planA, {
+          usageLimits: window(test.used, DateTime.formatIso(yield* DateTime.now)),
+        });
         yield* yield* start();
         const { account, backup, continuations } = yield* readThread;
         assert.deepEqual([account, backup, continuations.length], ["planA", "planB", 1]);
@@ -601,6 +611,60 @@ describe("ProviderFailoverWorker", () => {
           assert.deepEqual([account, continuations.length, notices.length], ["planB", 1, 1]);
         }).pipe(Effect.provide(base));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { step: "a move", asks: false, back: false, ends: "planB" },
+    { step: "a move its agent asked for", asks: true, back: false, ends: "planB" },
+    { step: "going on where it was", asks: false, back: true, ends: "planA" },
+  ])("a restart before the provider took the message after $step sends it again, once", (test) =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const { childId, heard } = yield* delegated(cwd);
+        const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+        const signals = yield* FailoverSignals.FailoverSignals;
+        const ended = turns[1]!.turn.runId;
+        if (test.asks) {
+          yield* (yield* dispatcher)({
+            type: "thread.backup.request-switch",
+            commandId: CommandId.make("command:task-asks"),
+            threadId: childId,
+            runId: ended,
+          });
+        }
+        yield* endTurn(turns[1]!, test.asks ? null : limitReached);
+        if (test.back) {
+          yield* TestClock.adjust("1 minute");
+          accounts.set(planA, { usageLimits: window(0, DateTime.formatIso(yield* DateTime.now)) });
+        }
+        yield* yield* start();
+        for (const _ of [1, 2]) {
+          yield* TestClock.adjust("1 second");
+          yield* recovery.reconcile("startup");
+          // A new process knows nothing the old one decided.
+          yield* signals.refused(ended);
+          yield* yield* start();
+        }
+        const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* effects.drain();
+        const { tasks, runs } = yield* heard;
+        assert.deepEqual(tasks, [["running", false]]);
+        assert.deepEqual(runs.at(-1), [test.ends, "running"]);
+        // The caller's own turn goes on after a restart as well.
+        assert.lengthOf(
+          turns.filter(({ turn }) => turn.threadId === childId),
+          2,
+        );
+        const { messages } = yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(
+          childId,
+        );
+        assert.lengthOf(
+          messages.filter((message) => message.id.startsWith("failover-continue:")),
+          1,
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
   );
 
   it.effect("gives a new thread a backup: a plan, never a paid account or a custom endpoint", () =>
@@ -1032,12 +1096,7 @@ describe("ProviderFailoverWorker", () => {
         for (const id of [planB, planC, keyD]) {
           accounts.set(id, { auth: { status: "unauthenticated" } });
         }
-        yield* endTurn(turns[1]!, {
-          class: "provider_error",
-          message: "Not logged in",
-          code: "authentication_failed",
-          retryable: false,
-        });
+        yield* endTurn(turns[1]!, signedOut);
         yield* pass;
         const { subagents } = yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(
           threadId,

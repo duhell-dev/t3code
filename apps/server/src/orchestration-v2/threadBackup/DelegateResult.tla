@@ -10,7 +10,8 @@ EXTENDS Naturals
 CONSTANTS Bugs, MaxMoves, MaxChanges
 
 VARIABLES
-  run, n,     \* the latest run: "running" | "refused" | "asked" | "done", and its number
+  run, n,     \* the latest run, and its number: "sent" (stored, not taken by the provider yet) |
+              \* "running" | "refused" | "asked" | "done" | "lost" (a restart ended it unsent)
   way, changes,
   told,       \* what the caller heard: "nothing" | "failed" | "result"
   seen,       \* the run a reader saw, not judged yet: [run, n]
@@ -31,6 +32,7 @@ vars == <<run, n, world, told, teller, worker, cancelled, up, double>>
 Has(bug) == bug \in Bugs
 Nothing == [run |-> "none", n |-> 0]
 Ended == run \in {"refused", "asked"}
+Works == run \in {"sent", "running"}
 
 Init == /\ run = "running" /\ n = 0 /\ way \in {"switch", "later", "never"} /\ changes = 0
         /\ told = "nothing" /\ seen = Nothing /\ telling = "no" /\ react = FALSE
@@ -44,10 +46,13 @@ Accounts(w) ==
 Ends(how) ==
   /\ up /\ run = "running" /\ run' = how /\ react' = TRUE /\ dirty' = TRUE
   /\ UNCHANGED <<n, world, told, seen, telling, command, moving, released, settling, cancelled, up, double>>
+Taken ==
+  /\ up /\ run = "sent" /\ run' = "running"
+  /\ UNCHANGED <<n, world, told, teller, worker, cancelled, up, double>>
 (* The caller cancels, or a Stop reaches the task; marker and Stop commit together. *)
 Cancel ==
   /\ up /\ told = "nothing" /\ seen = Nothing /\ telling = "no" /\ ~cancelled
-  /\ cancelled' = TRUE /\ react' = TRUE /\ run' = IF run = "running" THEN "done" ELSE run
+  /\ cancelled' = TRUE /\ react' = TRUE /\ run' = IF Works THEN "done" ELSE run
   /\ UNCHANGED <<n, world, told, seen, telling, worker, up, double>>
 
 Read ==
@@ -61,14 +66,14 @@ Held ==
      \/ seen.run = "asked" /\ (run = "asked" \/ (seen.n \in moving /\ ~Has("MarksLate")))
 Judge ==
   /\ up /\ seen # Nothing /\ seen' = Nothing
-  /\ telling' = IF told # "nothing" \/ seen.run = "running" \/ Held THEN "no"
+  /\ telling' = IF told # "nothing" \/ seen.run \in {"sent", "running", "lost"} \/ Held THEN "no"
                 ELSE IF seen.run = "refused" THEN "failed" ELSE "result"
   \* The worker waits for a read of its own, made after it gave up.
   /\ settling' = IF telling' = "no" /\ ~react THEN FALSE ELSE settling
   /\ UNCHANGED <<run, n, world, told, react, dirty, command, moving, released, cancelled, up, double>>
 Write ==
   /\ up /\ telling # "no" /\ told' = telling /\ telling' = "no" /\ settling' = FALSE
-  /\ double' = (double \/ run = "running")
+  /\ double' = (double \/ Works)
   /\ UNCHANGED <<run, n, world, seen, react, dirty, command, moving, released, cancelled, up>>
 
 Look ==
@@ -85,7 +90,7 @@ Look ==
 Commit ==
   /\ up /\ command /\ command' = FALSE
   /\ IF Ended /\ n < MaxMoves /\ ((told = "nothing" /\ ~cancelled) \/ Has("Blind"))
-     THEN /\ run' = "running" /\ n' = n + 1 /\ UNCHANGED moving
+     THEN /\ run' = "sent" /\ n' = n + 1 /\ UNCHANGED moving
           /\ double' = (double \/ told # "nothing" \/ cancelled)
      ELSE moving' = moving \ {n} /\ UNCHANGED <<run, n, double>>
   /\ UNCHANGED <<world, told, teller, dirty, released, settling, cancelled, up>>
@@ -94,15 +99,18 @@ Crash == /\ up /\ changes < MaxChanges /\ changes' = changes + 1 /\ up' = FALSE
          /\ seen' = Nothing /\ telling' = "no" /\ react' = FALSE /\ dirty' = FALSE
          /\ command' = FALSE /\ moving' = {} /\ released' = {} /\ settling' = FALSE
          /\ UNCHANGED <<run, n, way, told, cancelled, double>>
+(* The unsent message is sent again as the same run; ended, nobody goes on from it: the account  *)
+(* already is the new one, and the run before it failed on the old one.                          *)
 Restart == /\ ~up /\ up' = TRUE /\ react' = TRUE /\ dirty' = ~Has("ForgetsOnRestart")
-           /\ UNCHANGED <<run, n, world, told, seen, telling, command, moving, released, settling,
+           /\ run' = IF run = "sent" /\ Has("LosesUnsent") THEN "lost" ELSE run
+           /\ UNCHANGED <<n, world, told, seen, telling, command, moving, released, settling,
                           cancelled, double>>
 
 Next == \/ \E w \in {"switch", "later", "never"} : Accounts(w)
         \/ \E how \in {"refused", "asked", "done"} : Ends(how)
-        \/ Cancel \/ Read \/ Judge \/ Write \/ Look \/ Commit \/ Crash \/ Restart
+        \/ Taken \/ Cancel \/ Read \/ Judge \/ Write \/ Look \/ Commit \/ Crash \/ Restart
 Spec == Init /\ [][Next]_vars /\ WF_vars(Read) /\ WF_vars(Judge) /\ WF_vars(Write) /\ WF_vars(Look)
-        /\ WF_vars(Commit) /\ WF_vars(Restart) /\ WF_vars(Ends("done"))
+        /\ WF_vars(Commit) /\ WF_vars(Restart) /\ WF_vars(Taken) /\ WF_vars(Ends("done"))
 
 (* ---- what must hold ---- *)
 NeverTwice == ~double
@@ -111,6 +119,8 @@ OnlyRealResults == told = "result" => run \in {"done", "asked"}
 FailedMeansOver == [][(telling' = "failed" /\ telling = "no") => (seen.n \in released \/ cancelled)]_vars
 (* The caller hears something unless the task runs or waits for a reset. *)
 CallerHears == (Ended /\ told = "nothing") ~>
-                 (told # "nothing" \/ run = "running" \/ way = "later" \/ n = MaxMoves)
+                 (told # "nothing" \/ Works \/ way = "later" \/ n = MaxMoves)
+(* A move that is stored is carried out, whenever the server ends. *)
+MoveArrives == (run = "sent") ~> (run \notin {"sent", "lost"})
 CancelEnds == cancelled ~> (told # "nothing")
 =============================================================================
