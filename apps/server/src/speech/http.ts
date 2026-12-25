@@ -11,10 +11,7 @@ import {
 } from "@t3tools/contracts/environmentHttp";
 import { TextGenerationError } from "@t3tools/contracts/git";
 import { SpeechSynthesisError, type SpeechSynthesisCatalog } from "@t3tools/contracts/readAloud";
-import {
-  requiredScopesForServerSettingsPatch,
-  type SpeechEndpointSettings,
-} from "@t3tools/contracts/settings";
+import { requiredScopesForServerSettingsPatch } from "@t3tools/contracts/settings";
 import type { EnvironmentSpeechModels, EnvironmentSpeechStatus } from "@t3tools/contracts/speech";
 import { hasM4aHeader } from "@t3tools/shared/m4a";
 import { decodeSpeechUpload } from "@t3tools/shared/speech";
@@ -41,6 +38,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
+import { endpointSpeechStatus } from "./speechEndpoint.ts";
 import * as MathSpeech from "./MathSpeech.ts";
 import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
 import { rawAsset } from "../rawAsset.ts";
@@ -114,32 +112,6 @@ const withoutCatalogHostPaths = Effect.fnUntraced(function* (catalog: SpeechSynt
     }),
   };
 });
-
-/** What clients see while an OpenAI-compatible endpoint transcribes instead of a local model. */
-function endpointSpeechStatus(endpoint: SpeechEndpointSettings): EnvironmentSpeechStatus {
-  let host = endpoint.url;
-  try {
-    host = new URL(endpoint.url).host;
-  } catch {}
-  const name = endpoint.model ? `${endpoint.model} · ${host}` : host;
-  return {
-    supported: true,
-    state: "ready",
-    modelId: "endpoint",
-    model: name,
-    size: 0,
-    // Whole recordings only: the endpoint has no live stream, and the local model must not stand in.
-    supportsStreaming: false,
-    supportsBufferedStreaming: false,
-    supportsTranslation: false,
-    supportsLanguageDetection: true,
-    acceleration: "auto",
-    benchmarkTier: "accelerated",
-    modelUnloadTimeout: "never",
-    gpuDevices: [],
-    endpoint: host,
-  };
-}
 
 const OPENROUTER_CALLBACK_PATH = "/api/voice/cloud/openrouter/callback";
 
