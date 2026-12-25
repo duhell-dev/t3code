@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: duhell-pruefen-${{ inputs.branch }}
+  # Mit den Teilen: Sonst bricht ein Lauf für `web` den laufenden für `server` desselben Branches ab.
+  group: duhell-pruefen-${{ inputs.branch }}-${{ inputs.teile }}
   cancel-in-progress: true
 
 jobs:
