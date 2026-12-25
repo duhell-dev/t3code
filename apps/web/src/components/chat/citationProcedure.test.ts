@@ -133,6 +133,18 @@ describe("citedThreadSnapshot", () => {
     messageId: "cited",
   } satisfies Parameters<typeof citedThreadSnapshot>[0];
 
+  it("waits for the connection when a jump's message is not in the cached thread", () => {
+    const cached = {
+      ...unloaded,
+      wholeMessage: true,
+      thread: { projection: { visibleTurnItems: [] } } as unknown as NonNullable<
+        Parameters<typeof citedThreadSnapshot>[0]["thread"]
+      >,
+    };
+    expect(citedThreadSnapshot(cached)).toBeNull();
+    expect(citedThreadSnapshot({ ...cached, status: "live" })).toMatchObject({ message: null });
+  });
+
   it("treats loaded deferredTurn anchors as unloaded history for missing cited messages", () => {
     const threadWithAnchor = (deferredTurn: boolean) =>
       ({

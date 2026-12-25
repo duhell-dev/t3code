@@ -2,6 +2,9 @@ import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
+  OrchestrationV2ThreadHighlights,
+  OrchestrationV2ThreadHighlightsError,
+  OrchestrationV2ThreadHighlightsInput,
   OrchestrationV2SearchThreadsInput,
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
@@ -2431,6 +2434,15 @@ const WsOrchestrationV2SearchThreadStreamRpc = Rpc.make(
   },
 );
 
+const WsOrchestrationV2GetThreadHighlightsRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getThreadHighlights,
+  {
+    payload: OrchestrationV2ThreadHighlightsInput,
+    success: OrchestrationV2ThreadHighlights,
+    error: Schema.Union([OrchestrationV2ThreadHighlightsError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsOrchestrationV2SearchThreadsRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.searchThreads, {
   payload: OrchestrationV2SearchThreadsInput,
   success: OrchestrationV2SearchThreadsResult,
@@ -3088,6 +3100,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SearchThreadsRpc,
   WsOrchestrationV2SearchThreadRpc,
   WsOrchestrationV2SearchThreadStreamRpc,
+  WsOrchestrationV2GetThreadHighlightsRpc,
   WsOrchestrationV2GetArchivedShellSnapshotRpc,
   WsOrchestrationV2GetThreadFamilyRpc,
   WsOrchestrationV2GetThreadTitlesRpc,

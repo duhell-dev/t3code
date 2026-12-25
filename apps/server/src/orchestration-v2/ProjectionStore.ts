@@ -49,6 +49,8 @@ import {
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
+  type OrchestrationV2ThreadHighlights,
+  type OrchestrationV2ThreadHighlightsInput,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2AppThread,
   type OrchestrationV2Checkpoint,
@@ -88,6 +90,7 @@ import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@t3tools/provider-core/server/handoffBudget";
 import { makeThreadFind } from "./ThreadFind.ts";
+import { type HighlightSourceRow, makeThreadHighlights } from "./ThreadHighlights.ts";
 import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
@@ -904,6 +907,9 @@ export interface ProjectionStoreV2Shape {
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, ProjectionStoreV2Error>;
+  readonly getThreadHighlights: (
+    input: OrchestrationV2ThreadHighlightsInput,
+  ) => Effect.Effect<OrchestrationV2ThreadHighlights, ProjectionStoreV2Error>;
   readonly searchThread: (
     input: OrchestrationV2SearchThreadInput,
   ) => Effect.Effect<OrchestrationV2SearchThreadResult, ProjectionStoreV2Error>;
@@ -11441,6 +11447,81 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       };
     });
     type LocalTimeline = NonNullable<Effect.Success<ReturnType<typeof openLocalTimeline>>>;
+
+    const readHighlightRows = Effect.fn("ProjectionStore.readHighlightRows")(function* (
+      threadId: ThreadId,
+    ) {
+      const local = yield* openLocalTimeline(threadId);
+      if (local === null) {
+        const index = yield* readSnapshotTimelineIndex(threadId, false);
+        return index.visible.flatMap(({ item, sourceThreadId, visibility }): HighlightSourceRow[] =>
+          item.rowid !== undefined &&
+          (item.type === "user_message" ||
+            item.type === "assistant_message" ||
+            item.type === "dynamic_tool")
+            ? [
+                {
+                  rowid: item.rowid,
+                  sourceThreadId,
+                  visibility,
+                  type: item.type,
+                  ordinal: item.ordinal,
+                  runId: item.runId,
+                },
+              ]
+            : [],
+        );
+      }
+      type Row = Omit<HighlightSourceRow, "sourceThreadId" | "visibility">;
+      const [messages, tools] = yield* Effect.all([
+        sql<Row>`
+          SELECT rowid, type, ordinal, run_id AS runId
+          FROM orchestration_v2_projection_turn_items
+            INDEXED BY orchestration_v2_projection_turn_items_conversation_idx
+          WHERE thread_id = ${threadId} AND type NOT IN ${CONVERSATION_INDEX_EXCLUDED_TYPES}
+            AND type IN ('user_message', 'assistant_message')
+          ORDER BY ordinal`,
+        sql<Row>`
+          SELECT rowid, type, ordinal, run_id AS runId
+          FROM orchestration_v2_projection_turn_items
+            INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
+          WHERE thread_id = ${threadId} AND type = 'dynamic_tool' AND status = 'completed'
+            AND inline_work_output = 1`,
+      ]);
+      const hidden = new Set(local.hidden.map((row) => `${row.ordinal}:${row.run_id}`));
+      return [...messages, ...tools]
+        .filter((row) => !hidden.has(`${row.ordinal}:${row.runId}`))
+        .sort((left, right) => left.ordinal - right.ordinal)
+        .map((row): HighlightSourceRow => ({
+          ...row,
+          sourceThreadId: threadId,
+          visibility: "local",
+        }));
+    });
+    const readThreadHighlights = yield* makeThreadHighlights({
+      readRows: readHighlightRows,
+      loadItem: Effect.fnUntraced(function* (rowids: ReadonlyArray<number>) {
+        const items = new Map<number, OrchestrationV2TurnItem>();
+        if (rowids.length === 0) return items;
+        const keys = yield* sql<{ readonly rowid: number; readonly bytes: number }>`
+          SELECT item.rowid AS rowid, octet_length(item.payload_json) AS bytes
+          FROM json_each(${encodeRowIdList(rowids)}) AS wanted
+          CROSS JOIN orchestration_v2_projection_turn_items AS item ON item.rowid = wanted.value`;
+        yield* visitPayloadPages(keys, ({ rowid }, payload) =>
+          decodeTurnItemPayload(payload).pipe(
+            Effect.map((item) => {
+              items.set(rowid, projectTurnItemForWire(item, { compactItemBodies: true }));
+            }),
+          ),
+        );
+        return items;
+      }),
+    });
+    const getThreadHighlights: ProjectionStoreV2Shape["getThreadHighlights"] = (input) =>
+      sql
+        .withTransaction(readThreadHighlights(input))
+        .pipe(Effect.mapError(controlReadError(input.threadId)));
+
     type IndexedTimelineRow = TimelineIndexRow & {
       readonly position: number;
       readonly canonicalPosition: number;
@@ -15173,6 +15254,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTimelinePage: readOnReader(getTimelinePage),
       getThreadHistoryPage: readOnReader(getThreadHistoryPage),
       searchThread: readOnReader(searchThread),
+      getThreadHighlights: readOnReader(getThreadHighlights),
       searchThreadStream,
       getThreadAttachmentIds: readOnReader(getThreadAttachmentIds),
       isRunShownByLiveFork: readOnReader(isRunShownByLiveFork),

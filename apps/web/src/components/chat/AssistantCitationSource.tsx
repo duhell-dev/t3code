@@ -97,6 +97,8 @@ export function observeAssistantCitationCommentSource({
 export interface AssistantCitationRequest {
   citation: AssistantCitation;
   key: string;
+  /** A jump to a message of either side, which marks all of it instead of a quote. */
+  wholeMessage?: true;
 }
 
 /** Navigation owns activation state across virtual row remounts. */
@@ -141,6 +143,29 @@ function observeAssistantCitationSource(
   let scrolling = false;
   let stopped = false;
   let pulseAnimation: Animation | null = null;
+  const pulseWholeMessage = () => {
+    if (pulseAnimation) return;
+    const pulse = (activation.pulse ??= { startedAt: performance.now(), reducedMotion });
+    const mark = {
+      backgroundColor: "color-mix(in srgb, var(--foreground) 9%, transparent)",
+      boxShadow: "0 0 0 6px color-mix(in srgb, var(--foreground) 9%, transparent)",
+      borderRadius: "10px",
+    };
+    pulseAnimation = root.animate(
+      [
+        mark,
+        { ...mark, offset: 1 - CITATION_HIGHLIGHT_FADE_MS / CITATION_HIGHLIGHT_TOTAL_MS },
+        {
+          backgroundColor: "transparent",
+          boxShadow: "0 0 0 6px transparent",
+          borderRadius: "10px",
+        },
+      ],
+      { duration: CITATION_HIGHLIGHT_TOTAL_MS, easing: "ease-in-out" },
+    );
+    pulseAnimation.currentTime = Math.max(0, performance.now() - pulse.startedAt);
+    void pulseAnimation.finished.then(finishHighlight, () => {});
+  };
   let canReplaceSelection = !activation.scrolled;
   const ownsSelection = (selection: Selection | null) =>
     selected !== null &&
@@ -182,7 +207,9 @@ function observeAssistantCitationSource(
     const state = list.getState();
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
-    const range = resolveAssistantCitationRange(root, request.citation);
+    const range = request.wholeMessage
+      ? null
+      : resolveAssistantCitationRange(root, request.citation);
     const rect = (range ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
@@ -231,13 +258,17 @@ function observeAssistantCitationSource(
       ) {
         root.focus({ preventScroll: true });
       }
-      if (!range && !textInFrame) {
+      if (!range && !textInFrame && !request.wholeMessage) {
         toastManager.add({
           type: "warning",
           title: m(msg("The quoted text has changed")),
           description: m(msg("Showing the source response. The saved quote is unchanged.")),
         });
       }
+    }
+    if (request.wholeMessage) {
+      pulseWholeMessage();
+      return;
     }
     if (!range) {
       finishHighlight();
@@ -366,6 +397,7 @@ export function AssistantCitationSource({
   request,
   listRef,
   textInFrame = false,
+  citable = true,
   children,
 }: {
   messageId: MessageId;
@@ -375,6 +407,8 @@ export function AssistantCitationSource({
   listRef: RefObject<LegendListRef | null>;
   /** The text sits in a sandboxed frame, where a quote can be neither found nor called changed. */
   textInFrame?: boolean;
+  /** Only agent text can be quoted; the reader's own messages are jump targets. */
+  citable?: boolean;
   children: ReactNode;
 }) {
   const m = useMessages();
@@ -392,9 +426,9 @@ export function AssistantCitationSource({
       ref={rootRef}
       tabIndex={-1}
       className="outline-none"
-      data-assistant-citation-source={messageId}
-      data-assistant-citation-environment={threadRef?.environmentId}
-      data-assistant-citation-thread={threadRef?.threadId}
+      data-assistant-citation-source={citable ? messageId : undefined}
+      data-assistant-citation-environment={citable ? threadRef?.environmentId : undefined}
+      data-assistant-citation-thread={citable ? threadRef?.threadId : undefined}
     >
       {children}
     </div>
