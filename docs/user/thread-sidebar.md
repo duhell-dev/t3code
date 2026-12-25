@@ -126,9 +126,10 @@ A thread opens at its end. Turn on **Settings → Chat → Open threads at your 
 every thread at your own last message instead, with the reply below it. Within one session, a
 thread you read further up opens where you left it.
 
-On web and desktop, the rail left of the conversation shows one mark per message. The long bright
-ones are yours; the short faint ones came from agents, tools, scheduled tasks or guests. The arrows
-at its ends, and the **Previous Turn** and **Next Turn** shortcuts, go through your own messages.
+On web and desktop, the rail left of the conversation shows one mark per loaded message. The bright
+ones are yours; the faint ones came from agents, tools, scheduled tasks or guests. The arrows at its
+ends, and the **Previous Turn** and **Next Turn** shortcuts, go through your own messages, and going
+back loads earlier history until it finds one.
 
 **Mine and images** in the thread header leaves only what you wrote, the replies to it, what the
 agent showed you on the way, replies with images, videos or pages, and the newest reply. Everything

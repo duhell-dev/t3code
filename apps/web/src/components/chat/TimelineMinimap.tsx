@@ -1,6 +1,7 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
 import {
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -14,16 +15,14 @@ import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHeightStyle,
+  resolveTimelineMinimapIndexFromPointer,
+  resolveTimelineMinimapMarkCount,
+  resolveTimelineMinimapMarkIndex,
   resolveTimelineMinimapNavigationInteractive,
   resolveTimelineMinimapTopPercent,
   TIMELINE_MINIMAP_MIN_ITEMS,
 } from "./MessagesTimeline.logic";
-import {
-  layoutTimelineMinimap,
-  neighbouringMinimapItem,
-  timelineMinimapItemAt,
-  timelineMinimapMarkAt,
-} from "./timelineMinimapLayout";
+import { neighbouringMinimapItem } from "./timelineMinimapSteps";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
@@ -59,6 +58,7 @@ export function TimelineMinimap({
   items,
   stripMap,
   onSelect,
+  onSeekEarlier = null,
 }: {
   scrollNode: HTMLElement;
   hasPersistentGutter: boolean;
@@ -72,6 +72,8 @@ export function TimelineMinimap({
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
   onSelect: (item: TimelineMinimapItem) => void;
+  /** Looks for the reader's message before `item` in history that is not loaded; null when all is. */
+  onSeekEarlier?: ((item: TimelineMinimapItem) => void) | null;
 }) {
   const gt = useGT();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -81,13 +83,22 @@ export function TimelineMinimap({
   const [atEnd, setAtEnd] = useState(false);
 
   const [railHeight, setRailHeight] = useState(0);
+  const itemCount = items.length;
+  const railNodeRef = useRef<HTMLDivElement>(null);
   const railRef = (node: HTMLDivElement | null) => {
     if (!node) return;
+    railNodeRef.current = node;
     setRailHeight(node.getBoundingClientRect().height);
     return observeResize(node, ([entry]) => {
       if (entry) setRailHeight(entry.contentRect.height);
     });
   };
+  // The observer reports a frame late, so another thread's rail would show with this one's strips.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the rail before paint when its number of messages changes its height
+  useLayoutEffect(() => {
+    const rail = railNodeRef.current;
+    if (itemCount > 0 && rail) setRailHeight(rail.getBoundingClientRect().height);
+  }, [itemCount]);
 
   const pressedOnStripRef = useRef(false);
   const [passThrough, setPassThrough] = useState(false);
@@ -117,6 +128,10 @@ export function TimelineMinimap({
   );
   const navigationInteractive =
     resolveTimelineMinimapNavigationInteractive(hitStripWidth) && !passThrough;
+  const activeTopPercent =
+    resolvedActiveIndex === null
+      ? 0
+      : resolveTimelineMinimapTopPercent(resolvedActiveIndex, items.length);
   const resolvedCurrentIndex =
     currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
   const own = items.map((item) => item.own);
@@ -134,18 +149,32 @@ export function TimelineMinimap({
     setJumpTargetId(item.id);
     onSelect(item);
   };
+  const stepItem = stepIndex === null ? null : (items[stepIndex] ?? null);
+  // Without one of the reader's in what is loaded, one may still be further up.
   const previousIndex =
-    stepIndex === null ? null : neighbouringMinimapItem(own, stepIndex, stepAbove, "previous");
+    stepIndex === null || (onSeekEarlier !== null && !own.includes(true))
+      ? null
+      : neighbouringMinimapItem(own, stepIndex, stepAbove, "previous");
   const nextIndex =
     stepIndex === null || (atEnd && !jumping)
       ? null
       : neighbouringMinimapItem(own, stepIndex, stepAbove, "next");
-  const previousItem = previousIndex === null ? null : (items[previousIndex] ?? null);
   const nextItem = nextIndex === null ? null : (items[nextIndex] ?? null);
+  const previousItem = previousIndex === null ? null : (items[previousIndex] ?? null);
+  const seeksEarlier = previousItem === null && stepItem !== null && onSeekEarlier !== null;
+  const previousDisabled = previousItem === null && !seeksEarlier;
+  const nextDisabled = nextItem === null;
+  const go = (direction: "previous" | "next") => {
+    const item = direction === "previous" ? previousItem : nextItem;
+    if (item !== null) select(item);
+    else if (direction === "previous" && seeksEarlier) onSeekEarlier(stepItem);
+    else return false;
+    return true;
+  };
   // A focused button that becomes disabled loses focus without a blur event.
   if (
-    (focus?.control === "previous" && previousItem === null) ||
-    (focus?.control === "next" && nextItem === null)
+    (focus?.control === "previous" && previousDisabled) ||
+    (focus?.control === "next" && nextDisabled)
   ) {
     setFocus(null);
   }
@@ -157,22 +186,29 @@ export function TimelineMinimap({
       setJumpTargetId((target) => (target === reachedId ? null : target));
     },
     setAtEnd,
-    step: (direction) => {
-      const item = direction === "previous" ? previousItem : nextItem;
-      if (item) select(item);
-      return item !== null;
-    },
+    step: go,
   }));
 
-  const marks = layoutTimelineMinimap(own, railHeight, resolvedCurrentIndex ?? items.length - 1);
+  // A rail too short for every item groups neighbours onto one strip; the pointer and
+  // keyboard still resolve single items.
+  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
+  const marks: TimelineMinimapItem[][] = Array.from({ length: markCount }, () => []);
+  for (const [index, item] of items.entries()) {
+    marks[resolveTimelineMinimapMarkIndex(index, items.length, markCount)]?.push(item);
+  }
   const activeMarkIndex =
-    resolvedActiveIndex === null ? null : timelineMinimapMarkAt(marks, resolvedActiveIndex);
-  const activeTopPercent =
-    activeMarkIndex === null ? 0 : resolveTimelineMinimapTopPercent(activeMarkIndex, marks.length);
+    resolvedActiveIndex === null
+      ? null
+      : resolveTimelineMinimapMarkIndex(resolvedActiveIndex, items.length, markCount);
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return timelineMinimapItemAt(marks, event.clientY - rect.top, rect.height);
+    return resolveTimelineMinimapIndexFromPointer({
+      itemCount: items.length,
+      railTop: rect.top,
+      railHeight: rect.height,
+      pointerY: event.clientY,
+    });
   };
 
   const updateActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
@@ -234,12 +270,10 @@ export function TimelineMinimap({
         >
           <TimelineMinimapNavigationButton
             direction="previous"
-            disabled={previousItem === null}
+            disabled={previousDisabled}
             controlProps={trackControl("previous")}
             interactive={navigationInteractive}
-            onClick={() => {
-              if (previousItem) select(previousItem);
-            }}
+            onClick={() => go("previous")}
           />
           <button
             aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? gt`User message` }}`}
@@ -300,12 +334,10 @@ export function TimelineMinimap({
           />
           <TimelineMinimapNavigationButton
             direction="next"
-            disabled={nextItem === null}
+            disabled={nextDisabled}
             controlProps={trackControl("next")}
             interactive={navigationInteractive}
-            onClick={() => {
-              if (nextItem) select(nextItem);
-            }}
+            onClick={() => go("next")}
           />
         </div>
       </div>
@@ -343,15 +375,15 @@ export function TimelineMinimap({
             <TimelineMinimapNavigationIcon
               key={direction}
               direction={direction}
-              disabled={(direction === "previous" ? previousItem : nextItem) === null}
+              disabled={direction === "previous" ? previousDisabled : nextDisabled}
               hovered={hoveredControl === direction}
               focused={focus?.control === direction}
               focusVisible={focus?.control === direction && focus.visible}
             />
           ))}
-          {marks.map((mark, index) => {
-            const markItems = items.slice(mark.start, mark.end + 1);
-            const top = `${resolveTimelineMinimapTopPercent(index, marks.length)}%`;
+          {marks.map((markItems, index) => {
+            const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
+            const isOwn = markItems.some((item) => item.own);
             const activeDistance =
               activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
             return (
@@ -362,22 +394,23 @@ export function TimelineMinimap({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute left-0 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
-                  mark.own
-                    ? "h-[3px] bg-foreground/75 after:bg-foreground"
-                    : "h-0.5 after:bg-foreground/45",
-                  !mark.own &&
-                    (activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25"),
+                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+                  isOwn
+                    ? "bg-foreground/85 after:bg-foreground"
+                    : cn(
+                        "after:bg-foreground/55",
+                        activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
+                      ),
                   activeDistance === 0
                     ? "scale-x-100"
-                    : mark.own
-                      ? "scale-x-[0.625]"
-                      : activeDistance === 1
+                    : activeDistance === 1
+                      ? "scale-x-[0.667]"
+                      : activeDistance === 2
                         ? "scale-x-[0.417]"
-                        : "scale-x-[0.25]",
+                        : "scale-x-[0.333]",
                 )}
                 data-in-view="false"
-                data-minimap-strip={mark.own ? "own" : "other"}
+                data-minimap-strip={isOwn ? "own" : "other"}
                 key={markItems[0]?.id ?? index}
                 ref={(node) => {
                   if (!node) return;
@@ -494,7 +527,7 @@ function TimelineMinimapNavigationIcon({
         NAVIGATION_PLACEMENT[direction],
         "rounded-sm transition-opacity duration-150",
         focusVisible && "ring-2 ring-inset ring-ring",
-        hovered || focused ? "opacity-100" : disabled ? "opacity-0" : "opacity-50",
+        hovered || focused ? "opacity-100" : "opacity-0",
       )}
       data-minimap-navigation-icon={direction}
     >

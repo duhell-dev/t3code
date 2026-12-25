@@ -5534,8 +5534,7 @@ export class OrchestrationV2SearchThreadError extends Schema.TaggedError<Orchest
 
 export const OrchestrationV2ThreadHighlightsInput = Schema.Struct({
   threadId: ThreadId,
-  /** `own` lists only where the reader's messages are; `rows` returns every highlight in full. */
-  view: Schema.Literals(["own", "rows"]),
+  view: Schema.Literal("rows"),
 });
 export type OrchestrationV2ThreadHighlightsInput = typeof OrchestrationV2ThreadHighlightsInput.Type;
 
@@ -5544,18 +5543,8 @@ export const OrchestrationV2ThreadHighlights = Schema.Struct({
   /** Messages in the timeline, and the ordinal of the thread's own newest one. */
   messageCount: NonNegativeInt,
   throughOrdinal: Schema.Int,
-  /** Set for `view: "own"`. */
-  own: Schema.Array(
-    Schema.Struct({
-      messageId: MessageId,
-      sourceThreadId: ThreadId,
-      sourceItemId: TurnItemId,
-      ordinal: Schema.Int,
-      preview: Schema.String,
-    }),
-  ),
   /**
-   * Set for `view: "rows"`, with what a running turn may still turn into a highlight.
+   * Every highlight in full, with what a running turn may still turn into one.
    * `messagesThrough` counts the timeline's messages up to and including the row.
    */
   rows: Schema.Array(

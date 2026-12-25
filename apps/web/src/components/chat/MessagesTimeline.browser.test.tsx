@@ -17,6 +17,10 @@ import {
 import { ComposerContextId, type ResponseContextRecord } from "@t3tools/contracts/composerContext";
 import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  pendingThreadMessageJumpRequest,
+  subscribeThreadMessageJump,
+} from "@t3tools/client-runtime/thread-message-jump";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
@@ -3045,6 +3049,110 @@ it("steps on from the message a jump is still scrolling to", async () => {
   await act(() => ref.current?.setCurrent(4, false));
   await step("previous");
   expect(onSelect).toHaveBeenLastCalledWith(items[3]);
+});
+
+it("marks a strip as the reader's when any of the messages sharing it is theirs", async () => {
+  const items = Array.from({ length: 200 }, (_, index) => ({
+    id: `turn-${index}`,
+    rowIndex: index,
+    own: index === 101,
+    shown: true,
+    userText: `Prompt ${index + 1}`,
+    assistantText: null,
+  }));
+  const stripMap = new Map<string, HTMLSpanElement>();
+  await using _screen = await render(
+    <div style={{ position: "relative", height: "240px", width: "200px" }}>
+      <TimelineMinimap
+        hasPersistentGutter
+        hitStrip={{ left: 0, width: 24 }}
+        items={items}
+        ref={null}
+        stripMap={stripMap}
+        scrollNode={document.body}
+        onSelect={vi.fn()}
+      />
+    </div>,
+    { router: false },
+  );
+  await vi.waitFor(() => {
+    const strips = document.querySelectorAll<HTMLElement>("[data-minimap-strip]");
+    // Fewer strips than messages, laid out by position alone.
+    expect(strips.length).toBeLessThan(items.length);
+    const own = document.querySelectorAll<HTMLElement>('[data-minimap-strip="own"]');
+    expect([...own]).toEqual([stripMap.get("turn-101")]);
+    expect(own[0]!.offsetHeight).toBe(strips[0]!.offsetHeight);
+  });
+});
+
+it("draws the rail of another thread at its own height from the first frame", async () => {
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `${count}-turn-${index}`,
+      rowIndex: index,
+      own: false,
+      shown: true,
+      userText: `Prompt ${index + 1}`,
+      assistantText: null,
+    }));
+  const element = (count: number) => (
+    <div style={{ position: "relative", height: "600px", width: "200px" }}>
+      <TimelineMinimap
+        hasPersistentGutter
+        hitStrip={{ left: 0, width: 24 }}
+        items={items(count)}
+        ref={null}
+        stripMap={new Map()}
+        scrollNode={document.body}
+        onSelect={vi.fn()}
+      />
+    </div>
+  );
+  await using screen = await render(element(3), { router: false });
+  await vi.waitFor(() => expect(document.querySelectorAll("[data-minimap-strip]")).toHaveLength(3));
+  await act(() => screen.rerender(element(8)));
+  expect(document.querySelectorAll("[data-minimap-strip]")).toHaveLength(8);
+});
+
+it("steps back past the loaded messages and loads history until one is the reader's", async () => {
+  const props = baseProps();
+  const turnNavigationRef = createRef<{ step(direction: "previous" | "next"): boolean }>();
+  const turn = (index: number, own: boolean) => [
+    message(
+      `Prompt ${index}`,
+      own
+        ? {}
+        : { createdBy: "agent", creationSource: "mcp", senderThreadId: ThreadId.make("sender") },
+      `prompt-${index}`,
+    ),
+    message("Answer.\n\n".repeat(30), { role: "assistant" }, `answer-${index}`),
+  ];
+  const onLoadEarlier = vi.fn();
+  const element = (from: number, loading = false) => (
+    <MessagesTimeline
+      {...props}
+      turnNavigationRef={turnNavigationRef}
+      timelineEntries={Array.from({ length: 9 - from }, (_, index) =>
+        turn(from + index, from + index === 2),
+      ).flat()}
+      historyControls={{ hasMoreHistory: from > 0, loading, error: null, onLoadEarlier }}
+    />
+  );
+  const jumps: Array<string> = [];
+  const unsubscribe = subscribeThreadMessageJump(() => {
+    const jump = pendingThreadMessageJumpRequest(props.routeThreadKey);
+    if (jump) jumps.push(jump.messageId);
+  });
+  await using screen = await renderElement(element(6));
+  await vi.waitFor(() => expect(turnNavigationRef.current?.step("previous")).toBe(true));
+  await vi.waitFor(() => expect(onLoadEarlier).toHaveBeenCalled());
+  onLoadEarlier.mockClear();
+  await screen.rerender(element(4));
+  await vi.waitFor(() => expect(onLoadEarlier).toHaveBeenCalled());
+  expect(jumps).toEqual([]);
+  await screen.rerender(element(2));
+  await vi.waitFor(() => expect(jumps).toEqual(["entry-prompt-2"]));
+  unsubscribe();
 });
 
 it("restores timeline minimap interactivity after mouse release in a thread pop-out", async () => {

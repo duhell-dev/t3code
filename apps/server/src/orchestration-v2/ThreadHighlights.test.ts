@@ -242,13 +242,6 @@ describe("thread highlights", () => {
       assert.equal(found.messageCount, 10);
       assert.equal(found.throughOrdinal, 502);
       assert.equal(found.rows.at(-1)?.runStatus, "running");
-
-      const own = yield* projection.getThreadHighlights({ threadId, view: "own" });
-      assert.deepEqual(
-        own.own.map(({ messageId, preview }) => [messageId, preview]),
-        [["own", "Show me"]],
-      );
-      assert.deepEqual(own.rows, []);
     }).pipe(Effect.provide(layerTest)),
   );
 

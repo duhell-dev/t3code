@@ -16,15 +16,12 @@ import { renderCodexDirectivesForCopy } from "~/markdown/markdownText";
 import { isEscapedAlertQuote, isMarkdownHardBreak, markdownTree } from "~/markdown/wordsHast";
 
 import { isOwnUserMessage } from "@t3tools/client-runtime/own-user-message";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ThreadHighlights } from "@t3tools/contracts/orchestrationV2";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 export interface TimelineMinimapItem {
   readonly id: string;
-  /** Between two rows for a message that is not loaded. */
   readonly rowIndex: number;
-  /** The timeline has a row for it; otherwise a jump has to load or unfold it. */
+  /** The timeline shows its row; a filter can fold it away, and a jump unfolds it. */
   readonly shown: boolean;
   /** The reader typed it. */
   readonly own: boolean;
@@ -58,60 +55,6 @@ export function deriveTimelineMinimapItems(
     });
   }
   return items;
-}
-
-/** Adds the reader's messages the timeline has not loaded, so the rail reaches all of them. */
-export function withUnloadedOwnMessages(
-  items: ReadonlyArray<TimelineMinimapItem>,
-  rows: ReadonlyArray<MessagesTimelineRow>,
-  own: OrchestrationV2ThreadHighlights["own"],
-  threadId: ThreadId,
-): ReadonlyArray<TimelineMinimapItem> {
-  const loaded = new Set(items.map((item) => item.id));
-  const missing = own.filter((message) => !loaded.has(message.messageId));
-  if (missing.length === 0) return items;
-  const placeById = new Map(
-    rows.flatMap((row) =>
-      row.kind === "message" && row.projectedItem
-        ? [
-            [
-              row.id,
-              {
-                source: row.projectedItem.sourceThreadId,
-                ordinal: row.projectedItem.item.ordinal,
-              },
-            ] as const,
-          ]
-        : [],
-    ),
-  );
-  const precedes = (message: (typeof missing)[number], item: TimelineMinimapItem) => {
-    const place = placeById.get(item.id);
-    if (place === undefined) return true;
-    // A fork shows its ancestors' messages before its own.
-    return message.sourceThreadId === place.source
-      ? message.ordinal < place.ordinal
-      : place.source === threadId;
-  };
-  const merged: TimelineMinimapItem[] = [];
-  let next = 0;
-  let rowIndex = -0.5;
-  const add = (message: (typeof missing)[number]) =>
-    merged.push({
-      id: message.messageId,
-      rowIndex,
-      shown: false,
-      own: true,
-      userText: isAttachmentOnlyBootstrapPrompt(message.preview) ? "" : message.preview,
-      assistantText: null,
-    });
-  for (const item of items) {
-    while (next < missing.length && precedes(missing[next]!, item)) add(missing[next++]!);
-    merged.push(item);
-    rowIndex = item.rowIndex + 0.5;
-  }
-  for (; next < missing.length; next += 1) add(missing[next]!);
-  return merged;
 }
 
 function resolveFinalAssistantTextForTurn(
