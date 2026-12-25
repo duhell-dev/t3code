@@ -13418,15 +13418,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 SELECT COUNT(*)
                 FROM orchestration_v2_projection_messages message
                 WHERE message.thread_id = t.thread_id
-                  AND message.created_at > json_extract(t.payload_json, '$.lastVisitedAt')
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM orchestration_v2_projection_messages authored
-                    WHERE authored.thread_id = t.thread_id
-                      AND authored.role = 'user'
-                      AND json_extract(authored.payload_json, '$.createdBy') = 'user'
-                      AND NOT ${isIdleCompactionMessage("authored")}
-                      AND authored.updated_at >= message.created_at
+                  -- One bound for the whole count: a lookup per message grows with the square of a
+                  -- long thread. max() of a missing visit mark is NULL, which counts nothing.
+                  AND message.created_at > max(
+                    json_extract(t.payload_json, '$.lastVisitedAt'),
+                    coalesce(${latestUserAuthoredMessageAt}, '')
                   )
                   AND (
                     message.role = 'assistant'
