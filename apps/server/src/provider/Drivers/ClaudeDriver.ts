@@ -229,10 +229,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         )
       : undefined;
     const withHeaderUsage = (capabilities: ClaudeCapabilitiesProbe) =>
-      fillClaudeUsageFromHeaders(capabilities, {
-        setupToken: setupToken !== undefined,
-        headerReading: usageAccounts.headerReading(usageAccountKey, readUsageHeaders),
-      });
+      usageAccounts.signedInAs(usageAccountKey, capabilities.email).pipe(
+        Effect.andThen(
+          fillClaudeUsageFromHeaders(capabilities, {
+            setupToken: setupToken !== undefined,
+            headerReading: usageAccounts.headerReading(usageAccountKey, readUsageHeaders),
+          }),
+        ),
+      );
     // The SDK's user source is the host's home, not a custom one; same rule as the adapter.
     const customHome =
       effectiveConfig.homePath.trim().length > 0 ||
