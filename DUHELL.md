@@ -47,6 +47,8 @@ store, chat view, message timeline, sidebar, ws) are where every sync conflict c
   that conflicted most often. Each move keeps behaviour and tests the same.
 - Before building something, check whether upstream already has it or is building it. A fork feature
   that upstream covers is removed, not kept next to it.
+- The fork builds no phone app, so `apps/mobile` and `apps/mobile-nitro` stay as upstream has them.
+  Only their catalogs carry the few fork texts of the shared packages.
 - What is useful to everyone is offered upstream as a pull request. A pull request carries no
   machine, person or account names, hostnames, paths or IDs from the fork's own setup.
 
