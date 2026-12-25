@@ -258,7 +258,7 @@ interface BackgroundWorkNowInput {
   readonly threadId: ThreadId;
   readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
   readonly turnItems: ThreadStructure["turnItems"];
-  /** The run is live; the composer's Stop ends it with this work, so the line offers none. */
+  /** The run is live: the composer's Stop ends it first, then this line offers Stop all. */
   readonly runIsLive: boolean;
   readonly locale: string | undefined;
   readonly stopDisabled: boolean;

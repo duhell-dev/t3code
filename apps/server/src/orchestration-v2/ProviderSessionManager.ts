@@ -106,6 +106,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { pullRequestWatchWillWake } from "./pullRequestWatch.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
+import { withAgentAttribution } from "./agentAttribution.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
 // A runtime that cannot restore its session comes back as a summary of the thread, so it stays longer.
@@ -638,25 +639,6 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
-      const withAgentAttribution = <
-        Input extends Pick<
-          ProviderAdapter.ProviderAdapterTurnInput,
-          "appThread" | "hideAgentAttribution"
-        >,
-      >(
-        input: Input,
-      ): Effect.Effect<Input> =>
-        Option.isNone(serverSettings)
-          ? Effect.succeed(input)
-          : serverSettings.value.getSettings.pipe(
-              Effect.map((settings) =>
-                resolveProjectSettings(settings, input.appThread.projectId).settings
-                  .removeAgentCreditsOnMerge
-                  ? { ...input, hideAgentAttribution: true }
-                  : input,
-              ),
-              Effect.orElseSucceed(() => input),
-            );
       const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({
         id: thread.projectId,
         servers: new Set(
@@ -3257,10 +3239,8 @@ export const layerWithOptions = (
           startTurn: (input) =>
             busyTurn(input, () =>
               prepareTextCache(input.message.attachments).pipe(
-                Effect.andThen(Effect.all([agentFeedbackMode, withAgentAttribution(input)])),
-                Effect.flatMap(([agentFeedback, turn]) =>
-                  runtime.startTurn({ ...turn, agentFeedback }),
-                ),
+                Effect.andThen(agentFeedbackMode),
+                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),
@@ -3269,9 +3249,9 @@ export const layerWithOptions = (
             : {
                 resumeTurn: (input: ProviderAdapter.ProviderAdapterResumeTurnInput) =>
                   busyTurn(input, () =>
-                    Effect.all([agentFeedbackMode, withAgentAttribution(input)]).pipe(
-                      Effect.flatMap(([agentFeedback, turn]) =>
-                        runtime.resumeTurn!({ ...turn, agentFeedback }),
+                    agentFeedbackMode.pipe(
+                      Effect.flatMap((agentFeedback) =>
+                        runtime.resumeTurn!({ ...input, agentFeedback }),
                       ),
                       turnMetrics("resume", input.modelSelection.model),
                     ),
@@ -3282,9 +3262,9 @@ export const layerWithOptions = (
             : {
                 compactThread: (input: ProviderAdapter.ProviderAdapterTurnInput) =>
                   busyTurn(input, () =>
-                    Effect.all([agentFeedbackMode, withAgentAttribution(input)]).pipe(
-                      Effect.flatMap(([agentFeedback, turn]) =>
-                        runtime.compactThread!({ ...turn, agentFeedback }),
+                    agentFeedbackMode.pipe(
+                      Effect.flatMap((agentFeedback) =>
+                        runtime.compactThread!({ ...input, agentFeedback }),
                       ),
                       turnMetrics("compact", input.modelSelection.model),
                     ),
@@ -4168,6 +4148,7 @@ export const layerWithOptions = (
                     : undefined,
                 )
                 .pipe(
+                  Effect.map(withAgentAttribution(serverSettings)),
                   Effect.provideService(Scope.Scope, sessionScope),
                   // Bound scope close after cleanup; a wedged finalizer must not hold the open lock or interrupter.
                   Effect.onError(() =>

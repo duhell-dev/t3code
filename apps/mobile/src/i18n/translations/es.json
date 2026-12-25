@@ -8242,7 +8242,7 @@
   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
   "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
-  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "d234df36f89c95e1": [["summary"], " tras ", ["progress"], " reintentos"],
   "ff4374c12d770c48": ["A las ", ["time"]],
   "645f370925fc8527": "Quita los créditos de agentes reconocidos de los mensajes de fusión y squash en los hosts compatibles, manteniendo a los coautores humanos. Incluye la fusión automática. Excluye las colas de fusión, las fusiones de pilas y los commits existentes. Los nuevos commits y pull requests de las sesiones de Claude tampoco reciben créditos de agentes.",
   "6f1d1264b2665318": ["Este hilo no tiene carpeta de proyecto para resolver ", ["path"], ". Pide una ruta absoluta."]

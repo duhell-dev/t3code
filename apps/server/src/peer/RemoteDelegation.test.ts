@@ -25,10 +25,8 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type {
-  OrchestratorMcpThreadReadInput,
-  OrchestratorMcpInventoryResult,
-} from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpThreadReadInput } from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpInventoryResult } from "@t3tools/contracts/orchestratorMcpProviders";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -2913,6 +2911,35 @@ it.effect("delegations stay in the peer project root unless worktree isolation i
         type: "worktree",
         startFromOrigin: true,
       });
+
+      // duhell: naming the base and branch keeps the thread there this thread's child.
+      yield* runGit(["branch", "maps"]);
+      const based = yield* a.call("delegate_task", {
+        task: "Build on the maps branch.",
+        target,
+        baseRef: "maps",
+        branch: "maps-towers",
+        startFromOrigin: false,
+        clientRequestId: "based",
+      });
+      expect(based.isError, JSON.stringify(based.content)).toBe(false);
+      const launched = yield* Ref.get(thread.launchedWith);
+      expect(launched?.workspaceStrategy).toMatchObject({
+        type: "worktree",
+        baseRef: "maps",
+        branch: "maps-towers",
+        startFromOrigin: false,
+      });
+      expect(yield* Ref.get(thread.delegatedFrom)).not.toBeNull();
+
+      const refused = yield* a.call("delegate_task", {
+        task: "Build on the maps branch in place.",
+        target,
+        isolation: "shared",
+        baseRef: "maps",
+        clientRequestId: "refused",
+      });
+      expect(refused.isError).toBe(true);
     }),
   ).pipe(Effect.provide(Layer.merge(NodeHttpServer.layerTest, NodeServices.layer))),
 );

@@ -8,12 +8,12 @@ import {
   deriveProviderSubagentStatus,
   deriveResumableRunId,
   deriveRunlessWorkStartedAt,
-  deriveShellLatestRun,
   deriveThreadActivityRun,
   deriveThreadPendingBackgroundTasks,
   deriveThreadStructureRuntime,
   type ProviderDrivers,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { deriveShellLatestRun } from "@t3tools/client-runtime/state/shell-latest-run";
 import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { stopRequestedRunIds } from "@t3tools/client-runtime/state/thread-workflows";
 import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";

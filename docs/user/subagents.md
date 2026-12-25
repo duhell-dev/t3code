@@ -15,7 +15,7 @@ T3 Code supports running parallel agents—either spawned natively by a provider
 
 - Expand the work duration and select a subagent to see its timeline. Use **Show more** to reveal the remaining agents in place and **Show less** to shorten the list. On mobile, tap the agent count beside the collapsed duration to open **Agents**.
 - **Side panel vs. main view**: On web and desktop, subagents open as a tab in the right panel by default (`Cmd`/`Ctrl`-click or middle-click opens in the main view). Change the default in **Settings → Chat → Open subagents and side chats in**.
-- **Stopping & archiving**: Pressing **Stop** on a parent thread stops only its own turn. Its delegated subagents keep running, and their results still wake the parent when they finish. To stop a subagent too, press **Stop** in its own thread. Wait for or cancel active delegated tasks before archiving the parent thread.
+- **Stopping & archiving**: Pressing **Stop** on a parent thread stops only its own turn. Its delegated subagents keep running, and their results still wake the parent when they finish. To stop a subagent too, press **Stop** in its own thread, or **Stop all** on the line that lists the running background work. Wait for or cancel active delegated tasks before archiving the parent thread.
 - **Permissions**: A delegated subagent can never exceed its parent thread's [permission mode](./permission-modes.md).
 - **PR watching**: Subagents cannot watch pull requests—the parent thread watches PRs instead.
 - **Linked machines**: Delegating to a linked machine runs a regular thread on that host and wakes the parent when done; you can watch it live (read-only) without pairing directly ([Read a linked machine's threads](./remote-access.md#read-a-linked-machines-threads)).

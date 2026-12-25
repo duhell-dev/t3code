@@ -1,14 +1,15 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import {
-  OrchestratorMcpFailure,
-  type OrchestratorMcpInventoryAuthKind,
-  type OrchestratorMcpInventoryEnvironment,
-  type OrchestratorMcpInventoryProvider,
-  type OrchestratorMcpInventoryResult,
-} from "@t3tools/contracts/orchestratorMcp";
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type {
+  OrchestratorMcpInventoryAuthKind,
+  OrchestratorMcpInventoryEnvironment,
+  OrchestratorMcpInventoryProvider,
+  OrchestratorMcpInventoryResult,
+} from "@t3tools/contracts/orchestratorMcpProviders";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 
@@ -80,6 +81,27 @@ export const findProviderInstanceRef = (
 ): ProviderInstanceId | undefined => {
   const matches = matchingInstances(providers, ref);
   return matches.length === 1 ? matches[0]!.instanceId : undefined;
+};
+
+const isProviderInstanceId = Schema.is(ProviderInstanceId);
+
+/**
+ * The instance to check again when a delegation target does not resolve: the one it names, or the
+ * parent's when it names nothing. A name only resolves once its instance is registered, so an
+ * unknown one is checked again only when it can be an id.
+ */
+export const recheckedProviderInstanceId = (
+  providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "displayName">>,
+  target:
+    | { readonly providerInstanceId?: string | undefined; readonly driverKind?: string | undefined }
+    | undefined,
+  parentInstanceId: ProviderInstanceId,
+): ProviderInstanceId | undefined => {
+  const ref = target?.providerInstanceId;
+  if (ref === undefined) return target?.driverKind === undefined ? parentInstanceId : undefined;
+  const known = findProviderInstanceRef(providers, ref);
+  if (known !== undefined) return known;
+  return isProviderInstanceId(ref) ? ref : undefined;
 };
 
 /**

@@ -37,12 +37,12 @@ import {
   deriveProviderSubagentStatus,
   deriveProviderExtensionStatuses,
   deriveResumableRunId,
-  deriveShellLatestRun,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
   threadRuntimeHasInterruptibleRun,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { deriveShellLatestRun } from "@t3tools/client-runtime/state/shell-latest-run";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {

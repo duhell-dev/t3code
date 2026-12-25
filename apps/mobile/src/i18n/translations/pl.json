@@ -8871,7 +8871,7 @@
   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
   "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
-  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "d234df36f89c95e1": [["summary"], " (liczba ponownych prób: ", ["progress"], ")"],
   "ff4374c12d770c48": ["Stan na ", ["time"]],
   "645f370925fc8527": "Usuwa rozpoznane informacje o autorstwie agentów z komunikatów scalenia i squasha na hostach, które to obsługują, zachowując ludzkich współautorów. Obejmuje automatyczne scalanie. Nie obejmuje kolejek scalania, scalania stosów i istniejących commitów. Nowe commity i pull requesty z sesji Claude również nie otrzymują wpisów o autorstwie agenta.",
   "6f1d1264b2665318": ["Ten wątek nie ma folderu projektu, by rozwiązać ", ["path"], ". Poproś o ścieżkę bezwzględną."]

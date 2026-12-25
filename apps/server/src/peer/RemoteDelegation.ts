@@ -407,7 +407,19 @@ const make = Effect.gen(function* () {
           // Shared is explicit so the peer's own new-thread default (possibly worktree) does not apply.
           workspaceStrategy:
             input.isolation === "worktree"
-              ? { type: "worktree" as const, startFromOrigin: true }
+              ? {
+                  type: "worktree" as const,
+                  ...(input.branch === undefined ? {} : { branch: input.branch }),
+                  // A named base follows the peer's own fetch setting, as a launch there does.
+                  ...(input.baseRef === undefined
+                    ? { startFromOrigin: true }
+                    : {
+                        baseRef: input.baseRef,
+                        ...(input.startFromOrigin === undefined
+                          ? {}
+                          : { startFromOrigin: input.startFromOrigin }),
+                      }),
+                }
               : { type: "root" as const },
           message: task,
           clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
@@ -422,6 +434,7 @@ const make = Effect.gen(function* () {
           Effect.catchIf(
             (error) =>
               input.isolation === "worktree" &&
+              input.baseRef === undefined &&
               error.code === "invalid_request" &&
               error.message.includes("baseRef"),
             () =>

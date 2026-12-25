@@ -448,6 +448,42 @@ describe("providerFailoverDecision", () => {
     );
   });
 
+  it("switches past messages that wait because of the failure itself", () => {
+    // A usage limit keeps later messages queued without a hold; nothing starts them.
+    for (const failure of [limit, spendCap]) {
+      const decision = providerFailoverDecision(
+        input({
+          runs: [run(1, "claudeAgent", "failed", { failure }), run(2, "claudeAgent", "queued")],
+        }),
+      );
+      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
+    }
+    // Signed out or out of credit: the orchestrator holds the queue until someone resumes it.
+    for (const failure of [signedOut, noCredit, pastDue]) {
+      const decision = providerFailoverDecision(
+        input({
+          runs: [
+            run(1, "claudeAgent", "failed", { failure }),
+            { ...run(2, "claudeAgent", "queued"), queueHeld: true },
+          ],
+        }),
+      );
+      assert.equal(decision?.type === "switch" ? decision.to : null, "claudeSubB");
+    }
+    // Not held yet: the queue is about to start or hold it.
+    assert.equal(
+      providerFailoverDecision(
+        input({
+          runs: [
+            run(1, "claudeAgent", "failed", { failure: signedOut }),
+            run(2, "claudeAgent", "queued"),
+          ],
+        }),
+      ),
+      null,
+    );
+  });
+
   it("leaves blocked threads, foreign instances and threads already moved alone", () => {
     const runs = [run(1, "claudeAgent", "failed", { failure: limit })];
     assert.equal(providerFailoverDecision(input({ runs, blocked: true })), null);
@@ -730,6 +766,7 @@ describe("failover switch while background work runs", () => {
 
 describe("a plan that reopens before its reported reset", () => {
   const reading = (usedPercent: number, minutesBeforeNow: number) => ({
+    driver: "claudeAgent" as ServerProvider["driver"],
     usageLimits: {
       checkedAt: DateTime.formatIso(at(minutesBeforeNow)),
       windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent }],
@@ -741,6 +778,28 @@ describe("a plan that reopens before its reported reset", () => {
     // Shown rounded, a window at 99 % can still be refused.
     assert.isNull(usageFreeAtMs(reading(99, 1)));
     assert.isNull(usageFreeAtMs(undefined));
+  });
+
+  it("counts a plan as free for one model while another model's own window is full", () => {
+    const withWindow = (id: string) => {
+      const base = reading(40, 1);
+      return {
+        ...base,
+        usageLimits: {
+          ...base.usageLimits,
+          windows: [
+            ...base.usageLimits.windows,
+            { id, kind: "weekly", label: "Weekly", usedPercent: 100 },
+          ],
+        } as ServerProviderUsageLimits,
+      };
+    };
+    const fableFull = withWindow("seven_day_fable");
+    assert.strictEqual(usageFreeAtMs(fableFull, "claude-opus-5-5"), nowMs - 60_000);
+    assert.isNull(usageFreeAtMs(fableFull, "claude-fable-5-2"));
+    assert.isNull(usageFreeAtMs(fableFull));
+    // An unknown scope may cover this model as well.
+    assert.isNull(usageFreeAtMs(withWindow("seven_day_other"), "claude-opus-5-5"));
   });
 
   it("resumes a stopped thread on the instance whose newer reading shows room", () => {

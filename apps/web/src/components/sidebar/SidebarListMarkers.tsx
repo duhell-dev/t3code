@@ -1,5 +1,3 @@
-import { part, plural, useGT } from "gt-react";
-import { Badge } from "../ui/badge";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -11,6 +9,7 @@ import {
   type SidebarListMarker,
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+import { UnreadCountBadge } from "./UnreadCountBadge";
 
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
@@ -124,7 +123,6 @@ export function SidebarSectionHeader(props: {
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
-  const gt = useGT();
   const shelf =
     props.marker === "working-header"
       ? "working"
@@ -145,21 +143,7 @@ export function SidebarSectionHeader(props: {
         data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
         accessory={
           <span className="flex items-center gap-1.5">
-            {props.unreadCount ? (
-              <Badge
-                variant="count"
-                size="sm"
-                aria-label={gt`${plural(
-                  { count: props.unreadCount },
-                  {
-                    one: part`${{ count: props.unreadCount }} new message`,
-                    other: part`${{ count: props.unreadCount }} new messages`,
-                  },
-                )}`}
-              >
-                {props.unreadCount > 99 ? "99+" : props.unreadCount}
-              </Badge>
-            ) : null}
+            <UnreadCountBadge count={props.unreadCount ?? 0} />
             <span className="font-normal tabular-nums">{props.count}</span>
           </span>
         }

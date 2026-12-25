@@ -476,7 +476,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
     const result = await interruptThreadTurn({
       environmentId,
-      input: { threadId: activeThread.id },
+      input: { threadId: activeThread.id, stopDelegatedTasks: true },
     });
     setBackgroundWorkStops((current) =>
       current[request.threadKey] !== request
@@ -710,7 +710,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           turnItems,
           runIsLive,
           locale,
-          // The run is live: the line offers no Stop (the composer's Stop ends it with this work).
+          // While the run is live the line offers no Stop; the composer's ends the run, not this work.
           stopDisabled: !canOperateThread || isStoppingBackgroundWork,
           stopping: isStoppingBackgroundWork,
           onStop: handleStopBackgroundWorkStable,

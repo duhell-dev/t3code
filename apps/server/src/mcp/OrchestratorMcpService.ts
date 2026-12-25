@@ -31,7 +31,6 @@ import {
   orchestratorMcpThreadMovedTo,
   orchestratorMcpThreadReadOnly,
   type OrchestratorMcpCapabilitiesInput,
-  type OrchestratorMcpInventoryProvider,
   type OrchestratorMcpCapabilitiesResult,
   type OrchestratorMcpModelOption,
   type OrchestratorMcpCreateThreadsInput,
@@ -69,7 +68,8 @@ import {
   type OrchestratorMcpThreadWaitInput,
   type OrchestratorMcpThreadWaitResult,
 } from "@t3tools/contracts/orchestratorMcp";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestratorMcpInventoryProvider } from "@t3tools/contracts/orchestratorMcpProviders";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInteractionMode,
   type RuntimeMode,
@@ -157,8 +157,8 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import {
-  findProviderInstanceRef,
   inventoryProvider,
+  recheckedProviderInstanceId,
   resolveProviderInstanceRef,
 } from "./providerInventory.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -195,7 +195,6 @@ import {
   DEFAULT_WAIT_TIMEOUT_MS,
   MAX_WAIT_TIMEOUT_MS,
   assertTargetWithinLimits,
-  type CallerLimits,
   isLiveCallerShell,
   launchCommandId,
   readableDelegatedTaskId,
@@ -209,6 +208,8 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import { loadThreadTurnState } from "./threadTurnState.ts";
+import { delegatedCheckoutInput, makeDelegatedCheckout } from "./delegatedCheckout.ts";
+import { makeRequireScheduledTaskParent } from "./scheduledTaskParent.ts";
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
@@ -588,8 +589,6 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
-
-const isProviderInstanceId = Schema.is(ProviderInstanceId);
 
 function providerConstraints(
   provider: ServerProvider | undefined,
@@ -1736,6 +1735,7 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const delegatedCheckout = makeDelegatedCheckout({ threadLaunch, serverSettings });
   const turnStateField = (
     threadId: ThreadId,
     options?: Parameters<typeof loadThreadTurnState>[3],
@@ -1942,6 +1942,11 @@ const make = Effect.gen(function* () {
       ? Effect.fail(notActive)
       : Effect.void;
   };
+  const requireScheduledTaskParent = makeRequireScheduledTaskParent({
+    threadManagement,
+    threadManagementFailure,
+    assertLiveCaller,
+  });
 
   // A background subagent keeps calling tools after the run that started it settles. Its
   // delegations join that latest run, whose completion cohort wakes the thread once they finish.
@@ -2072,15 +2077,11 @@ const make = Effect.gen(function* () {
   const resolveTargetRechecking = Effect.fn("OrchestratorMcpService.resolveTargetRechecking")((
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
-    const requested = input.target?.providerInstanceId;
-    // A name only resolves once its instance is registered, so only an id can be refreshed.
-    const instanceId =
-      requested === undefined
-        ? input.target?.driverKind === undefined
-          ? input.parent.thread.modelSelection.instanceId
-          : undefined
-        : (findProviderInstanceRef(input.providers, requested) ??
-          (isProviderInstanceId(requested) ? requested : undefined));
+    const instanceId = recheckedProviderInstanceId(
+      input.providers,
+      input.target,
+      input.parent.thread.modelSelection.instanceId,
+    );
     const resolved = resolveTarget({
       ...input,
       providers: withWorkspaceModels(input.providers, input.cwd),
@@ -2918,44 +2919,6 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * A thread a scheduled task's new threads can show under: one that exists, is not archived,
-   * and that the caller could send to, since a failed run reports there.
-   */
-  const requireScheduledTaskParent = Effect.fn("OrchestratorMcpService.requireScheduledTaskParent")(
-    function* (
-      scope: McpInvocationScope,
-      caller: {
-        readonly parent: Pick<OrchestrationV2ThreadProjection, "thread" | "runs"> | undefined;
-        readonly limits: CallerLimits;
-      },
-      threadId: ThreadId,
-    ) {
-      const shell = yield* threadManagement
-        .getThreadShell(threadId)
-        .pipe(Effect.mapError(threadManagementFailure));
-      if (shell === null || shell.deletedAt !== null) {
-        return yield* threadNotFound(
-          threadManagement,
-          scope,
-          threadId,
-          `Thread ${threadId} was not found.`,
-        );
-      }
-      if (shell.archivedAt !== null) {
-        return yield* failure(
-          "invalid_request",
-          `Thread ${threadId} is archived, so threads under it would not show.`,
-        );
-      }
-      if (caller.parent !== undefined && caller.parent.thread.id !== threadId) {
-        yield* assertLiveCaller(scope, caller.parent);
-      }
-      yield* assertTargetWithinLimits(caller.limits, shell);
-      return threadId;
-    },
-  );
-
-  /**
    * A scheduled task the caller may change: one whose runs execute at modes no
    * broader than the caller's own, so editing its prompt cannot run work above
    * the caller's limits.
@@ -3603,7 +3566,8 @@ const make = Effect.gen(function* () {
         },
       };
     }),
-    delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+    delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, asked) {
+      const input = yield* delegatedCheckoutInput(asked);
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined
@@ -3692,7 +3656,13 @@ const make = Effect.gen(function* () {
           ? { repositories, discoveredOptional: true }
           : { repositories };
       });
-      if (
+      if (input.isolation === "worktree" && input.baseRef && !isRetryOfAcceptedDelegation) {
+        workspaceStrategy = yield* delegatedCheckout.fromBase(
+          { ...input, baseRef: input.baseRef },
+          parent.thread,
+          childRepositories,
+        );
+      } else if (
         input.isolation === "worktree" &&
         !isRetryOfAcceptedDelegation &&
         (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
@@ -3751,6 +3721,13 @@ const make = Effect.gen(function* () {
           // worktree keeps the launch default: its saved selection may name untracked folders.
           ...(parent.thread.worktreePath === null ? yield* childRepositories() : {}),
         };
+      }
+      if (workspaceStrategy?.type === "worktree") {
+        workspaceStrategy = yield* delegatedCheckout.checked(
+          input,
+          parent.thread.projectId,
+          workspaceStrategy,
+        );
       }
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call

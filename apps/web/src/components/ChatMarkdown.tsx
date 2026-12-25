@@ -130,7 +130,7 @@ import {
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
-import { EnvironmentFileLinkChip } from "./chat/EnvironmentFileLink";
+import { EnvironmentFileAnchor, EnvironmentFileLinkChip } from "./chat/EnvironmentFileLink";
 import {
   readEnvironmentName,
   useEnvironmentFileLink,
@@ -1701,29 +1701,19 @@ const CHAT_MARKDOWN_COMPONENTS = {
       return <AssistantCitationEmbed citation={citation} leading={leading} trailing={trailing} />;
     }
     if (environmentFileLink && typeof environmentHref === "string") {
-      const written = nodeToPlainText(children);
-      const copy = `[${(written || environmentFileLink.path).replace(/[\\[\]]/g, "\\$&")}](${environmentHref})`;
-      const chip = (
-        <EnvironmentFileLinkChip
+      return (
+        <EnvironmentFileAnchor
           link={environmentFileLink}
-          copyMarkdown={copy}
+          href={environmentHref}
+          written={nodeToPlainText(children)}
           threadRef={threadRef}
           theme={resolvedTheme}
           onOpenMedia={(path, mediaEnvironmentId) =>
             openMarkdownMedia(path, async () => path, null, mediaEnvironmentId)
           }
-        />
-      );
-      return !written ||
-        written === environmentHref ||
-        written === environmentFileLink.path ||
-        written.endsWith(`/${environmentFileLink.path.split("/").at(-1)}`) ? (
-        chip
-      ) : (
-        <span data-markdown-copy={copy}>
-          <span className="whitespace-normal">{children} </span>
-          {chip}
-        </span>
+        >
+          {children}
+        </EnvironmentFileAnchor>
       );
     }
     const threadLink = href ? parseChatThreadLinkHref(href, environmentId) : null;

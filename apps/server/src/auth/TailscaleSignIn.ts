@@ -1,11 +1,12 @@
 // duhell: signs a device in with the Tailscale identity Tailscale Serve vouches for, instead of a
 // pairing code. Off unless T3CODE_TAILSCALE_SIGN_IN_LOGINS names the logins that may sign in.
-// The server's own node is always refused: every local process (other OS users included) reaches
-// Serve from it and would carry the node owner's login.
+// The server's own node is refused, since every local process reaches Serve from it. One that skips
+// Serve could invent the headers, so on Linux the owner of the connecting socket counts too.
 import * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -57,6 +58,8 @@ const shortName = (nodeName: string) => nodeName.split(".")[0] ?? nodeName;
 export function decideTailscaleSignIn(input: {
   /** The TCP peer is loopback, so the request came through Tailscale Serve on this machine. */
   readonly peerIsLoopback: boolean;
+  /** False when another OS user than root or this server's own opened the connection. */
+  readonly peerOwnerTrusted: boolean;
   /** `Tailscale-User-Login` as Serve set it. */
   readonly headerLogin: string | undefined;
   /** The device's tailnet address, the last `X-Forwarded-For` entry Serve appended. */
@@ -69,6 +72,7 @@ export function decideTailscaleSignIn(input: {
   const refuse = (reason: string) => ({ type: "refuse", reason }) as const;
   if (input.allowedLogins.length === 0) return refuse("Tailscale sign-in is off on this server.");
   if (!input.peerIsLoopback) return refuse("The request did not come through Tailscale Serve.");
+  if (!input.peerOwnerTrusted) return refuse("The request did not come from Tailscale Serve.");
   const headerLogin = input.headerLogin?.trim().toLowerCase();
   if (!headerLogin || !input.clientIp) return refuse("Tailscale did not identify this device.");
   if (input.self === null) return refuse("This server could not read its own Tailscale node.");
@@ -159,6 +163,31 @@ export function parseTailscaleSelf(stdout: string): TailscaleSelf | null {
   return { nodeId, addresses };
 }
 
+const TCP_ESTABLISHED = "01";
+
+/**
+ * The OS users that hold the client end of a local connection, from `/proc/net/tcp` and `tcp6`.
+ * Only established rows count: a closed socket loses its owner and shows as root's.
+ */
+export function localPeerUids(
+  tables: ReadonlyArray<string>,
+  ports: { readonly peer: number; readonly server: number },
+): ReadonlySet<number> {
+  const portOf = (address: string | undefined) =>
+    Number.parseInt(address?.split(":").at(-1) ?? "", 16);
+  const uids = new Set<number>();
+  for (const line of tables.flatMap((table) => table.split("\n").slice(1))) {
+    const [, local, remote, state, , , , uid] = line.trim().split(/\s+/u);
+    if (state !== TCP_ESTABLISHED || uid === undefined) continue;
+    if (portOf(local) === ports.peer && portOf(remote) === ports.server) uids.add(Number(uid));
+  }
+  return uids;
+}
+
+/** tailscaled runs as root; this server's own user could read its sessions anyway. */
+export const isTrustedPeerOwner = (uids: ReadonlySet<number>, ownUid: number | undefined) =>
+  uids.size > 0 && [...uids].every((uid) => uid === 0 || uid === ownUid);
+
 const isLoopback = (address: string | undefined) =>
   address !== undefined &&
   ((NodeNet.isIPv4(address) && address.startsWith("127.")) ||
@@ -172,6 +201,25 @@ function peerAddress(request: HttpServerRequest.HttpServerRequest): string | und
   } | null;
   return source?.socket?.remoteAddress ?? source?.remoteAddress ?? undefined;
 }
+
+/** Elsewhere than on Linux the owner of a connection cannot be read, so only the headers count. */
+const peerOwnerTrusted = Effect.fn("TailscaleSignIn.peerOwnerTrusted")(function* (
+  request: HttpServerRequest.HttpServerRequest,
+) {
+  if ((yield* HostProcess.Platform) !== "linux") return true;
+  const socket = (
+    request.source as {
+      readonly socket?: { readonly remotePort?: number; readonly localPort?: number };
+    } | null
+  )?.socket;
+  if (socket?.remotePort === undefined || socket.localPort === undefined) return false;
+  const fs = yield* FileSystem.FileSystem;
+  const tables = yield* Effect.forEach(["/proc/net/tcp", "/proc/net/tcp6"], (path) =>
+    fs.readFileString(path).pipe(Effect.orElseSucceed(() => "")),
+  );
+  const uids = localPeerUids(tables, { peer: socket.remotePort, server: socket.localPort });
+  return isTrustedPeerOwner(uids, process.getuid?.());
+});
 
 const runTailscale = Effect.fn("TailscaleSignIn.runTailscale")(
   function* (args: ReadonlyArray<string>) {
@@ -212,6 +260,7 @@ export const layer = HttpRouter.add(
     const statusOut = enabled ? yield* runTailscale(["status", "--json"]) : null;
     const decision = decideTailscaleSignIn({
       peerIsLoopback: isLoopback(peer),
+      peerOwnerTrusted: enabled && (yield* peerOwnerTrusted(request)),
       headerLogin: request.headers["tailscale-user-login"],
       clientIp,
       whois: whoisOut === null ? null : parseTailscaleWhois(whoisOut),

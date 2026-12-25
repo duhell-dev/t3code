@@ -2967,6 +2967,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           ]) {
             yield* git.execute({ operation: "delegate-base-test", cwd: workspaceRoot, args });
           }
+          const checkedBases: Array<string> = [];
           const commands: Array<OrchestrationV2ServerCommand> = [];
           const task = makeSubagent({
             id: taskId,
@@ -2991,6 +2992,21 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
               "release",
               "the child's workspace names only the parent's commit, so other repositories fall back to their default branch",
             );
+            yield* service.delegateTask(scope, {
+              task: "Start from main instead.",
+              baseRef: "main",
+              branch: "from-main",
+              startFromOrigin: false,
+              mode: "async",
+              clientRequestId: "worktree-named-base",
+            });
+            assert.deepInclude((commands[1] as { workspaceStrategy?: object }).workspaceStrategy, {
+              type: "worktree",
+              baseRef: "main",
+              branch: "from-main",
+              startFromOrigin: false,
+            });
+            assert.deepEqual(checkedBases, ["main"]);
           }).pipe(
             Effect.provide(
               layerOrchestratorMcp({
@@ -3039,6 +3055,11 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                   ThreadLaunchService.ThreadLaunchService.of({
                     ...real,
                     isNonGitProject: () => Effect.succeed(false),
+                    checkWorktreeBase: ({ workspaceStrategy }) =>
+                      Effect.sync(() => {
+                        if (workspaceStrategy.type === "worktree")
+                          checkedBases.push(workspaceStrategy.baseRef);
+                      }),
                     childWorktreeRepositories: () => Effect.undefined,
                   }),
               }),

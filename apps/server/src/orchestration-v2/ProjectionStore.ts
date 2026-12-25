@@ -26,7 +26,6 @@ import {
   idleCompactionOf,
   isProviderNativeSubagentThread,
   isQueuedProviderThreadPlaceholder,
-  silentIdleCompactionRunIds,
   OrchestrationV2AppThreadJson as OrchestrationV2AppThreadJsonSchema,
   OrchestrationV2DelegatedCompletionTaskDeliveryState as OrchestrationV2DelegatedCompletionTaskDeliveryStateSchema,
   OrchestrationV2Subagent as OrchestrationV2SubagentSchema,
@@ -186,6 +185,8 @@ import {
   type ThreadHistoryPrefix,
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
+import { makeProviderFailoverThreadIds } from "./providerFailoverThreads.ts";
+import { unreadMessageCount, unreadMessageCountColumn } from "./threadUnreadCount.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<ProjectionStoreApplyEventError>()(
@@ -1091,11 +1092,11 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
-  /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   /** duHell fork: threads a provider failover may act on (failed for an account cause, or moved by failover) since `since`. */
   readonly getProviderFailoverThreadIds: (
     since: DateTime.Utc,
   ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
+  /** Epoch ms of the next armed reset or snooze end after `now`, when a waiting thread becomes a candidate. */
   readonly getLimitRecoveryWakeAt: (
     now: DateTime.Utc,
   ) => Effect.Effect<number | null, ProjectionStoreV2Error>;
@@ -2581,8 +2582,7 @@ export function threadShellFromProjection(
       )[0] ?? null;
   // T3 Code's own idle compactions stay out of the shell unless they fail, so thread lists,
   // notifications and the relay keep presenting the user's last turn.
-  const silentRunIds = silentIdleCompactionRunIds(projection);
-  const runs = projection.runs.filter((run) => !silentRunIds.has(run.id));
+  const runs = projection.runs.filter((run) => !isSilentRunForShell(run, projection));
   const latestRun =
     usageLimitRunPresentedAsLatest(
       runs,
@@ -2833,6 +2833,21 @@ function activeProviderGoalForShell(
   return providerThreads.find((thread) => thread.id === activeProviderThreadId)?.goal ?? null;
 }
 
+function isSilentRunForShell(
+  run: OrchestrationV2ThreadProjection["runs"][number],
+  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems">,
+): boolean {
+  return (
+    run.status !== "failed" &&
+    projection.messages.some(
+      (message) => message.id === run.userMessageId && idleCompactionOf(message) !== undefined,
+    ) &&
+    !projection.turnItems.some(
+      (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
+    )
+  );
+}
+
 const BACKGROUND_WAKE_SOURCE_KINDS = new Set(["background_task", "command", "monitor"]);
 
 function isBackgroundWakeRunForShell(
@@ -2968,31 +2983,6 @@ function shellStatusFromStoredRunStatus(status: string | null): OrchestrationV2S
     default:
       return "failed";
   }
-}
-
-/**
- * Messages the user did not write since the later of their last visit and their own last message,
- * as the shell query counts them: writing in a thread reads everything before it.
- */
-function unreadMessageCount(
-  messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
-  lastVisitedAt: DateTime.Utc | null,
-  latestUserAuthoredMessageAt: DateTime.Utc | null,
-): number {
-  if (lastVisitedAt === null) return 0;
-  const readUntil =
-    latestUserAuthoredMessageAt !== null &&
-    DateTime.isGreaterThan(latestUserAuthoredMessageAt, lastVisitedAt)
-      ? latestUserAuthoredMessageAt
-      : lastVisitedAt;
-  return messages.filter(
-    (message) =>
-      DateTime.isGreaterThan(message.createdAt, readUntil) &&
-      (message.role === "assistant" ||
-        (message.role === "user" &&
-          message.createdBy !== "user" &&
-          idleCompactionOf(message) === undefined)),
-  ).length;
 }
 
 function shellFromState(input: {
@@ -7742,32 +7732,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
-    const getProviderFailoverThreadIds = Effect.fn("ProjectionStore.getProviderFailoverThreadIds")(
-      function* (since: DateTime.Utc) {
-        const sinceIso = DateTime.formatIso(since);
-        const rows = yield* sql<{ readonly thread_id: string }>`
-          SELECT t.thread_id FROM orchestration_v2_projection_threads t
-          WHERE t.deleted_at IS NULL
-            AND json_extract(t.payload_json, '$.archivedAt') IS NULL
-            AND t.thread_id IN (
-              SELECT failure.thread_id FROM orchestration_v2_projection_turn_items failure
-              WHERE failure.type = 'error' AND failure.status = 'failed'
-                AND julianday(failure.updated_at) >= julianday(${sinceIso})
-                AND (
-                  json_extract(failure.payload_json, '$.failure.class') = 'usage_limit'
-                  OR json_extract(failure.payload_json, '$.failure.code') IN ('authentication_failed', 'billing_error')
-                )
-              UNION
-              SELECT hop.thread_id FROM orchestration_v2_projection_runs hop
-              WHERE julianday(hop.requested_at) >= julianday(${sinceIso})
-                AND json_extract(hop.payload_json, '$.userMessageId') LIKE 'failover-continue:%'
-            )
-          ORDER BY t.thread_id
-        `;
-        return rows.map((row) => ThreadId.make(row.thread_id));
-      },
-      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
-    );
+    const providerFailoverThreadIds = makeProviderFailoverThreadIds(sql);
+    const getProviderFailoverThreadIds = (since: DateTime.Utc) =>
+      providerFailoverThreadIds(since).pipe(
+        Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+      );
 
     const getLimitRecoveryWakeAt = Effect.fn("ProjectionStore.getLimitRecoveryWakeAt")(
       function* (now: DateTime.Utc) {
@@ -13092,7 +13061,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )
       )`;
     };
-    // Mirrors silentIdleCompactionRunIds.
+    // Mirrors isSilentRunForShell.
     const isSilentShellRun = (alias: string) => {
       const run = sql.literal(alias);
       return sql`(
@@ -13412,33 +13381,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ) AS pending_link_request_payload_json,
               ${awarenessOnly ? sql`NULL` : latestUserMessageAt} AS latest_user_message_at,
               ${awarenessOnly ? linkReplyAt : latestUserAuthoredMessageAt} AS latest_user_authored_message_at,
-              ${
-                !awarenessOnly
-                  ? sql`(
-                SELECT COUNT(*)
-                FROM orchestration_v2_projection_messages message
-                WHERE message.thread_id = t.thread_id
-                  AND message.created_at > json_extract(t.payload_json, '$.lastVisitedAt')
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM orchestration_v2_projection_messages authored
-                    WHERE authored.thread_id = t.thread_id
-                      AND authored.role = 'user'
-                      AND json_extract(authored.payload_json, '$.createdBy') = 'user'
-                      AND NOT ${isIdleCompactionMessage("authored")}
-                      AND authored.updated_at >= message.created_at
-                  )
-                  AND (
-                    message.role = 'assistant'
-                    OR (
-                      message.role = 'user'
-                      AND json_extract(message.payload_json, '$.createdBy') IS NOT 'user'
-                      AND NOT ${isIdleCompactionMessage("message")}
-                    )
-                  )
-              ) AS unread_message_count`
-                  : sql`0 AS unread_message_count`
-              },
+              ${awarenessOnly ? sql`0 AS unread_message_count` : unreadMessageCountColumn(sql, isIdleCompactionMessage, latestUserAuthoredMessageAt)},
               EXISTS (
                 SELECT 1
                 FROM orchestration_v2_projection_plans plan

@@ -58,8 +58,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
-  /** Where an agent started this thread from, for a thread a linked environment started. */
-  activeThreadOrigin?: { readonly badge: string; readonly detail: string } | null | undefined;
+  activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   /** Where the thread came from: its parent, the thread it was forked from or that launched it. */
@@ -88,7 +87,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
-  activeThreadOrigin,
+  activeThreadLinkOrigin,
   isServerThread,
   activeProject,
   originTitle,
@@ -443,12 +442,21 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
-          {renamingTitle === null && activeThreadOrigin ? (
+          {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
               render={<Badge variant="info" size="sm" />}
-              label={activeThreadOrigin.detail}
+              label={
+                <>
+                  <T>
+                    Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
+                    environment.
+                  </T>
+                </>
+              }
             >
-              {activeThreadOrigin.badge}
+              <T>
+                From <Var>{activeThreadLinkOrigin}</Var>
+              </T>
             </SharedTooltipTrigger>
           ) : null}
         </WorkspaceBreadcrumbItem>
