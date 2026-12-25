@@ -1,12 +1,42 @@
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  LINKED_ENVIRONMENT_FILES,
+} from "@t3tools/provider-core/server/runtimeInstructions";
+
+const RUNTIME_INFO_END = "</runtime_info>";
+
+/** Upstream records its transcripts without the sentence this fork adds to the runtime info. */
+function withForkInstructions(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value.includes(LINKED_ENVIRONMENT_FILES)
+      ? value
+      : value.replaceAll(
+          `files viewer.${RUNTIME_INFO_END}`,
+          `files viewer.${LINKED_ENVIRONMENT_FILES}${RUNTIME_INFO_END}`,
+        );
+  }
+  if (Array.isArray(value)) return value.map(withForkInstructions);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, withForkInstructions(entry)]),
+  );
+}
 
 export function materializeReplayTranscriptRuntimeInstructions(
-  transcript: ProviderReplayTranscript,
+  recorded: ProviderReplayTranscript,
   runtime: { readonly driver: ProviderDriverKind; readonly model: string },
 ): ProviderReplayTranscript {
+  const transcript: ProviderReplayTranscript = {
+    ...recorded,
+    entries: recorded.entries.map((entry) =>
+      entry.type === "expect_outbound"
+        ? { ...entry, frame: withForkInstructions(entry.frame) }
+        : entry,
+    ),
+  };
   const harness =
     runtime.driver === "cursor"
       ? "Cursor"

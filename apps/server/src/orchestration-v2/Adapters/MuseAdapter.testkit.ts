@@ -22,7 +22,6 @@ import {
   type MuseSdkHostOptions,
 } from "@t3tools/provider-muse/testing";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { LINKED_ENVIRONMENT_FILES } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import type { OrchestratorV2ProviderReplayHarness } from "../../../testkit/ProviderReplayHarness.ts";
@@ -201,16 +200,6 @@ interface MuseReplayHost {
   open: boolean;
 }
 
-/** The transcripts are upstream recordings, without the sentence this fork adds. */
-function withoutForkInstructions(value: unknown): unknown {
-  if (typeof value === "string") return value.replaceAll(LINKED_ENVIRONMENT_FILES, "");
-  if (Array.isArray(value)) return value.map(withoutForkInstructions);
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, withoutForkInstructions(entry)]),
-  );
-}
-
 /** Adapter fibers can reorder stdin writes; hold matches within the turn until reached, and fail unmatched writes. */
 class MuseReplayController {
   private cursor = 0;
@@ -253,9 +242,8 @@ class MuseReplayController {
     return id;
   }
 
-  receive(host: MuseReplayHost, received: unknown): void {
+  receive(host: MuseReplayHost, actual: unknown): void {
     if (this.failure !== null) return;
-    const actual = withoutForkInstructions(received);
     const entries = this.transcript.entries;
     let possible = false;
     for (let index = this.cursor; index < entries.length && !possible; index += 1) {
