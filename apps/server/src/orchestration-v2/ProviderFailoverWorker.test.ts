@@ -148,6 +148,8 @@ const harness = Effect.fn("failoverHarness")(function* (
 
 const start = Effect.fn("startFailoverWorker")(function* (
   wrapDispatch: (dispatch: Dispatch) => Dispatch = (dispatch) => dispatch,
+  /** Gets the threads whose callers the worker itself told, not only released to look again. */
+  told: Array<ThreadId> = [],
 ) {
   const threads = yield* ThreadManagement.ThreadManagementService;
   let sweep: Effect.Effect<void> = Effect.void;
@@ -158,6 +160,8 @@ const start = Effect.fn("startFailoverWorker")(function* (
         Layer.succeed(ThreadManagement.ThreadManagementService, {
           ...threads,
           dispatch: wrapDispatch(threads.dispatch),
+          recoverDelegatedTask: (id) =>
+            Effect.tap(threads.recoverDelegatedTask(id), () => Effect.sync(() => told.push(id))),
         }),
       ),
       Layer.provide(
@@ -823,7 +827,12 @@ describe("ProviderFailoverWorker", () => {
       const { base, cwd, turns } = yield* harness();
       yield* Effect.gen(function* () {
         const { childId, heard } = yield* delegated(cwd);
-        const pass = yield* start();
+        const signals = yield* FailoverSignals.FailoverSignals;
+        // Someone who read the thread before the move must not take the run for the result.
+        const marks: Array<string | undefined> = [];
+        const pass = yield* start(
+          inBetween(() => Effect.sync(() => marks.push(signals.decision(turns[1]!.turn.runId)))),
+        );
         yield* pass;
         yield* (yield* dispatcher)({
           type: "thread.backup.request-switch",
@@ -843,12 +852,46 @@ describe("ProviderFailoverWorker", () => {
         yield* endTurn(turns[1]!, null);
         yield* pass;
         yield* Fiber.join(going);
+        assert.deepEqual(marks, ["moving"]);
         const moved = yield* heard;
         assert.deepEqual(moved.tasks, [["running", false]]);
         assert.deepEqual(moved.runs.at(-1), ["planB", "running"]);
         yield* endTurn(turns[2]!, null);
         const { tasks, results } = yield* heard;
         assert.deepEqual([tasks, results], [[["completed", true]], 1]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { ended: "asked to move", failure: null },
+    { ended: "hit its limit", failure: limitReached },
+  ])("a task that $ended is no result before the worker looks, unless cancelled", ({ failure }) =>
+    Effect.gen(function* () {
+      const { base, cwd, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const { childId, taskId, heard } = yield* delegated(cwd);
+        if (failure === null) {
+          yield* (yield* dispatcher)({
+            type: "thread.backup.request-switch",
+            commandId: CommandId.make("command:task-asks"),
+            threadId: childId,
+            runId: turns[1]!.turn.runId,
+          });
+        }
+        yield* endTurn(turns[1]!, failure);
+        assert.deepEqual((yield* heard).tasks, [["running", false]]);
+        yield* (yield* Orchestrator.OrchestratorV2).cancelDelegatedTask({
+          parentThreadId: threadId,
+          taskId,
+          command: {
+            type: "thread.stop",
+            commandId: CommandId.make("command:cancel"),
+            threadId: childId,
+          },
+          stopDescendants: () => Effect.void,
+        });
+        assert.notEqual((yield* heard).tasks[0]![0], "running");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
@@ -887,8 +930,9 @@ describe("ProviderFailoverWorker", () => {
     Effect.gen(function* () {
       const { base, cwd, accounts, turns } = yield* harness();
       yield* Effect.gen(function* () {
-        const { heard } = yield* delegated(cwd);
-        const pass = yield* start();
+        const { childId, heard } = yield* delegated(cwd);
+        const told: Array<ThreadId> = [];
+        const pass = yield* start(undefined, told);
         yield* pass;
         for (const id of [planB, planC, keyD]) {
           accounts.set(id, { auth: { status: "unauthenticated" } });
@@ -904,6 +948,7 @@ describe("ProviderFailoverWorker", () => {
           threadId,
         );
         assert.equal(subagents[0]!.status, "failed");
+        assert.include(told, childId);
         assert.deepEqual((yield* heard).tasks, [["failed", true]]);
         // Its caller may have started a replacement by now.
         accounts.clear();
@@ -918,6 +963,9 @@ describe("ProviderFailoverWorker", () => {
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
       yield* Effect.gen(function* () {
+        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+          providerFailoverAllowPaid: true,
+        });
         for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
         yield* seedLimitedThread(cwd, null);
         const pass = yield* start();
@@ -934,7 +982,7 @@ describe("ProviderFailoverWorker", () => {
         yield* switchTo(dispatch, planA);
         yield* setBackup(dispatch, keyD);
         yield* pass;
-        assert.equal((yield* readThread).backup, "keyD");
+        assert.equal((yield* readThread).account, "keyD");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
