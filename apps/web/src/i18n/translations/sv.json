@@ -4386,6 +4386,9 @@
   "5c40f1cc9782862d": "Klicka för att visa kontot",
   "e8077c880effb48e": "Klicka för att dölja kontot",
   "6df4c22a9ae17336": "Hantera användning",
+  "e0f95fb37a768907": "Meddelanden som visas",
+  "ebbea240655f729d": "Allt",
+  "a7fe4474e9317c52": "Mina och bilder",
   "afdcf9a76edcdcff": [["additions"], " tillägg, ", ["deletions"], " borttagningar"],
   "4c363d865e9f082e": "Välj ett projekt",
   "348af08b0abfeedd": "Lägg till ett projekt",
@@ -4591,6 +4594,17 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
   "be8f34b3eb795bd9": "Kunde inte läsa in arbetet. Klicka för att försöka igen.",
   "af6bc7ae73374c91": "Läser in arbetshistorik",
+  "ee26d9cbfc378e79": "Steg däremellan",
+  "533de757cb2130d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " meddelande däremellan"],
+        "other": [["count"], " meddelanden däremellan"]
+      }
+    ]
+  ],
   "015a485547489ae6": "Inga meddelanden än",
   "70267e0b78c1df51": "Skicka ett meddelande för att starta konversationen.",
   "34cd7ecdba15034c": "Kontexten komprimerades",
@@ -5058,6 +5072,7 @@
   "7ac4455553fe632a": "Fortsätt",
   "dbdefddd97dbdbac": "Flytta tråd",
   "2eb5dc55455e0d27": "(tomt svar)",
+  "8dfb60ab52a11142": "Bild utan text",
   "afe99176d9110617": "Forka från det här svaret",
   "11fc20f20336b19a": "Svara på det här svaret",
   "f6958f38dc87c712": "Forka från det här svaret",
@@ -12730,7 +12745,6 @@
   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
   "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
-  "28b707fcad74765c": "Scrolla till mitt senaste meddelande",
   "ff4374c12d770c48": ["Per ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["På ", ["machine"], ", inte ansluten här: ", ["path"]],

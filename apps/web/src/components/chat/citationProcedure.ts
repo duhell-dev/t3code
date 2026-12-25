@@ -68,6 +68,8 @@ export async function loadCitedHistory(input: {
   readonly signal: AbortSignal;
   readonly readThread: () => Promise<CitedThreadSnapshot | null>;
   readonly loadThrough: () => Promise<HistoryPageResult>;
+  /** A jump may name a message of either side; a quote only agent text. */
+  readonly wholeMessage?: boolean;
 }): Promise<CitedHistoryOutcome> {
   let attempts = 0;
   let folds = Number.POSITIVE_INFINITY;
@@ -75,7 +77,8 @@ export async function loadCitedHistory(input: {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
-    if (thread.message === "assistant") return { _tag: "found" };
+    if (thread.message === "assistant" || (input.wholeMessage && thread.message === "other"))
+      return { _tag: "found" };
     if (thread.message === "other") {
       return {
         _tag: "failed",
@@ -104,6 +107,7 @@ export function resolveCitationPhase(input: {
   readonly messageId: string;
   readonly entries: ReadonlyArray<TimelineEntry>;
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
+  readonly wholeMessage?: boolean;
 }): CitationPhase {
   if (input.history._tag === "failed") return { _tag: "failed" };
   const source = input.entries.find(
@@ -116,7 +120,8 @@ export function resolveCitationPhase(input: {
   );
   // The history store can hold the message a render before the entries do.
   if (!source) return { _tag: "loading" };
-  if (source.kind === "message" && source.message.role !== "assistant") return { _tag: "failed" };
+  if (source.kind === "message" && source.message.role !== "assistant" && !input.wholeMessage)
+    return { _tag: "failed" };
   const row = input.rows.find(
     (candidate) =>
       (candidate.kind === "message" && candidate.message.id === input.messageId) ||
@@ -144,6 +149,7 @@ export function citedThreadSnapshot(input: {
   readonly status: ThreadDetail<"statusAtom">;
   readonly error: ThreadDetail<"errorAtom">;
   readonly messageId: string;
+  readonly wholeMessage?: boolean;
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
@@ -165,6 +171,9 @@ export function citedThreadSnapshot(input: {
         (sentMessageFromToolItem(item) !== undefined ||
           htmlRenderFromToolItem(item) !== undefined)),
   )?.item;
+  // Only a connected thread can load what its cached copy lacks.
+  if (input.wholeMessage && item === undefined && !["live", "deleted"].includes(input.status))
+    return null;
   const deferredTurnFolds = input.thread.projection.visibleTurnItems.filter(
     (row) => row.item.deferredWork?.deferredTurn === true,
   ).length;
@@ -184,6 +193,7 @@ interface CitedHistoryKey {
   readonly environmentId: AssistantCitationRequest["citation"]["environmentId"];
   readonly threadId: AssistantCitationRequest["citation"]["threadId"];
   readonly messageId: AssistantCitationRequest["citation"]["messageId"];
+  readonly wholeMessage: boolean;
 }
 
 function waitForSettledThread(
@@ -218,7 +228,7 @@ function waitForSettledThread(
  * Plain-object keys compare structurally, so one activation is one procedure.
  */
 const citedHistoryAtom = Atom.family(
-  ({ key, environmentId, threadId, messageId }: CitedHistoryKey) => {
+  ({ key, environmentId, threadId, messageId, wholeMessage }: CitedHistoryKey) => {
     const ref = { environmentId, threadId };
     const threadAtom = environmentThreadDetails.quietThreadAtom(ref);
     const historyAtom = environmentThreadDetails.historyAtom(ref);
@@ -231,6 +241,7 @@ const citedHistoryAtom = Atom.family(
         status: get(statusAtom),
         error: get(errorAtom),
         messageId,
+        wholeMessage,
       }),
     );
     return Atom.make((get): CitedHistory => {
@@ -238,6 +249,7 @@ const citedHistoryAtom = Atom.family(
       get.addFinalizer(() => controller.abort());
       void loadCitedHistory({
         signal: controller.signal,
+        wholeMessage,
         readThread: () => waitForSettledThread(get.registry, settledThreadAtom, controller.signal),
         loadThrough: async () => {
           const result = await runAtomCommand(
@@ -252,7 +264,8 @@ const citedHistoryAtom = Atom.family(
         },
       }).then(async (outcome) => {
         if (outcome._tag === "aborted") return;
-        if (outcome._tag === "failed") {
+        // A link to a message that is gone opens the thread as usual.
+        if (outcome._tag === "failed" && !wholeMessage) {
           const m = await getMessages();
           if (controller.signal.aborted) return;
           toastManager.add({
@@ -279,6 +292,7 @@ export function useCitedHistory(request: AssistantCitationRequest | null): Cited
           environmentId: request.citation.environmentId,
           threadId: request.citation.threadId,
           messageId: request.citation.messageId,
+          wholeMessage: request.wholeMessage === true,
         }),
   );
 }

@@ -4798,6 +4798,9 @@
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
+  "e0f95fb37a768907": "Angezeigte Nachrichten",
+  "ebbea240655f729d": "Alles",
+  "a7fe4474e9317c52": "Meine und Bilder",
   "afdcf9a76edcdcff": [["additions"], " Hinzufügungen, ", ["deletions"], " Löschungen"],
   "4c363d865e9f082e": "Projekt wählen",
   "348af08b0abfeedd": "Projekt hinzufügen",
@@ -5003,6 +5006,17 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " Tokens"],
   "be8f34b3eb795bd9": "Arbeit konnte nicht geladen werden. Klicke zum Wiederholen.",
   "af6bc7ae73374c91": "Arbeitsverlauf wird geladen",
+  "ee26d9cbfc378e79": "Schritte dazwischen",
+  "533de757cb2130d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Nachricht dazwischen"],
+        "other": [["count"], " Nachrichten dazwischen"]
+      }
+    ]
+  ],
   "015a485547489ae6": "Noch keine Nachrichten",
   "70267e0b78c1df51": "Sende eine Nachricht, um die Unterhaltung zu beginnen.",
   "34cd7ecdba15034c": "Kontext komprimiert",
@@ -5480,6 +5494,7 @@
   "7ac4455553fe632a": "Weiter",
   "dbdefddd97dbdbac": "Thread verschieben",
   "2eb5dc55455e0d27": "(leere Antwort)",
+  "8dfb60ab52a11142": "Bild ohne Text",
   "afe99176d9110617": "Ab dieser Antwort forken",
   "11fc20f20336b19a": "Auf diese Antwort antworten",
   "f6958f38dc87c712": "Ab dieser Antwort forken",
@@ -13244,7 +13259,6 @@
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
   "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
-  "28b707fcad74765c": "Zu meiner letzten Nachricht scrollen",
   "ff4374c12d770c48": ["Stand ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Auf ", ["machine"], ", hier nicht verbunden: ", ["path"]],

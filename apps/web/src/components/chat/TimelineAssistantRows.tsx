@@ -29,6 +29,9 @@ import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
+import { embeddedMedia } from "@t3tools/shared/conversationHighlights";
+import { firstProseLine } from "./conversationFilter.logic";
+import { WorkDisclosure } from "./TimelineWorkGroupRows";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
@@ -135,6 +138,43 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
         ) : null}
       </div>
     </>
+  );
+}
+
+/** A reply to someone else, cut to its first line and what it shows. */
+export function ShortenedReplyTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const open = row.shortened === "open";
+  const { text } = row.message;
+  const media = embeddedMedia(text);
+  const line = firstProseLine(text, media);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <WorkDisclosure
+        expanded={open}
+        onToggle={() => ctx.onToggleFiltered(row.id)}
+        agents={undefined}
+        label={<span className="line-clamp-1 text-start">{line || gt`Image without text`}</span>}
+      />
+      {open ? (
+        <AssistantTimelineRow row={row} />
+      ) : media.length === 0 ? null : (
+        <div className="min-w-0 px-1">
+          <ChatMarkdown
+            text={media.join("\n\n")}
+            cwd={ctx.markdownCwd}
+            threadRef={ctx.threadRef ?? undefined}
+            onImageExpand={ctx.onImageExpand}
+            mediaSizes={row.message.mediaSizes}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

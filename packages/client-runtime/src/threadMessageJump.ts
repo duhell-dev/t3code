@@ -13,11 +13,12 @@ import {
 // the feed is there or the message cannot be found. A request whose thread
 // never showed lapses, so a later plain open does not jump, as on web.
 const PENDING_JUMP_MS = 30_000;
-let pending: {
+interface ThreadMessageJump {
   readonly threadKey: string;
   readonly messageId: MessageId;
   readonly at: number;
-} | null = null;
+}
+let pending: ThreadMessageJump | null = null;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -29,11 +30,16 @@ export function requestThreadMessageJump(threadKey: string, messageId: MessageId
   notify();
 }
 
-/** The message this thread should open at, if a palette pick asked for one. */
-export function pendingThreadMessageJump(threadKey: string): MessageId | null {
+/** The request itself, a new object for each pick, so a repeated one jumps again. */
+export function pendingThreadMessageJumpRequest(threadKey: string): ThreadMessageJump | null {
   return pending?.threadKey === threadKey && Date.now() - pending.at < PENDING_JUMP_MS
-    ? pending.messageId
+    ? pending
     : null;
+}
+
+/** The message this thread should open at, if a palette pick or a link asked for one. */
+export function pendingThreadMessageJump(threadKey: string): MessageId | null {
+  return pendingThreadMessageJumpRequest(threadKey)?.messageId ?? null;
 }
 
 export function finishThreadMessageJump(threadKey: string): void {

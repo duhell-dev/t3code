@@ -624,6 +624,20 @@ export function useEnvironmentSupportsReviewFileGroups(environmentId: Environmen
   );
 }
 
+const environmentSupportsThreadHighlightsAtomFamily = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) => get(serverEnvironment.configValueAtom(environmentId))?.threadHighlights === true,
+  ).pipe(Atom.withLabel(`web-env-supports-thread-highlights:${environmentId}`)),
+);
+
+export function useEnvironmentSupportsThreadHighlights(environmentId: EnvironmentId | null) {
+  return useAtomValue(
+    environmentId === null
+      ? FALSE_BOOLEAN_ATOM
+      : environmentSupportsThreadHighlightsAtomFamily(environmentId),
+  );
+}
+
 /** Whether the environment's Labs → Thread groups setting is on. */
 export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
   return (

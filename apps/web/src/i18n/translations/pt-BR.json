@@ -4592,6 +4592,9 @@
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
   "6df4c22a9ae17336": "Gerenciar uso",
+  "e0f95fb37a768907": "Mensagens exibidas",
+  "ebbea240655f729d": "Tudo",
+  "a7fe4474e9317c52": "Minhas e imagens",
   "afdcf9a76edcdcff": [["additions"], " adições, ", ["deletions"], " remoções"],
   "4c363d865e9f082e": "Escolha um projeto",
   "348af08b0abfeedd": "Adicione um projeto",
@@ -4797,6 +4800,18 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
   "be8f34b3eb795bd9": "Não foi possível carregar o trabalho. Clique para tentar novamente.",
   "af6bc7ae73374c91": "Carregando o histórico de trabalho",
+  "ee26d9cbfc378e79": "Etapas intermediárias",
+  "533de757cb2130d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mensagem no meio"],
+        "many": [["count"], " mensagens no meio"],
+        "other": [["count"], " mensagens no meio"]
+      }
+    ]
+  ],
   "015a485547489ae6": "Nenhuma mensagem ainda",
   "70267e0b78c1df51": "Envie uma mensagem para iniciar a conversa.",
   "34cd7ecdba15034c": "Contexto compactado",
@@ -5264,6 +5279,7 @@
   "7ac4455553fe632a": "Continuar",
   "dbdefddd97dbdbac": "Mover thread",
   "2eb5dc55455e0d27": "(resposta vazia)",
+  "8dfb60ab52a11142": "Imagem sem texto",
   "afe99176d9110617": "Criar fork a partir desta resposta",
   "11fc20f20336b19a": "Responder a esta resposta",
   "f6958f38dc87c712": "Criar fork a partir desta resposta",
@@ -12950,7 +12966,6 @@
   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
   "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
-  "28b707fcad74765c": "Rolar até minha última mensagem",
   "ff4374c12d770c48": ["Às ", ["time"]],
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["Em ", ["machine"], ", não conectado aqui: ", ["path"]],

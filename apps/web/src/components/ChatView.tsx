@@ -17,7 +17,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
-import { ScrollToOwnLastMessageButton, useOwnLastMessageJump } from "./chat/OwnLastMessageJump";
+import { useThreadMessageJumpRequest } from "./chat/useThreadMessageJumpRequest";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import {
@@ -871,13 +871,13 @@ export default function ChatView(props: ChatViewProps) {
   const citationActivation = poppedOut
     ? (popoutCitation?.activation ?? "")
     : (routeCitationKey ?? routeCitationHref ?? "");
-  const citationRequest = (
-    locationCitation &&
+  const messageJump = useThreadMessageJumpRequest(routeThreadRef);
+  const citationRequest = (messageJump ??
+    (locationCitation &&
     locationCitation.environmentId === environmentId &&
     locationCitation.threadId === threadId
       ? { citation: locationCitation, key: citationActivation }
-      : null
-  ) as AssistantCitationRequest | null;
+      : null)) as AssistantCitationRequest | null;
   useSideChatCitationReveal(
     embedded || poppedOut ? null : routeThreadRef,
     locationCitation,
@@ -3428,12 +3428,6 @@ export default function ChatView(props: ChatViewProps) {
     : EMPTY_PROVIDER_SKILLS;
   const threadFindEnabled = isServerThread && serverConfig?.threadFind === true;
   const isThreadFindActive = useThreadFindOpen(activeThreadRef, threadFindEnabled);
-  const ownLastMessageJump = useOwnLastMessageJump({
-    legendListRef,
-    enabled: !showScrollToBottom && !isThreadFindActive,
-    bottomInset: scrollToEndClearance,
-    attachTimelineViewport,
-  });
   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
     if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
       openThreadFind(activeThreadKey);
@@ -4476,7 +4470,7 @@ export default function ChatView(props: ChatViewProps) {
                   contentInsetEndAdjustment={composerTimelineInset}
                   liveFollowEnabled={timelineLiveFollowEnabled}
                   onIsAtEndChange={onIsAtEndChangeStable}
-                  onViewportAttach={ownLastMessageJump.attachViewport}
+                  onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
                   hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
                   emptyPlaceholderInset={composerReservedHeight}
@@ -4492,12 +4486,6 @@ export default function ChatView(props: ChatViewProps) {
                   bottom={scrollToEndClearance + 4}
                   summary={scrollToEndSummary}
                   onScrollToEnd={() => scrollToEnd(true)}
-                />
-              )}
-              {ownLastMessageJump.shown && (
-                <ScrollToOwnLastMessageButton
-                  bottom={scrollToEndClearance + 4}
-                  onJump={ownLastMessageJump.jump}
                 />
               )}
             </div>
@@ -4654,10 +4642,7 @@ export default function ChatView(props: ChatViewProps) {
                                                 : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                                scrollToEndShown={
-                                  (showScrollToBottom || ownLastMessageJump.shown) &&
-                                  !isThreadFindActive
-                                }
+                                scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS

@@ -56,6 +56,8 @@ export interface TimelineRowSharedState {
   onCiteAssistantText: ((citation: AssistantCitation) => boolean) | undefined;
   onAskAssistantTextInSideChat: ((citation: AssistantCitation) => boolean) | undefined;
   citationRequest: AssistantCitationTarget | null;
+  /** Opens or closes a row the conversation filter left out or shortened. */
+  onToggleFiltered: (rowId: string) => void;
   /** Absent hides "Reply", as in the guest view. */
   onReplyToResponse: ((response: ResponseContextRecord) => boolean) | undefined;
   listRef: React.RefObject<LegendListRef | null>;
