@@ -1,5 +1,5 @@
 import type { ConversationHighlights } from "@t3tools/client-runtime/state/conversation-highlights";
-import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -68,6 +68,24 @@ describe("filterTimelineRows", () => {
       "failure",
       "between:picture=1",
     ]);
+  });
+
+  it("keeps the notice that no account is left, and folds a switch that went through", () => {
+    const notice = (signal: string) =>
+      event(signal, {
+        id: TurnItemId.make(`item:signal:${signal}`),
+        type: "system_notice",
+        runId: latestRunId,
+      });
+    const noticeRows = [message("own", "user"), notice("provider-failover-stop")];
+    const shown = (list: ReadonlyArray<MessagesTimelineRow>) =>
+      filterTimelineRows({ rows: list, highlights, opened: new Set(), latestRunId }).rows.map(
+        (row) => row.id,
+      );
+    expect(shown(noticeRows)).toContain("provider-failover-stop");
+    expect(shown([message("own", "user"), notice("provider-failover")])).not.toContain(
+      "provider-failover",
+    );
   });
 
   it("opens one place in place", () => {

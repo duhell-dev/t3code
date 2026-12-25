@@ -3,6 +3,7 @@ import type {
   HighlightInterval,
   HighlightStretchLoad,
 } from "@t3tools/client-runtime/state/conversation-highlights";
+import { failoverNoticeSignal } from "@t3tools/client-runtime/providerSwitch";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
@@ -22,6 +23,8 @@ export interface FilteredTimeline {
 }
 
 const OPEN_REQUEST_STATUSES = new Set(["pending", "running", "waiting"]);
+/** The thread stands still after these, until an account works again or a person steps in. */
+const STANDSTILL_SIGNALS = new Set(["provider-failover-stop", "provider-failover-failed"]);
 const NO_INTERVAL: HighlightInterval = { messages: 0, steps: false, unloaded: [] };
 
 export const highlightStretchKey = (load: HighlightStretchLoad): string =>
@@ -33,7 +36,8 @@ export const highlightStretchKey = (load: HighlightStretchLoad): string =>
 
 function needsReader(item: OrchestrationV2TurnItem | undefined, latestRunId: RunId | null) {
   if (item === undefined) return false;
-  if (item.type === "error") return item.runId !== null && item.runId === latestRunId;
+  if (item.type === "error" || STANDSTILL_SIGNALS.has(failoverNoticeSignal(item) ?? ""))
+    return item.runId !== null && item.runId === latestRunId;
   return item.type.endsWith("_request") && item.type !== "run_interrupt_request"
     ? OPEN_REQUEST_STATUSES.has(item.status)
     : false;
