@@ -5152,8 +5152,6 @@
   "e21de5544877528d": [["size"], " · Use ", ["shortcut"], " to keep a large paste inline."],
   "019717b4c58809c6": ["'", ["name"], "' is too large to attach, even after compression."],
   "0fcedfe017ea763a": [["names"], " could not be restored: the composer is at its ", ["limit"], "-attachment limit."],
-  "d9f5bf8eeef91a04": ["Remove ", ["name"], " from the message?\nIt is referenced in your text; removing it also removes every reference."],
-  "4d88bf4222a02fd6": "Remove this image from the message?\nIt is referenced in your text; removing it also removes every reference.",
   "7761fa9716fb211b": "Pasted text is too large for this message",
   "9b670a4e1fb62e4a": "Remove some text or an attachment, then paste again.",
   "76818662686601b1": "Pasted text is too large to attach",
@@ -8947,7 +8945,6 @@
   "3dc5298b137a9434": ["Signed in as", " ", { "t": "RedactedSensitiveText", "i": 1 }],
   "f507d41f66760d83": "Provider default",
   "366e370da9d8b04c": "Open browser",
-  "50c877d9fa8db3ec": "Copy sign-in link",
   "663df6ba60de573b": "Open docs",
   "78a1a02732fc74e8": "Sign out",
   "cc3ba9e67fbfaf2b": ["Enter code", " ", { "t": "code", "i": 1, "c": { "i": 2, "v": "v" } }, " ", "in your browser."],
@@ -12532,5 +12529,13 @@
   "66d2cde73169a5e9": "Only on this machine, no remote",
   "83a4fc1cfa80cafa": ["On ", ["host"]],
   "1201441dc17923e7": ["Repository ", ["name"], ": ", ["description"]],
-  "7e9756c206a36d27": "Local only"
+  "7e9756c206a36d27": "Local only",
+  "485513f4125ce404": "Save your sign-in",
+  "7ce2be46cd87362b": "Choose how to save your sign-in below.",
+  "59984eb7e6bf5d9e": "Save without encryption",
+  "e04df0aa4c7bceef": "Don't save",
+  "41379495b4ddb3c5": ["This also signs out Copilot in the terminal and every other GitHub Copilot provider that uses this login on ", ["environment"], "."],
+  "e5b98b9e13862f12": [["provider"], " found no system keychain on ", ["environment"], ". It can save your sign-in in a file there without encryption. Anyone who can read your files could use it."],
+  "b0147a5f9ad9ba7e": ["Cached: ", ["tokens"]],
+  "b2a0a04b4f8b6bcc": ["Compacts at ", ["tokens"]]
 }
