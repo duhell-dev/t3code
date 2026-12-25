@@ -10,7 +10,6 @@ import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
-import { isOwnUserMessage } from "@t3tools/client-runtime/own-user-message";
 import { readAloudController } from "../read-aloud/playback";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
@@ -187,7 +186,6 @@ import {
   type SetStateAction,
 } from "react";
 import {
-  Alert,
   Image,
   ScrollView,
   Platform,
@@ -4204,13 +4202,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const presentation = resolveMarkdownLinkPresentation(href);
     if (presentation.kind === "file") {
       const path = resolveFileLinkPath(props.workspaceRoot, presentation.path, readHomeDirectory());
-      if (path === null) {
-        Alert.alert(
-          gt`File unavailable`,
-          gt`This thread has no project folder to resolve ${{ path: presentation.path }}. Ask for an absolute path.`,
-        );
-        return;
-      }
+      if (path === null) return;
       void findFileLinkTarget(presentation.path, path, request.signal, reply).then((target) => {
         if (request.signal.aborted) return;
         void Haptics.selectionAsync();
@@ -4678,9 +4670,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   if (openAnchorMessageId === undefined && props.feed.length > 0) {
     const lastUserMessage =
       props.openAtLastUserMessage && !props.jumpToMessageId
-        ? props.feed.findLast(
-            (entry) => entry.type === "message" && isOwnUserMessage(entry.message),
-          )
+        ? props.feed.findLast((entry) => entry.type === "message" && entry.message.role === "user")
         : undefined;
     setOpenAnchorMessageId(lastUserMessage?.type === "message" ? lastUserMessage.message.id : null);
   }

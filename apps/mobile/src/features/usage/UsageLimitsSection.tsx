@@ -20,12 +20,7 @@ import {
   usageLimitDisplayPercent,
   resetCountdown,
 } from "@t3tools/shared/usageLimits";
-import {
-  formatDuration,
-  limitsAsOf,
-  limitsNotice,
-  resetCreditChoices,
-} from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, use, useContext, useRef, useState } from "react";
 import * as Atom from "effect/reactivity/Atom";
@@ -187,17 +182,6 @@ function AccountInstanceLabel({ value }: { readonly value: string }) {
   );
 }
 
-/** The reading's time of day, with its date when it is from another day. */
-export function formatLimitsReadTime(isoDate: string, now: number): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) return "";
-  const sameDay = date.toDateString() === new Date(now).toDateString();
-  return date.toLocaleString(
-    undefined,
-    sameDay ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" },
-  );
-}
-
 export function AccountLimits(props: {
   readonly driver: Driver;
   readonly accentColor?: string | undefined;
@@ -217,9 +201,6 @@ export function AccountLimits(props: {
   const m = useMessages();
   if (!limits) return null;
   const notice = limitsNotice(limits, m);
-  const asOf = notice
-    ? null
-    : limitsAsOf(limits, now, (isoDate) => formatLimitsReadTime(isoDate, now), m);
   const externalUsage = limits.externalUsage;
   const padding = dense ? "px-4 py-3" : "p-4";
   return (
@@ -250,7 +231,6 @@ export function AccountLimits(props: {
           {limits.windows.map((window) => (
             <WindowRow key={window.id} window={window} color={color} now={now} />
           ))}
-          {asOf ? <Text className="text-sm text-foreground-muted">{asOf}</Text> : null}
         </View>
       )}
       {externalUsage ? (

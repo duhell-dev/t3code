@@ -37,7 +37,7 @@ import {
   deriveProviderSubagentStatus,
   deriveProviderExtensionStatuses,
   deriveResumableRunId,
-  deriveShellLatestRun,
+  deriveLatestThreadRun,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveThreadStructureRuntime,
@@ -171,7 +171,7 @@ const EMPTY_THREAD_SEQUENCE_ATOM = Atom.make(0);
 const selectRuntime = (structure: ThreadStructure | null) =>
   structure === null ? null : deriveThreadStructureRuntime(structure);
 const selectLatestRun = (structure: ThreadStructure | null) =>
-  structure === null ? null : deriveShellLatestRun(structure);
+  structure === null ? null : deriveLatestThreadRun(structure);
 const selectRunlessWorkStartedAt = (structure: ThreadStructure | null) =>
   structure === null ? null : deriveRunlessWorkStartedAt(structure);
 const selectProviderSubagentStatus = (structure: ThreadStructure | null) =>
