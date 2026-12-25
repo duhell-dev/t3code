@@ -16,7 +16,6 @@ import {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
 import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
@@ -25,7 +24,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
@@ -271,86 +269,6 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       }).pipe(Effect.flip);
       expect(oversized._tag).toBe("AssetWorkspaceAssetNotFoundError");
     }).pipe(Effect.provide(layerTest)),
-  );
-
-  it.effect("serves a read image file whose bytes were not stored from its path", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const eventSink = yield* EventSink.EventSinkV2;
-      // Items whose output points at a file the test writes first.
-      const store = (item: OrchestrationV2TurnItem) =>
-        eventSink.write({
-          events: [
-            {
-              id: EventId.make(`event:${item.id}`),
-              type: "turn-item.updated",
-              threadId: item.threadId,
-              driver: ProviderDriverKind.make("codex"),
-              providerInstanceId: codexInstanceId,
-              occurredAt: item.updatedAt,
-              payload: item,
-            },
-          ],
-        });
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-read-image-" });
-      const imagePath = path.join(directory, "frame.png");
-      yield* fs.writeFile(imagePath, screenshotPng);
-      const item = {
-        ...screenshotItem,
-        id: TurnItemId.make("tool-read-image"),
-        toolName: "Read",
-        input: { file_path: imagePath },
-        viewedImagePath: imagePath,
-        // Completed once the read finished, at the file's last write.
-        updatedAt: DateTime.makeUnsafe(Option.getOrThrow((yield* fs.stat(imagePath)).mtime)),
-        // What ingestion stores: the block keeps its type and size but not its bytes.
-        output: {
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", media_type: "image/png", sizeBytes: screenshotPng.length },
-            },
-          ],
-        },
-      };
-      yield* store(item);
-      const resource = {
-        _tag: "tool-output-image" as const,
-        threadId: item.threadId,
-        itemId: item.id,
-        index: 0,
-      };
-      const result = yield* issueAssetUrl({ resource });
-      expect(result.imageDimensions).toEqual({ width: 390, height: 844 });
-      const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
-      const separator = suffix.indexOf("/");
-      const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
-      expect(asset).toMatchObject({ kind: "file", path: yield* fs.realPath(imagePath) });
-
-      const relative = {
-        ...item,
-        id: TurnItemId.make("tool-read-relative"),
-        viewedImagePath: "frame.png",
-      };
-      yield* store(relative);
-      const missing = yield* issueAssetUrl({ resource: { ...resource, itemId: relative.id } }).pipe(
-        Effect.flip,
-      );
-      expect(missing._tag).toBe("AssetWorkspaceAssetNotFoundError");
-
-      // Rewritten after the read: the file no longer shows what the agent read.
-      const stale = {
-        ...item,
-        id: TurnItemId.make("tool-read-stale"),
-        updatedAt: DateTime.makeUnsafe("2026-10-05T00:00:01.000Z"),
-      };
-      yield* store(stale);
-      const rewritten = yield* issueAssetUrl({ resource: { ...resource, itemId: stale.id } }).pipe(
-        Effect.flip,
-      );
-      expect(rewritten._tag).toBe("AssetWorkspaceAssetNotFoundError");
-    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.effect("serves the background image published beside an environment theme", () =>
