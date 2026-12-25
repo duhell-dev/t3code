@@ -1149,6 +1149,7 @@ it.effect(
                   commandId: CommandId.make(`command:person:${id}`),
                   threadId: managed,
                   providerInstanceId: ProviderInstanceId.make(id),
+                  chosen: true,
                 })
                 .pipe(Effect.orDie);
             return {

@@ -50,9 +50,10 @@ import {
   accountProblem,
   backupProblem,
   goesOnByItself,
-  isPlan,
   opensAtMs,
+  listedPlans,
   pickBackup,
+  standingBackup,
   type AccountsInput,
   type BackupThread,
 } from "./ThreadBackup.ts";
@@ -107,8 +108,11 @@ const make = Effect.gen(function* () {
   const givenUp = new Set<ThreadId>();
   /** Threads whose agent asked to move; their completed runs are looked at. */
   const requested = new Set<ThreadId>();
-  /** Threads known to have a backup, threads to give one to, and those no account is left for. */
-  const covered = new Set<ThreadId>();
+  /**
+   * Threads known to have a backup, threads to give one to, and those no account is left for.
+   * `covered` holds the backup the server gave, or null for one somebody chose.
+   */
+  const covered = new Map<ThreadId, ProviderInstanceId | null>();
   const uncovered = new Set<ThreadId>();
   const unlucky = new Set<ThreadId>();
   /** Threads whose caller got a result or cancelled while they waited. */
@@ -124,12 +128,11 @@ const make = Effect.gen(function* () {
   const accounts = Effect.gen(function* () {
     const providers = yield* providerRegistry.getProviders;
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    signals.setPlans(
-      new Set(providers.map((p) => p.instanceId).filter((id) => isPlan({ providers }, id))),
-    );
+    const current = yield* settings.getSettings;
+    signals.setListedPlans(new Set(listedPlans({ providers, settings: current })));
     return {
       providers,
-      settings: yield* settings.getSettings,
+      settings: current,
       exhaustion: (instanceId, model) => refusals.standing(providers, nowMs, instanceId, model),
       nowMs,
     } satisfies AccountsInput;
@@ -147,7 +150,10 @@ const make = Effect.gen(function* () {
         covered.delete(threadId);
         uncovered.add(threadId);
       } else {
-        covered.add(threadId);
+        covered.set(
+          threadId,
+          thread.backupChosen === true ? null : thread.backupProviderInstanceId,
+        );
         uncovered.delete(threadId);
       }
     }
@@ -181,41 +187,52 @@ const make = Effect.gen(function* () {
     return dirty.has(threadId) || uncovered.has(threadId) || callerDone.size > 0;
   };
 
+  /** Looks again at every backup the server gave that is no plan on the list. */
+  const judgeGiven = (input: AccountsInput) => {
+    const plans = new Set(listedPlans(input));
+    for (const [threadId, backup] of covered) {
+      if (backup !== null && !plans.has(backup)) uncovered.add(threadId);
+    }
+  };
+
   const cover = Effect.fn("ProviderFailoverWorker.cover")(function* (
     input: AccountsInput,
     threadId: ThreadId,
   ) {
     const thread = yield* projections.getThread(threadId);
     const current = thread.backupProviderInstanceId ?? null;
+    const standing = standingBackup(input, thread);
+    const given = thread.backupChosen === true ? null : current;
     uncovered.delete(threadId);
     unlucky.delete(threadId);
     if (
       thread.deletedAt !== null ||
       thread.archivedAt !== null ||
       isProviderNativeSubagentThread(thread) ||
-      (current !== null &&
-        // A paid one is a person's choice and stays, even while it is unusable.
-        (input.providers.some((p) => p.instanceId === current && isPaidProvider(p)) ||
-          backupProblem(input, thread, ProviderInstanceId.make(current)) === null))
+      (standing !== null &&
+        // One somebody chose stays, even while it is unusable.
+        (thread.backupChosen === true || backupProblem(input, thread, standing) === null))
     ) {
-      if (current !== null) covered.add(threadId);
+      if (standing !== null) covered.set(threadId, given);
       return;
     }
     const picked = pickBackup(input, thread);
-    if (picked === null) {
-      // The old backup stays when nothing better is free.
-      if (current === null) unlucky.add(threadId);
-      else covered.add(threadId);
+    // The old backup stays when nothing better is free, if the server may name it at all.
+    if (picked === null && standing !== null) {
+      covered.set(threadId, given);
       return;
     }
+    if (picked === null) unlucky.add(threadId);
+    if (picked === current) return;
     yield* threads.dispatch({
       type: "thread.backup.set",
       commandId: CommandId.make(`thread-backup:${threadId}:${input.nowMs}`),
       threadId,
       providerInstanceId: picked,
+      chosen: false,
       replaces: current,
     });
-    covered.add(threadId);
+    if (picked !== null) covered.set(threadId, picked);
   });
 
   const read = Effect.fn("ProviderFailoverWorker.read")(function* (threadId: ThreadId) {
@@ -354,7 +371,7 @@ const make = Effect.gen(function* () {
     const backup = thread.backupProviderInstanceId ?? null;
     const nextBackup =
       pickBackup(input, { ...thread, providerInstanceId: to }) ??
-      (to !== from && isPlan(input, from) ? from : null);
+      (to !== from && listedPlans(input).includes(from) ? from : null);
     const paid = input.providers.some(
       (provider) => provider.instanceId === to && isPaidProvider(provider),
     );
@@ -452,7 +469,9 @@ const make = Effect.gen(function* () {
     const { thread, runs, noticeIds, blocked, asksUser } = yield* read(threadId);
     // Read after this thread's own refusal was noted, so it counts.
     const input = yield* accounts;
-    const backup = thread.backupProviderInstanceId ?? pickBackup(input, thread);
+    const stored = thread.backupProviderInstanceId ?? null;
+    const backup = standingBackup(input, thread) ?? pickBackup(input, thread);
+    if (backup !== stored) uncovered.add(threadId);
     const decision = providerFailoverDecision({
       threadId,
       accountId: thread.providerInstanceId,
@@ -487,8 +506,12 @@ const make = Effect.gen(function* () {
     }
     const run = runs.find((candidate) => candidate.id === decision.run.id)!;
     if (decision.type !== "wait") {
-      // A run can fail before the thread got its backup; the move needs it stored.
-      if (thread.backupProviderInstanceId == null && backup !== null) yield* cover(input, threadId);
+      // A run can fail before the thread got its backup, or with one that does not count; the move
+      // needs the right one stored. Waiting, so a refusal here is looked at again.
+      if (backup !== stored) {
+        waiting.set(threadId, { thread, fromMs: 0 });
+        yield* cover(input, threadId);
+      }
       return yield* move(input, { ...thread, backupProviderInstanceId: backup }, run, decision);
     }
     const standing = { ...thread, backupProviderInstanceId: backup };
@@ -541,8 +564,9 @@ const make = Effect.gen(function* () {
       for (const threadId of [...start.failed, ...start.requested]) dirty.add(threadId);
       for (const threadId of start.requested) requested.add(threadId);
       for (const threadId of start.withoutBackup) uncovered.add(threadId);
+      for (const { threadId, backup } of start.given) covered.set(threadId, backup);
       started = true;
-      yield* accounts;
+      judgeGiven(yield* accounts);
     }
     for (const threadId of Array.from(callerDone)) {
       callerDone.delete(threadId);
@@ -594,10 +618,11 @@ const make = Effect.gen(function* () {
     ),
   );
   // A reset, a sign-in or a new account shows here first.
-  const accountsChanged = Effect.suspend(() => {
+  const accountsChanged = Effect.gen(function* () {
     for (const threadId of unlucky) uncovered.add(threadId);
     unlucky.clear();
-    return Effect.andThen(accounts, passNow);
+    judgeGiven(yield* accounts);
+    yield* passNow;
   });
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => accountsChanged));
   yield* forkParked(Stream.runForEach(providerRegistry.streamChanges, () => accountsChanged));

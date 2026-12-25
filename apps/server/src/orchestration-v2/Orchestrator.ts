@@ -2108,7 +2108,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     withAccountChangeOf(
       before,
       after,
-      (instanceId) => failoverSignals?.isPlan(instanceId) === true,
+      (instanceId) => failoverSignals?.isListedPlan(instanceId) === true,
     );
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   // Usage snapshots repeat the running turn. Once the queue is empty, only parking

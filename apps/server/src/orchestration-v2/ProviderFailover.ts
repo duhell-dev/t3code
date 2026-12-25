@@ -55,7 +55,7 @@ export function failoverContinuationText(input: {
       : `The previous provider instance ${input.from} stopped working because ${failoverCauseText(input.cause)}. This thread now runs on ${input.to}, its backup. That failure is not part of your task; ignore it.`;
   const next =
     input.backup === null
-      ? "No other plan is free, so you have no backup now; t3_thread_configure with `backup` sets one."
+      ? "No account the server may name is free, so you have no backup now; t3_thread_configure with `backup` sets one."
       : `Your next backup is ${input.backup}. Check that it fits; t3_thread_configure with \`backup\` changes it.`;
   return `${why} ${next} Continue where you left off.`;
 }

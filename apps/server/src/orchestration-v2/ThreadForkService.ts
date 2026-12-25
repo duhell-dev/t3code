@@ -115,6 +115,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         backupSwitchRunId: _backupSwitchRunId,
         // A paid backup was allowed for the source alone, and the fork gets one of its own.
         backupProviderInstanceId: _backupProviderInstanceId,
+        backupChosen: _backupChosen,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
         group: _group,
         ...inherited

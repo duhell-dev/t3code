@@ -85,19 +85,24 @@ only part of it; check the entry again when upstream changes that part.
 Every thread names one backup, another provider instance of the same agent. When a run fails because
 its account is full, signed out or out of credit, the thread moves to the backup at once and
 continues there. Background work of the old session ends and is listed in the message the agent gets.
-The same step names the next usable plan as the new backup.
+The same step names the next backup.
 A restart sends that message again until the provider took it, also with continuing after updates off.
 
-Only a person spends money: the server never picks an account that bills per request, and
-`t3_thread_configure` refuses to set one that is not the backup already. Without a free plan the old
-one stays the backup, or there is none and the thread waits for the reset. A paid backup also needs
-`providerFailoverAllowPaid`.
+The server names a backup on its own only from `providerFailoverChain` in its `settings.json`, the
+provider instance ids in the order they are taken. The list is empty by default, and then it names
+none. A backup somebody set with `t3_thread_configure` (`backup`) counts whether it is listed or not
+and stays until the thread moves there; one the server gave goes away once its account is not on the
+list. The start of a server checks this before any waiting thread moves.
 
-There is no order of accounts and no way back on its own, on purpose: the thread itself or whoever
-manages the accounts sets the backup with `t3_thread_configure` (`backup`), on a sleeping or stuck
-thread too, and `t3_thread_list` shows every thread's account and backup. With account and backup
-both unusable the server picks no third one; the thread waits for a reset, a sign-in or another
-backup.
+Only a person spends money: an account that bills per request is named only when it is on the list,
+`providerFailoverAllowPaid` is on and no listed plan is usable. Off the list,
+`t3_thread_configure` refuses to set one that is not the backup already. Without a free listed
+account the old one stays the backup if it may, or there is none and the thread waits for the reset.
+
+There is no way back on its own, on purpose: the thread itself or whoever manages the accounts sets
+the backup, on a sleeping or stuck thread too, and `t3_thread_list` shows every thread's account and
+backup. With account and backup both unusable the server picks no third one; the thread waits for a
+reset, a sign-in or another backup.
 
 Browsers show these steps in their own language. The phone app from a store shows the server's text,
 in English unless `noticeLanguage` in the server's `settings.json` names another one, such as `"de"`.

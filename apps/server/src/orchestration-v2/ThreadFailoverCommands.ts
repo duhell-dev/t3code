@@ -133,6 +133,7 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
     yield* writeThread(command, events, {
       ...thread,
       backupProviderInstanceId: command.providerInstanceId,
+      backupChosen: command.chosen,
     });
   });
 
@@ -300,7 +301,7 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
       yield* writeThread(command, events, {
         ...switched,
         backupSwitchRunId: null,
-        ...(moves ? { backupProviderInstanceId: command.nextBackup } : {}),
+        ...(moves ? { backupProviderInstanceId: command.nextBackup, backupChosen: false } : {}),
       });
     }
     yield* writeNotice(command, events, latest);

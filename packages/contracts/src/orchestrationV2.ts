@@ -688,6 +688,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   repositoryPins: Schema.optional(Schema.Array(ThreadRepositoryPin)),
   /** duHell fork: the account this thread moves to when its own is unusable; never its own. */
   backupProviderInstanceId: Schema.optional(Schema.NullOr(ProviderInstanceId)),
+  /** duHell fork: somebody set this backup. Otherwise the server gave it, and may take it back. */
+  backupChosen: Schema.optional(Schema.Boolean),
   /** duHell fork: the run whose agent asked to move to the backup once the thread is idle. */
   backupSwitchRunId: Schema.optional(Schema.NullOr(RunId)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
@@ -4328,12 +4330,14 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
-  // duHell fork: the thread's backup account. `replaces` refuses when another value is stored by now.
+  // duHell fork: the thread's backup account. `chosen` when somebody set it, not the server itself.
+  // `replaces` refuses when another value is stored by now.
   Schema.Struct({
     type: Schema.Literal("thread.backup.set"),
     commandId: CommandId,
     threadId: ThreadId,
-    providerInstanceId: ProviderInstanceId,
+    providerInstanceId: Schema.NullOr(ProviderInstanceId),
+    chosen: Schema.Boolean,
     replaces: Schema.optional(Schema.NullOr(ProviderInstanceId)),
   }),
   // duHell fork: the agent of the active run `runId` asks to move to the backup after its turn.

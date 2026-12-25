@@ -139,10 +139,10 @@ const make = () => {
       return wait.untilMs;
     },
     /** The accounts known to be plans; anything else may cost money. */
-    setPlans: (ids: ReadonlySet<string>) => {
+    setListedPlans: (ids: ReadonlySet<string>) => {
       plans = ids;
     },
-    isPlan: (instanceId: string) => plans.has(instanceId),
+    isListedPlan: (instanceId: string) => plans.has(instanceId),
   };
 };
 

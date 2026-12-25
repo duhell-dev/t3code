@@ -128,6 +128,7 @@ const harness = Effect.fn("failoverHarness")(function* (
     name: "failover-worker",
     adapterRegistry: ProviderAdapterRegistry.layerFromAdapters(adapters),
     settings: {
+      providerFailoverChain: [planA, planB, planC],
       ...(disabledInProject === undefined
         ? {}
         : {
@@ -277,7 +278,15 @@ const setBackup = (dispatch: Dispatch, providerInstanceId: ProviderInstanceId) =
     commandId: CommandId.make(`command:manager-sets:${providerInstanceId}`),
     threadId,
     providerInstanceId,
+    chosen: true,
   });
+
+const useList = (...providerFailoverChain: ReadonlyArray<ProviderInstanceId>) =>
+  Effect.flatMap(
+    ServerSettings.ServerSettingsService,
+    (settings) => settings.updateSettings({ providerFailoverChain }),
+    // The worker hears of it through a stream.
+  ).pipe(Effect.andThen(TestClock.adjust("1 second")));
 
 const readThread = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -756,24 +765,105 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("gives a new thread a backup: a plan, never a paid account or a custom endpoint", () =>
+  it.effect("gives a new thread a backup from the list, and nothing outside it", () =>
     Effect.gen(function* () {
-      const { base, cwd, accounts } = yield* harness(planB);
+      const { base, cwd } = yield* harness(planB);
       yield* Effect.gen(function* () {
-        accounts.set(planC, { auth: { status: "authenticated", type: "customEndpoint" } });
+        yield* useList(planA, planB);
         yield* seedLimitedThread(cwd, null);
         const pass = yield* start();
         yield* pass;
         const alone = yield* readThread;
         assert.deepEqual([alone.account, alone.backup ?? null], ["planA", null]);
         // Plan B is turned off in this project, so plan C is what helps.
-        accounts.delete(planC);
         const going = yield* continued;
-        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
-          providerFailoverAllowPaid: false,
-        });
+        yield* useList(planA, planB, planC);
         yield* Fiber.join(going);
         assert.equal((yield* readThread).account, "planC");
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("names the first usable account in the order of the list", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness();
+      yield* Effect.gen(function* () {
+        yield* useList(planC, planB);
+        yield* seedLimitedThread(cwd, null);
+        yield* yield* start();
+        const { account, backup } = yield* readThread;
+        assert.deepEqual([account, backup], ["planC", "planB"]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { list: [planC], chosen: false, ends: ["planC", null] },
+    { list: [], chosen: false, ends: ["planA", null] },
+    { list: [planC], chosen: true, ends: ["planB", "planC"] },
+    { list: [], chosen: true, ends: ["planB", null] },
+  ])(
+    "a start with a waiting thread, backup B chosen: $chosen, list $list, ends on $ends",
+    ({ list, chosen, ends }) =>
+      Effect.gen(function* () {
+        const { base, cwd } = yield* harness();
+        yield* Effect.gen(function* () {
+          yield* useList(...list);
+          yield* seedLimitedThread(cwd, planB);
+          if (chosen) yield* setBackup(yield* dispatcher, planB);
+          yield* yield* start();
+          const { account, backup } = yield* readThread;
+          assert.deepEqual([account, backup ?? null], ends);
+        }).pipe(Effect.provide(base));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("taking an account off the list takes it from the threads the server gave it to", () =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts } = yield* harness();
+      yield* Effect.gen(function* () {
+        for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
+        yield* seedLimitedThread(cwd, planB);
+        const pass = yield* start();
+        yield* pass;
+        assert.equal((yield* readThread).backup, "planB");
+        yield* useList(planC);
+        yield* pass;
+        assert.equal((yield* readThread).backup ?? null, null);
+        // Room on the account that was taken off moves nobody.
+        accounts.delete(planB);
+        yield* pass;
+        assert.equal((yield* readThread).account, "planA");
+        // One somebody chooses is used all the same.
+        yield* setBackup(yield* dispatcher, planB);
+        yield* pass;
+        assert.equal((yield* readThread).account, "planB");
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a paid account on the list is the backup only while no listed plan is usable", () =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts } = yield* harness();
+      yield* Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        accounts.set(planB, { usageLimits: window(100) });
+        yield* useList(keyD, planB);
+        yield* seedLimitedThread(cwd, null);
+        const pass = yield* start();
+        yield* pass;
+        // Listed, but paid accounts are not allowed.
+        assert.deepEqual((yield* readThread).account, "planA");
+        yield* switchTo(yield* dispatcher, planC);
+        yield* settings.updateSettings({ providerFailoverAllowPaid: true });
+        yield* TestClock.adjust("1 second");
+        yield* pass;
+        assert.equal((yield* readThread).backup, "keyD");
+        accounts.delete(planB);
+        // Any change of an account or a setting is a reason to look.
+        yield* useList(keyD, planB, planC);
+        yield* pass;
+        assert.equal((yield* readThread).backup, "planB");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
@@ -850,7 +940,7 @@ describe("ProviderFailoverWorker", () => {
               },
             ],
           });
-          (yield* FailoverSignals.FailoverSignals).setPlans(new Set([planA, planB]));
+          (yield* FailoverSignals.FailoverSignals).setListedPlans(new Set([planA, planB]));
           yield* switchTo(yield* dispatcher, planB);
           const { account, backup, request } = yield* readThread;
           assert.deepEqual([account, backup, request], ["planB", "planA", null]);
@@ -1215,7 +1305,7 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("only a person makes a paid account the backup", () =>
+  it.effect("a paid account outside the list becomes the backup only by a person", () =>
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
       yield* Effect.gen(function* () {

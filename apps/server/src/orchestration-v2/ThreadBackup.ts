@@ -34,7 +34,11 @@ export interface AccountsInput {
 
 export type BackupThread = Pick<
   OrchestrationV2AppThread,
-  "projectId" | "providerInstanceId" | "modelSelection" | "backupProviderInstanceId"
+  | "projectId"
+  | "providerInstanceId"
+  | "modelSelection"
+  | "backupProviderInstanceId"
+  | "backupChosen"
 >;
 
 const offersModel = (provider: ServerProvider, model: string) =>
@@ -113,19 +117,48 @@ export const isPlan = (input: Pick<AccountsInput, "providers">, instanceId: stri
     (provider) => provider.instanceId === instanceId && !isPaidProvider(provider),
   );
 
-/**
- * The backup a thread gets when nobody chose one: a usable plan. An instance with its own
- * endpoint can run another model behind the same name, so it has to be set.
- */
-export function pickBackup(input: AccountsInput, thread: BackupThread): ProviderInstanceId | null {
-  return (
-    input.providers.find(
-      (provider) =>
-        !isPaidProvider(provider) &&
-        provider.auth.type !== "customEndpoint" &&
-        backupProblem(input, thread, provider.instanceId) === null,
-    )?.instanceId ?? null
+const isListed = (input: Pick<AccountsInput, "settings">, instanceId: string): boolean =>
+  input.settings.providerFailoverChain.includes(instanceId);
+
+/** The accounts the server may name on its own: the listed plans, then the listed paid ones. */
+export function listedAccounts(
+  input: Pick<AccountsInput, "providers" | "settings">,
+): ReadonlyArray<ProviderInstanceId> {
+  const listed = [...new Set(input.settings.providerFailoverChain)].flatMap((instanceId) =>
+    input.providers.filter((provider) => provider.instanceId === instanceId),
   );
+  const paid = input.settings.providerFailoverAllowPaid ? listed.filter(isPaidProvider) : [];
+  return [...listed.filter((provider) => !isPaidProvider(provider)), ...paid].map(
+    (provider) => provider.instanceId,
+  );
+}
+
+export const listedPlans = (input: Pick<AccountsInput, "providers" | "settings">) =>
+  listedAccounts(input).filter((instanceId) => isPlan(input, instanceId));
+
+/** The backup a thread gets when nobody chose one: the first usable account on the list. */
+export const pickBackup = (input: AccountsInput, thread: BackupThread): ProviderInstanceId | null =>
+  listedAccounts(input).find((instanceId) => backupProblem(input, thread, instanceId) === null) ??
+  null;
+
+/**
+ * The stored backup, or null when it does not count: the server gave it and it is not on the list,
+ * or it is paid and a listed plan is usable again.
+ */
+export function standingBackup(
+  input: AccountsInput,
+  thread: BackupThread,
+): ProviderInstanceId | null {
+  const stored = thread.backupProviderInstanceId ?? null;
+  if (stored === null || thread.backupChosen === true) return stored;
+  if (!isListed(input, stored)) return null;
+  const paid = input.providers.some(
+    (provider) => provider.instanceId === stored && isPaidProvider(provider),
+  );
+  if (!paid) return stored;
+  if (!input.settings.providerFailoverAllowPaid) return null;
+  const picked = pickBackup(input, thread);
+  return picked !== null && isPlan(input, picked) ? null : stored;
 }
 
 /** When the first of the thread's accounts opens again by itself, or null when none does. */
@@ -152,13 +185,13 @@ export const goesOnByItself = (input: AccountsInput, thread: BackupThread): bool
 
 /**
  * The thread after its account changed outside a failover (a person's pick, a queued message with
- * its own model). Landing on the backup makes the account it left the backup, unless that one
- * may cost money. A request to move is over: it was made on the account the thread has left.
+ * its own model). Landing on the backup makes the account it left the backup, if that is a plan
+ * the server may name. A request to move is over: it was made on the account the thread has left.
  */
 export function withAccountChange<Thread extends OrchestrationV2AppThread>(
   before: Pick<OrchestrationV2AppThread, "providerInstanceId">,
   after: Thread,
-  isPlan: (instanceId: string) => boolean,
+  isListedPlan: (instanceId: string) => boolean,
 ): Thread {
   if (after.providerInstanceId === before.providerInstanceId) return after;
   return {
@@ -166,9 +199,10 @@ export function withAccountChange<Thread extends OrchestrationV2AppThread>(
     ...(after.backupSwitchRunId == null ? {} : { backupSwitchRunId: null }),
     ...(after.backupProviderInstanceId === after.providerInstanceId
       ? {
-          backupProviderInstanceId: isPlan(before.providerInstanceId)
+          backupProviderInstanceId: isListedPlan(before.providerInstanceId)
             ? before.providerInstanceId
             : null,
+          backupChosen: false,
         }
       : {}),
   };

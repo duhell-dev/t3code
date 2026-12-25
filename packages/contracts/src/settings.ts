@@ -1669,8 +1669,23 @@ export const ServerSettings = Schema.Struct({
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
+   * duHell fork: the provider instance ids the server may name as a thread's backup account on its
+   * own, first one first. Empty (default), it names none. Bad entries drop alone.
+   */
+  providerFailoverChain: Schema.Array(Schema.Unknown).pipe(
+    Schema.decodeTo(
+      Schema.Array(Schema.String),
+      SchemaTransformation.transform<ReadonlyArray<string>, ReadonlyArray<unknown>>({
+        decode: (values) => values.filter((value) => typeof value === "string"),
+        encode: (values) => values,
+      }),
+    ),
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /**
    * duHell fork: a paid API account (API key, Bedrock, Vertex) may be a thread's backup only when
-   * this is on. Off (default), such accounts are neither picked nor accepted as a backup.
+   * this is on. Off (default), such accounts are neither picked nor accepted as a backup. On, the
+   * server names one in `providerFailoverChain` only while no plan in it is usable.
    */
   providerFailoverAllowPaid: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**
@@ -2486,6 +2501,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
+  providerFailoverChain: Schema.optionalKey(Schema.Array(Schema.String)),
   providerFailoverAllowPaid: Schema.optionalKey(Schema.Boolean),
   noticeLanguage: Schema.optionalKey(Schema.String),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),

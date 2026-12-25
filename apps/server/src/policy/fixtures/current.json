@@ -73,6 +73,7 @@
     "promptSuggestionsEnabled": { "value": true, "locked": true },
     "providerDisplayNamesMigrated": { "value": false, "locked": true },
     "providerFailoverAllowPaid": { "value": false, "locked": true },
+    "providerFailoverChain": { "value": [], "locked": true },
     "providerHealthRefreshInterval": { "value": 300000, "locked": true },
     "providerInstances": { "value": {}, "locked": true },
     "providerModelPreferences": { "value": null, "locked": true },
