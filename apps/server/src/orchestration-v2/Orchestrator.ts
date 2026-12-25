@@ -9442,7 +9442,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
     const continuedRunId =
-      command.usageLimitContinuationOfRunId ?? command.manualContinuationOfRunId;
+      command.usageLimitContinuationOfRunId ??
+      command.manualContinuationOfRunId ??
+      failoverContinuedRunId(command.threadId, command.messageId) ??
+      undefined;
     const continuedRun =
       command.restartContinuationOfRunId !== undefined
         ? taskOwnerRun

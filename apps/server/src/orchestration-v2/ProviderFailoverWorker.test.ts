@@ -516,6 +516,36 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("still owes the result format the limited run was asked for", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness();
+      yield* Effect.gen(function* () {
+        yield* seedLimitedThread(cwd);
+        const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+        const failed = (yield* readThread).runs[0]!;
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            runEvent(
+              "event:format",
+              "run.updated",
+              { ...failed, outputSchema },
+              yield* DateTime.now,
+            ),
+          ],
+        });
+        yield* yield* start();
+        const { runs } = yield* readThread;
+        assert.deepEqual(
+          runs.map((run) => [run.providerInstanceId as string, run.outputSchema]),
+          [
+            ["planA", outputSchema],
+            ["planB", outputSchema],
+          ],
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("goes on where it is when its own account works again", () =>
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
