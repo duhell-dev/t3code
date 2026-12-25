@@ -1,0 +1,108 @@
+# duHell-Fork: prüft einen beliebigen Branch dieses Forks auf GitHubs Rechnern (öffentliches Repo, kostenlos), damit
+# Typprüfung und Testreihe keinen eigenen Rechner belegen.
+#
+#   git push origin HEAD:pruef/<name>
+#   gh workflow run duhell-pruefen.yml -f branch=pruef/<name> [-f teile="statisch web server rest"]
+#
+# Der Workflow liegt nur auf `duhell`; der geprüfte Branch braucht ihn nicht. Nur Leserechte, kein Secret, keine Veröffentlichung.
+name: duHell Prüfen
+run-name: "Prüfen: ${{ inputs.branch }} (${{ inputs.teile }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch oder Commit
+        required: true
+      teile:
+        description: "Was laufen soll: statisch web server rest"
+        required: false
+        default: "statisch web server rest"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duhell-pruefen-${{ inputs.branch }}
+  cancel-in-progress: true
+
+jobs:
+  statisch:
+    name: Statisch und Typen
+    if: contains(inputs.teile, 'statisch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+      - &setup
+        name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+      - name: Übersetzungen
+        if: ${{ !cancelled() }}
+        run: vp run i18n:check
+      - name: Format, Lint, Typen
+        if: ${{ !cancelled() }}
+        run: vpr check
+      - name: Unbenutzter Code
+        if: ${{ !cancelled() }}
+        run: vp run knip:check
+
+  web:
+    name: Web ${{ matrix.shard }}
+    if: contains(inputs.teile, 'web')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *setup
+      - name: Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - name: Test
+        run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  server:
+    name: Server ${{ matrix.shard }}
+    if: contains(inputs.teile, 'server')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - *checkout
+      - *setup
+      - name: Chromium
+        run: node apps/server/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+      - name: Test
+        run: vp run test:cached -- --shard ${{ matrix.shard }}/${{ strategy.job-total }} --concurrency 4 apps/server
+
+  rest:
+    name: Übrige Pakete
+    if: contains(inputs.teile, 'rest')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *setup
+      - name: Bibliotheken und Electron
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsecret-1-dev pkg-config
+          vp run --filter @t3tools/desktop ensure:electron
+      - name: Test
+        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' test
