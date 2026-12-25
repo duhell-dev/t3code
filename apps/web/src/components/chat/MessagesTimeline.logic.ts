@@ -403,44 +403,6 @@ export function resolveTimelineMinimapTopPercent(index: number, itemCount: numbe
   return (Math.max(0, Math.min(index, itemCount - 1)) / (itemCount - 1)) * 100;
 }
 
-// Strips are 2px tall; centers 4px apart or closer merge into one bar once layout
-// rounds their positions.
-const TIMELINE_MINIMAP_MIN_MARK_SPACING = 5;
-
-/** Strips that fit the measured rail; past that, neighbouring items share one. */
-export function resolveTimelineMinimapMarkCount(itemCount: number, railHeight: number): number {
-  if (railHeight <= 0) return itemCount;
-  const capacity = Math.floor(railHeight / TIMELINE_MINIMAP_MIN_MARK_SPACING) + 1;
-  return Math.min(itemCount, Math.max(2, capacity));
-}
-
-/** The strip nearest the item's own position on the rail. */
-export function resolveTimelineMinimapMarkIndex(
-  itemIndex: number,
-  itemCount: number,
-  markCount: number,
-): number {
-  if (markCount >= itemCount) return itemIndex;
-  return Math.round((itemIndex / (itemCount - 1)) * (markCount - 1));
-}
-
-export function resolveTimelineMinimapIndexFromPointer(input: {
-  readonly itemCount: number;
-  readonly railTop: number;
-  readonly railHeight: number;
-  readonly pointerY: number;
-}): number | null {
-  if (input.itemCount <= 0 || input.railHeight <= 0) {
-    return null;
-  }
-  if (input.itemCount === 1) {
-    return 0;
-  }
-
-  const progress = Math.max(0, Math.min(1, (input.pointerY - input.railTop) / input.railHeight));
-  return Math.max(0, Math.min(input.itemCount - 1, Math.round(progress * (input.itemCount - 1))));
-}
-
 /** Recheck the rendered buffer: LegendList's unbuffered range can lag during scrolling. */
 export function resolveTimelineMinimapVisibleRange(state: {
   readonly startBuffered: number | null | undefined;
@@ -720,6 +682,16 @@ type MessagesTimelineRowContent =
       groupedWithPrevious?: boolean;
       /** Set when the message above is a steer too, so the label shows once. */
       continuesSteer?: boolean;
+      /** A filtered timeline shows only this reply's first line and media until it is opened. */
+      shortened?: "open" | "closed";
+    }
+  | {
+      /** What a filtered timeline leaves out here; without messages, only steps. */
+      kind: "between";
+      id: string;
+      createdAt: string;
+      messages: number;
+      expanded: boolean;
     }
   | {
       kind: "assistant-meta";
@@ -3522,8 +3494,14 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.revertTurnCount === bm.revertTurnCount &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
-        a.continuesSteer === bm.continuesSteer
+        a.continuesSteer === bm.continuesSteer &&
+        a.shortened === bm.shortened
       );
+    }
+
+    case "between": {
+      const bb = b as typeof a;
+      return a.messages === bb.messages && a.expanded === bb.expanded;
     }
   }
 }

@@ -288,6 +288,13 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       completeWhen: (result) => result.complete !== false,
       idleTtlMs: 0,
     }),
+    threadHighlights: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:thread-highlights",
+      tag: ORCHESTRATION_V2_WS_METHODS.getThreadHighlights,
+      // Loaded rows carry an answer forward, so it only ages with the thread closed.
+      staleTimeMs: 5 * 60_000,
+      idleTtlMs: 5 * 60_000,
+    }),
     threadSearch: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-search",
       tag: ORCHESTRATION_V2_WS_METHODS.searchThreads,

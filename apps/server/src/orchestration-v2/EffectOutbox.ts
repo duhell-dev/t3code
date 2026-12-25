@@ -33,6 +33,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { Quiescence } from "@t3tools/shared/Quiescence";
 import { forkParked } from "../serverActivation.ts";
 
 export const OrchestrationEffectRequestV2 = Schema.Union([
@@ -415,6 +416,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
   EffectOutboxV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const quiescence = yield* Quiescence;
     const available = {
       control: yield* Queue.dropping<void>(64),
       turns: yield* Queue.dropping<void>(64),
@@ -784,9 +786,12 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
               AND status IN ('pending', 'running')
               AND effect_type = 'provider-runtime.continue'
           `.pipe(NodeSqliteClient.readOnly);
-          yield* Effect.forEach(rows, ({ effect_id }) => service.awaitSettled(effect_id), {
-            discard: true,
-          });
+          if (rows.length === 0) return;
+          yield* quiescence.waiting(
+            Effect.forEach(rows, ({ effect_id }) => service.awaitSettled(effect_id), {
+              discard: true,
+            }),
+          );
         },
         Effect.mapError((cause) =>
           isEffectOutboxError(cause)

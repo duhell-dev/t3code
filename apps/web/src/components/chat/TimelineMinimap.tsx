@@ -14,13 +14,16 @@ import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
   resolveTimelineMinimapHeightStyle,
-  resolveTimelineMinimapIndexFromPointer,
-  resolveTimelineMinimapMarkCount,
-  resolveTimelineMinimapMarkIndex,
   resolveTimelineMinimapNavigationInteractive,
   resolveTimelineMinimapTopPercent,
   TIMELINE_MINIMAP_MIN_ITEMS,
 } from "./MessagesTimeline.logic";
+import {
+  layoutTimelineMinimap,
+  neighbouringMinimapItem,
+  timelineMinimapItemAt,
+  timelineMinimapMarkAt,
+} from "./timelineMinimapLayout";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
@@ -45,6 +48,9 @@ function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () 
 
 type MinimapControl = "rail" | "previous" | "next";
 
+/** How long a jump that never reaches the top, such as to the last message, counts as under way. */
+const JUMP_UNDER_WAY_MS = 2_500;
+
 export function TimelineMinimap({
   ref,
   scrollNode,
@@ -58,7 +64,8 @@ export function TimelineMinimap({
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
   ref: Ref<{
-    setCurrentIndex(index: number | null): void;
+    /** `above` when that message has scrolled off the top and only its reply shows. */
+    setCurrent(index: number | null, above: boolean): void;
     setAtEnd(atEnd: boolean): void;
     step(direction: "previous" | "next"): boolean;
   }>;
@@ -70,6 +77,7 @@ export function TimelineMinimap({
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   // Owned here, not by the timeline, so scroll and streaming re-render only the minimap.
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
+  const [currentAbove, setCurrentAbove] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
 
   const [railHeight, setRailHeight] = useState(0);
@@ -109,16 +117,31 @@ export function TimelineMinimap({
   );
   const navigationInteractive =
     resolveTimelineMinimapNavigationInteractive(hitStripWidth) && !passThrough;
-  const activeTopPercent =
-    resolvedActiveIndex === null
-      ? 0
-      : resolveTimelineMinimapTopPercent(resolvedActiveIndex, items.length);
   const resolvedCurrentIndex =
     currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
-  const previousItem =
-    resolvedCurrentIndex === null ? null : (items[resolvedCurrentIndex - 1] ?? null);
-  const nextItem =
-    resolvedCurrentIndex === null || atEnd ? null : (items[resolvedCurrentIndex + 1] ?? null);
+  const own = items.map((item) => item.own);
+  // Quick clicks step on from where the last one is still scrolling to.
+  const [jumpTargetId, setJumpTargetId] = useState<string | null>(null);
+  const jumpTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const jumpTargetIndex =
+    jumpTargetId === null ? -1 : items.findIndex((item) => item.id === jumpTargetId);
+  const jumping = jumpTargetIndex !== -1;
+  const stepIndex = jumping ? jumpTargetIndex : resolvedCurrentIndex;
+  const stepAbove = !jumping && currentAbove;
+  const select = (item: TimelineMinimapItem) => {
+    clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = setTimeout(() => setJumpTargetId(null), JUMP_UNDER_WAY_MS);
+    setJumpTargetId(item.id);
+    onSelect(item);
+  };
+  const previousIndex =
+    stepIndex === null ? null : neighbouringMinimapItem(own, stepIndex, stepAbove, "previous");
+  const nextIndex =
+    stepIndex === null || (atEnd && !jumping)
+      ? null
+      : neighbouringMinimapItem(own, stepIndex, stepAbove, "next");
+  const previousItem = previousIndex === null ? null : (items[previousIndex] ?? null);
+  const nextItem = nextIndex === null ? null : (items[nextIndex] ?? null);
   // A focused button that becomes disabled loses focus without a blur event.
   if (
     (focus?.control === "previous" && previousItem === null) ||
@@ -127,35 +150,29 @@ export function TimelineMinimap({
     setFocus(null);
   }
   useImperativeHandle(ref, () => ({
-    setCurrentIndex,
+    setCurrent: (index, above) => {
+      setCurrentIndex(index);
+      setCurrentAbove(above);
+      const reachedId = index === null || above ? undefined : items[index]?.id;
+      setJumpTargetId((target) => (target === reachedId ? null : target));
+    },
     setAtEnd,
     step: (direction) => {
       const item = direction === "previous" ? previousItem : nextItem;
-      if (item) onSelect(item);
+      if (item) select(item);
       return item !== null;
     },
   }));
 
-  // A rail too short for every item groups neighbours onto one strip; the pointer and
-  // keyboard still resolve single items.
-  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
-  const marks: TimelineMinimapItem[][] = Array.from({ length: markCount }, () => []);
-  for (const [index, item] of items.entries()) {
-    marks[resolveTimelineMinimapMarkIndex(index, items.length, markCount)]?.push(item);
-  }
+  const marks = layoutTimelineMinimap(own, railHeight, resolvedCurrentIndex ?? items.length - 1);
   const activeMarkIndex =
-    resolvedActiveIndex === null
-      ? null
-      : resolveTimelineMinimapMarkIndex(resolvedActiveIndex, items.length, markCount);
+    resolvedActiveIndex === null ? null : timelineMinimapMarkAt(marks, resolvedActiveIndex);
+  const activeTopPercent =
+    activeMarkIndex === null ? 0 : resolveTimelineMinimapTopPercent(activeMarkIndex, marks.length);
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return resolveTimelineMinimapIndexFromPointer({
-      itemCount: items.length,
-      railTop: rect.top,
-      railHeight: rect.height,
-      pointerY: event.clientY,
-    });
+    return timelineMinimapItemAt(marks, event.clientY - rect.top, rect.height);
   };
 
   const updateActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
@@ -163,10 +180,14 @@ export function TimelineMinimap({
     setActiveIndex(nextIndex);
   };
 
-  const moveActiveIndex = (delta: number) => {
+  // Arrow keys go through the reader's own messages, with Shift through everyone's.
+  const moveActiveIndex = (direction: "previous" | "next", everyone: boolean) => {
     setActiveIndex((current) => {
       const base = current ?? resolvedCurrentIndex ?? 0;
-      return Math.max(0, Math.min(items.length - 1, base + delta));
+      return (
+        neighbouringMinimapItem(everyone ? own.map(() => true) : own, base, false, direction) ??
+        base
+      );
     });
   };
 
@@ -217,7 +238,7 @@ export function TimelineMinimap({
             controlProps={trackControl("previous")}
             interactive={navigationInteractive}
             onClick={() => {
-              if (previousItem) onSelect(previousItem);
+              if (previousItem) select(previousItem);
             }}
           />
           <button
@@ -234,7 +255,7 @@ export function TimelineMinimap({
                 : resolveActiveIndexFromPointer(event);
               const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
-                onSelect(selectedItem);
+                select(selectedItem);
               }
               if (!withoutPointer) event.currentTarget.blur();
             }}
@@ -253,10 +274,10 @@ export function TimelineMinimap({
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                moveActiveIndex(1);
+                moveActiveIndex("next", event.shiftKey);
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
-                moveActiveIndex(-1);
+                moveActiveIndex("previous", event.shiftKey);
               } else if (event.key === "Home") {
                 event.preventDefault();
                 setActiveIndex(0);
@@ -283,7 +304,7 @@ export function TimelineMinimap({
             controlProps={trackControl("next")}
             interactive={navigationInteractive}
             onClick={() => {
-              if (nextItem) onSelect(nextItem);
+              if (nextItem) select(nextItem);
             }}
           />
         </div>
@@ -328,8 +349,9 @@ export function TimelineMinimap({
               focusVisible={focus?.control === direction && focus.visible}
             />
           ))}
-          {marks.map((markItems, index) => {
-            const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
+          {marks.map((mark, index) => {
+            const markItems = items.slice(mark.start, mark.end + 1);
+            const top = `${resolveTimelineMinimapTopPercent(index, marks.length)}%`;
             const activeDistance =
               activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
             return (
@@ -340,18 +362,22 @@ export function TimelineMinimap({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
-                  activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
+                  "pointer-events-none absolute left-0 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+                  mark.own
+                    ? "h-[3px] bg-foreground/75 after:bg-foreground"
+                    : "h-0.5 after:bg-foreground/45",
+                  !mark.own &&
+                    (activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25"),
                   activeDistance === 0
                     ? "scale-x-100"
-                    : activeDistance === 1
-                      ? "scale-x-[0.667]"
-                      : activeDistance === 2
+                    : mark.own
+                      ? "scale-x-[0.625]"
+                      : activeDistance === 1
                         ? "scale-x-[0.417]"
-                        : "scale-x-[0.333]",
+                        : "scale-x-[0.25]",
                 )}
                 data-in-view="false"
-                data-minimap-strip
+                data-minimap-strip={mark.own ? "own" : "other"}
                 key={markItems[0]?.id ?? index}
                 ref={(node) => {
                   if (!node) return;
@@ -468,7 +494,7 @@ function TimelineMinimapNavigationIcon({
         NAVIGATION_PLACEMENT[direction],
         "rounded-sm transition-opacity duration-150",
         focusVisible && "ring-2 ring-inset ring-ring",
-        hovered || focused ? "opacity-100" : "opacity-0",
+        hovered || focused ? "opacity-100" : disabled ? "opacity-0" : "opacity-50",
       )}
       data-minimap-navigation-icon={direction}
     >

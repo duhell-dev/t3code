@@ -80,7 +80,9 @@ export const restartStopRequested = Effect.fn("RestartContinuation.restartStopRe
       task === undefined ||
       task.runId === null ||
       task.result !== null ||
-      !isOrchestrationV2WorkActive(task.status)
+      !isOrchestrationV2WorkActive(task.status) ||
+      // A Stop that left the task running keeps its result coming.
+      task.completionDelivery?.state !== "disposed"
     )
       return false;
     return (

@@ -13,6 +13,7 @@ import {
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { useConversationHighlights } from "./useConversationHighlights";
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -28,7 +29,7 @@ export function ThreadTimeline({
   syncing,
   detailLoading,
   ...timelineProps
-}: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
+}: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries" | "conversationFilter"> & {
   /** Null until the thread's detail may load; see resolveThreadDetailRef. */
   threadDetailRef: ScopedThreadRef | null;
   /** Without the nodes: every tool call replaces them, so the timeline reads them itself. */
@@ -39,7 +40,11 @@ export function ThreadTimeline({
   syncing: boolean;
   detailLoading: boolean;
 }) {
-  const visibleTurnItems = foldProviderSwitchItems(useTimelineVisibleTurnItems(threadDetailRef));
+  const loadedTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
+  const conversationFilter = useConversationHighlights(threadDetailRef, loadedTurnItems);
+  const visibleTurnItems = foldProviderSwitchItems(
+    conversationFilter.highlights?.rows ?? loadedTurnItems,
+  );
   const nodes = useThreadNodes(threadDetailRef);
   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
   const serverEntries = useIncrementalTimelineEntries(
@@ -67,7 +72,12 @@ export function ThreadTimeline({
   }, [activeThreadKey, detailLoading, entries]);
   return (
     <FileLinkOpenerContext value={openFileLinkFromChat}>
-      <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
+      <MessagesTimeline
+        {...timelineProps}
+        syncing={syncing}
+        timelineEntries={displayedEntries}
+        conversationFilter={conversationFilter}
+      />
     </FileLinkOpenerContext>
   );
 }

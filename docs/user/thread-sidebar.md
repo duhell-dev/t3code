@@ -122,11 +122,20 @@ An agent can also designate a PR for review when it launches a dedicated thread.
 A number next to a thread in the sidebar counts the messages its agents wrote since you last
 opened it, and goes up while they keep working. Opening the thread reads them.
 
-A thread opens at its end. There, **Scroll to my last message** brings your own last message to
-the top, with the reply below it. Turn on **Settings → Chat → Open threads at your last message**
-to open every thread that way. Messages that agents, tools or scheduled tasks posted in the
-thread are not yours and are skipped. Within one session, a thread you read further up opens where
-you left it.
+A thread opens at its end. Turn on **Settings → Chat → Open threads at your last message** to open
+every thread at your own last message instead, with the reply below it. Within one session, a
+thread you read further up opens where you left it.
+
+On web and desktop, the rail left of the conversation shows one mark per message. The long bright
+ones are yours; the short faint ones came from agents, tools, scheduled tasks or guests. The arrows
+at its ends, and the **Previous Turn** and **Next Turn** shortcuts, go through your own messages.
+
+**Mine and images** in the thread header leaves only what you wrote, the replies to it, what the
+agent showed you on the way, replies with images, videos or pages, and the newest reply. Everything
+else folds into a line such as **7 messages in between**; click it to read that part in place. The
+choice is kept for each thread on this device.
+
+To link to one message, add `?message=<message id>` to a thread's address.
 
 While a thread is idle, it collects finished delegated tasks for a quiet minute and a half, so
 one run answers several helpers instead of one run each. A message you send never waits. Change

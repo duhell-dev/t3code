@@ -311,9 +311,10 @@ const limitReached = {
 const endTurn = Effect.fn("endTurn")(function* (
   { turn, events }: McpToolkitSupport.ScriptedStartedTurn,
   failure: OrchestrationV2ProviderFailure | null,
+  stopped = false,
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const status = failure === null ? "completed" : "failed";
+  const status = stopped ? "interrupted" : failure === null ? "completed" : "failed";
   const ended = yield* orchestrator.streamReactorEvents("lifecycle").pipe(
     Stream.filter(
       (event) =>
@@ -352,7 +353,7 @@ const endTurn = Effect.fn("endTurn")(function* (
   yield* Queue.offer(
     events,
     failure === null
-      ? { ...terminal, status: "completed", failure }
+      ? { ...terminal, status: stopped ? "interrupted" : "completed", failure }
       : {
           ...terminal,
           status: "failed",
@@ -743,6 +744,100 @@ describe("ProviderFailoverWorker", () => {
         assert.deepEqual(runs.at(-1), ["planC", "completed"]);
         const { run, timedOut } = yield* Fiber.join(followed);
         assert.deepEqual([run?.status, timedOut], ["completed", false]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a result a restart held moves along and starts once the move went on", () =>
+    Effect.gen(function* () {
+      const { base, cwd, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        yield* delegated(cwd);
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* (yield* dispatcher)({
+          type: "message.dispatch",
+          commandId: CommandId.make("command:result"),
+          messageId: MessageId.make("message:result"),
+          threadId,
+          text: "The task is done",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+          createdBy: "agent",
+          creationSource: "server",
+        });
+        const queued = (yield* readThread).runs.find((run) => run.status === "queued")!;
+        const heldRunId = queued.id;
+        // A restart holds what is queued.
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            runEvent(
+              "event:held",
+              "run.updated",
+              { ...queued, queueHeld: true },
+              yield* DateTime.now,
+            ),
+          ],
+        });
+        yield* endTurn(turns[0]!, limitReached);
+        yield* orchestrator.recoverDelegatedTasks;
+        const pass = yield* start();
+        yield* pass;
+        const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* effects.drain();
+        // The caller, its task, and the caller again on the backup.
+        assert.lengthOf(turns, 3);
+        const next = yield* orchestrator.streamReactorEvents("lifecycle").pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "run.updated" &&
+              event.payload.id === heldRunId &&
+              event.payload.status === "starting",
+          ),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* endTurn(turns[2]!, null);
+        yield* Fiber.join(next);
+        yield* effects.drain();
+        const { account, runs } = yield* readThread;
+        assert.equal(account, "planB");
+        assert.deepEqual(
+          runs.map((run) => [run.providerInstanceId as string, run.status]).toSorted(),
+          [
+            ["planA", "failed"],
+            ["planB", "completed"],
+            ["planB", "running"],
+          ],
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a task a Stop left running still reports once after it moved", () =>
+    Effect.gen(function* () {
+      const { base, cwd, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { heard } = yield* delegated(cwd);
+        const pass = yield* start();
+        yield* pass;
+        yield* (yield* dispatcher)({
+          type: "thread.stop",
+          commandId: CommandId.make("command:stop-caller"),
+          threadId,
+        });
+        yield* endTurn(turns[0]!, null, true);
+        yield* endTurn(turns[1]!, limitReached);
+        yield* pass;
+        yield* orchestrator.recoverDelegatedTasks;
+        const moved = yield* heard;
+        assert.deepEqual(moved.tasks, [["running", false]]);
+        assert.deepEqual(moved.runs.at(-1), ["planB", "running"]);
+        yield* endTurn(turns[2]!, null);
+        const { tasks, results } = yield* heard;
+        assert.deepEqual([tasks, results], [[["completed", true]], 1]);
+        const { subagents } = yield* orchestrator.getThreadProjection(threadId);
+        assert.notEqual(subagents[0]!.completionDelivery?.state, "disposed");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
