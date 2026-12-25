@@ -373,6 +373,11 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
     description: "True only on the timed-out wait call. The child keeps running.",
   }),
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
+  /** duHell fork: every account of the task is full until then. */
+  waitsForAccountUntil: Schema.optional(IsoDateTime).annotate({
+    description:
+      "The task waits until then for a free account, goes on by itself and still reports once. Ends a wait.",
+  }),
   /** From `task_status` while the child works in this environment. */
   turnState: Schema.optional(OrchestratorMcpThreadTurnState),
 });
@@ -793,6 +798,8 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   status: OrchestratorMcpThreadStatus,
   timedOut: Schema.Boolean,
   next: Schema.optional(OrchestratorMcpRunningTaskNext),
+  /** duHell fork: every account of the thread is full; `wait` names this wait. */
+  waitsForAccount: Schema.optional(Schema.Struct({ wait: Schema.String, until: IsoDateTime })),
   /** With untilDelegatedWorkSettled, once settled: the run whose reply is the thread's result. */
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */

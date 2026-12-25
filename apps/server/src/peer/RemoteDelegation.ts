@@ -23,6 +23,7 @@ import {
   type OrchestratorMcpThreadSendInput,
   type OrchestratorMcpThreadSendResult,
   type OrchestratorMcpThreadTimelineItem,
+  type OrchestratorMcpThreadWaitResult,
 } from "@t3tools/contracts/orchestratorMcp";
 import {
   type ProviderInstanceId,
@@ -55,6 +56,8 @@ import {
   withoutAgentModePicks,
 } from "../mcp/delegatedTaskModes.ts";
 import { followUpOwnerRun } from "../orchestration-v2/CommandPolicy.ts";
+import { FailoverSignals } from "../orchestration-v2/FailoverSignals.ts";
+import { makeHelperWaits } from "../orchestration-v2/HelperWaits.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -190,6 +193,35 @@ const make = Effect.gen(function* () {
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
   const resultLocks = yield* KeyedLock.make<string>();
+  const failoverSignals = Option.getOrUndefined(yield* Effect.serviceOption(FailoverSignals));
+  const helperWaits =
+    failoverSignals === undefined
+      ? undefined
+      : makeHelperWaits({
+          signals: failoverSignals,
+          getThreadRecords: threads.getThreadRecords,
+          dispatch: threads.dispatch,
+        });
+  /** duHell fork: passes on that the thread there waits for an account, and that it no longer does. */
+  const syncAccountWait = Effect.fn("RemoteDelegation.syncAccountWait")(function* (
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    remoteThreadId: ThreadId,
+    waited: Pick<OrchestratorMcpThreadWaitResult, "timedOut" | "waitsForAccount">,
+  ) {
+    if (failoverSignals === undefined || helperWaits === undefined) return;
+    if (waited.waitsForAccount !== undefined) {
+      failoverSignals.startWait(remoteThreadId, {
+        key: waited.waitsForAccount.wait,
+        untilMs: Date.parse(waited.waitsForAccount.until),
+        caller: { threadId: parentThreadId, taskId },
+        told: false,
+      });
+      yield* helperWaits.tell(remoteThreadId, { answers: true, callerWorks: () => true });
+    } else if (!waited.timedOut || failoverSignals.wait(remoteThreadId) !== undefined) {
+      yield* helperWaits.over(remoteThreadId, parentThreadId);
+    }
+  });
 
   // One follower runs per open task and holds what it read across a wait of
   // up to FOLLOW_WAIT_MS, so it reads its own task, never the parent's whole
@@ -1067,6 +1099,7 @@ const make = Effect.gen(function* () {
     if (waited.pendingQuestionRequestIds !== undefined) {
       yield* syncQuestions(parentThreadId, taskId, questions, waited.pendingQuestionRequestIds);
     }
+    yield* syncAccountWait(parentThreadId, taskId, remote.threadId, waited);
     if (waited.timedOut || waited.pendingQuestionRequestIds !== undefined) {
       if (pending && waited.status !== "queued") {
         yield* threads
