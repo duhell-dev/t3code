@@ -2069,7 +2069,7 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(threadManagementFailure));
 
-  const resolveTargetRechecking = (
+  const resolveTargetRechecking = Effect.fn("OrchestratorMcpService.resolveTargetRechecking")((
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
     const requested = input.target?.providerInstanceId;
@@ -2115,7 +2115,7 @@ const make = Effect.gen(function* () {
           ),
       ),
     );
-  };
+  });
 
   /**
    * The user's top starred model on this instance, else their top visible model. With every model
