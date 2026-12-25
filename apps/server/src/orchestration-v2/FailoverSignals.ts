@@ -3,7 +3,7 @@
  * that failed because its account refuses work, or ended because its agent asked to move, is no
  * result yet while the worker can still go on from it. A restart forgets this and holds such runs again until the worker has looked at them.
  */
-import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -22,11 +22,30 @@ interface EndedRun {
   readonly completedAt: DateTime.Utc | null;
 }
 
+/** The thread and task here that wait for a delegated thread. */
+export interface WaitCaller {
+  readonly threadId: ThreadId;
+  readonly taskId: NodeId;
+}
+
+/** A thread all of whose accounts are full, until one opens again. */
+export interface HelperWait {
+  /** The run it started with, which names the wait across restarts. */
+  readonly key: string;
+  untilMs: number;
+  readonly caller: WaitCaller | null;
+  told: boolean;
+}
+
 type Decision = "moving" | "continued" | "given-up";
 
 const make = () => {
   const decisions = new Map<RunId, Decision>();
   const waiters = new Map<RunId, Deferred.Deferred<void>>();
+  const waits = new Map<ThreadId, HelperWait>();
+  /** Waits a blocking call of their caller may answer with, by task. */
+  const offers = new Map<NodeId, HelperWait>();
+  const offerWaiters = new Map<NodeId, Deferred.Deferred<void>>();
   let plans: ReadonlySet<string> = new Set();
 
   const decide = (runId: RunId, decision: "continued" | "given-up") =>
@@ -68,6 +87,57 @@ const make = () => {
         waiters.set(runId, waiter);
         return Deferred.await(waiter);
       }),
+    wait: (threadId: ThreadId): HelperWait | undefined => waits.get(threadId),
+    startWait: (threadId: ThreadId, wait: HelperWait) => {
+      const known = waits.get(threadId);
+      waits.set(
+        threadId,
+        known?.key === wait.key ? Object.assign(known, { untilMs: wait.untilMs }) : wait,
+      );
+    },
+    endWait: (threadId: ThreadId) => {
+      const wait = waits.get(threadId);
+      waits.delete(threadId);
+      if (wait?.caller && offers.get(wait.caller.taskId) === wait) {
+        offers.delete(wait.caller.taskId);
+      }
+    },
+    /** Takes the right to tell the caller; false when somebody else already did. */
+    claimWait: (wait: HelperWait): boolean => {
+      if (wait.told) return false;
+      wait.told = true;
+      if (wait.caller !== null) offers.delete(wait.caller.taskId);
+      return true;
+    },
+    unclaimWait: (wait: HelperWait) => {
+      wait.told = false;
+    },
+    offerWait: (wait: HelperWait) =>
+      Effect.suspend(() => {
+        if (wait.told || wait.caller === null) return Effect.void;
+        const { taskId } = wait.caller;
+        offers.set(taskId, wait);
+        const waiter = offerWaiters.get(taskId);
+        offerWaiters.delete(taskId);
+        return waiter === undefined
+          ? Effect.void
+          : Effect.asVoid(Deferred.succeed(waiter, undefined));
+      }),
+    awaitWaitOffer: (taskId: NodeId) =>
+      Effect.suspend(() => {
+        if (offers.has(taskId)) return Effect.void;
+        const waiter = offerWaiters.get(taskId) ?? Deferred.makeUnsafe<void>();
+        offerWaiters.set(taskId, waiter);
+        return Deferred.await(waiter);
+      }),
+    /** The end of the wait an ending call tells its caller about, once. */
+    takeWaitOffer: (taskId: NodeId): number | undefined => {
+      const wait = offers.get(taskId);
+      offers.delete(taskId);
+      if (wait === undefined || wait.told) return undefined;
+      wait.told = true;
+      return wait.untilMs;
+    },
     /** The accounts known to be plans; anything else may cost money. */
     setPlans: (ids: ReadonlySet<string>) => {
       plans = ids;

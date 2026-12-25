@@ -153,6 +153,7 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { FailoverSignals } from "../orchestration-v2/FailoverSignals.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
@@ -769,6 +770,8 @@ function hasPendingChildRuns(
       (delegatedRun === undefined || run.ordinal > delegatedRun.ordinal),
   );
 }
+
+const isoTime = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
 
 function isTerminalTaskStatus(
   status: OrchestratorMcpDelegateTaskResult["status"],
@@ -1741,6 +1744,11 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  const failoverSignals = Option.getOrUndefined(yield* Effect.serviceOption(FailoverSignals));
+  const accountWaitUntil = (threadId: ThreadId | null | undefined) => {
+    const wait = threadId == null ? undefined : failoverSignals?.wait(threadId);
+    return wait === undefined ? {} : { waitsForAccountUntil: isoTime(wait.untilMs) };
+  };
   const delegatedCheckout = makeDelegatedCheckout({ threadLaunch, serverSettings });
   const turnStateField = (
     threadId: ThreadId,
@@ -2569,7 +2577,11 @@ const make = Effect.gen(function* () {
     const response: OrchestratorMcpDelegateTaskResult =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
         ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+        : {
+            ...result,
+            ...accountWaitUntil(task.childThreadId),
+            next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+          };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&
@@ -2660,13 +2672,28 @@ const make = Effect.gen(function* () {
     // The finalizer runs uninterruptibly, and only the wait and the fallback read are
     // restored, so a cancel just before or after the wait still upgrades without the read
     // acknowledging a result the caller never receives.
-    const waited = yield* restore(waitForTask(scope, taskId, timeoutMs)).pipe(
+    const waited = yield* restore(
+      waitForTask(scope, taskId, timeoutMs).pipe(
+        Effect.raceFirst(
+          failoverSignals === undefined
+            ? Effect.never
+            : Effect.as(failoverSignals.awaitWaitOffer(taskId), Option.none()),
+        ),
+      ),
+    ).pipe(
       Effect.onExit((exit) =>
         Exit.isSuccess(exit) && delivered(exit.value) ? Effect.void : upgradeWake,
       ),
     );
     if (Option.isSome(waited) && delivered(waited)) return waited.value;
-    return yield* restore(readTask(scope, taskId, Option.isNone(waited), true));
+    // Taken once, so a message about the same wait cannot follow.
+    const untilMs = failoverSignals?.takeWaitOffer(taskId);
+    const current = yield* restore(
+      readTask(scope, taskId, Option.isNone(waited) && untilMs === undefined, true),
+    );
+    return untilMs === undefined || isTerminalTaskStatus(current.status)
+      ? current
+      : { ...current, waitsForAccountUntil: isoTime(untilMs) };
   });
 
   /**
@@ -2755,6 +2782,7 @@ const make = Effect.gen(function* () {
       hasPendingQuestion: false,
       pendingApproval: null,
       waitTimedOut,
+      ...(terminal ? {} : accountWaitUntil(task.remoteChild?.threadId)),
     } satisfies OrchestratorMcpDelegateTaskResult;
   });
 
@@ -4736,6 +4764,7 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(threadManagementFailure));
       const status = result.run === null ? "idle" : runOutcome(result.run);
+      const accountWait = result.timedOut ? failoverSignals?.wait(input.threadId) : undefined;
       // A task's first run carries no task id; the child's untagged runs continue that task
       // until it has a result.
       const taskId =
@@ -4777,6 +4806,9 @@ const make = Effect.gen(function* () {
           : { pendingQuestionRequestIds: result.pendingQuestionRequestIds }),
         timedOut: result.timedOut,
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
+        ...(accountWait === undefined
+          ? {}
+          : { waitsForAccount: { wait: accountWait.key, until: isoTime(accountWait.untilMs) } }),
         ...(result.resultRun === undefined
           ? {}
           : {

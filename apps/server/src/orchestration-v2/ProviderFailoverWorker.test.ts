@@ -97,7 +97,14 @@ const harness = Effect.fn("failoverHarness")(function* (
       driver,
       model,
       cwd,
-      capabilities: ClaudeProviderCapabilities,
+      // One that takes nothing into a running turn, so a message for it waits in the queue.
+      capabilities:
+        instanceId === keyD
+          ? {
+              ...ClaudeProviderCapabilities,
+              turns: { ...ClaudeProviderCapabilities.turns, supportsActiveSteering: false },
+            }
+          : ClaudeProviderCapabilities,
       turns,
     });
     return background
@@ -370,7 +377,7 @@ const endTurn = Effect.fn("endTurn")(function* (
 });
 
 /** A working thread that delegated a task, whose own turn runs on plan A. */
-const delegated = Effect.fn("delegated")(function* (cwd: string) {
+const delegated = Effect.fn("delegated")(function* (cwd: string, callerOn = planA) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
@@ -380,8 +387,8 @@ const delegated = Effect.fn("delegated")(function* (cwd: string) {
       threadCreatedEvent(
         "event:caller:created",
         makeThread(threadId, now, {
-          providerInstanceId: planA,
-          modelSelection: { instanceId: planA, model },
+          providerInstanceId: callerOn,
+          modelSelection: { instanceId: callerOn, model },
           backupProviderInstanceId: planB,
           worktreePath: cwd,
         }),
@@ -419,6 +426,16 @@ const delegated = Effect.fn("delegated")(function* (cwd: string) {
   yield* effects.drain();
   const task = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
   const childId = task.childThreadId!;
+  /** What the caller got told about the task waiting: when, and what became of the message. */
+  const told = Effect.gen(function* () {
+    const { messages, runs } = yield* orchestrator.getThreadProjection(threadId);
+    return messages
+      .filter((message) => message.notification?.summary.includes("waits until"))
+      .map((message) => [
+        message.text.match(/waits until (\S+)/)?.[1],
+        runs.find((run) => run.userMessageId === message.id)?.status,
+      ]);
+  });
   /** What the caller has heard, once the server has looked again whether there is a result. */
   const heard = Effect.gen(function* () {
     yield* effects.drain();
@@ -432,7 +449,7 @@ const delegated = Effect.fn("delegated")(function* (cwd: string) {
         .length,
     };
   });
-  return { childId, taskId: task.id, projectId, heard };
+  return { childId, taskId: task.id, projectId, heard, told };
 });
 
 describe("ProviderFailoverWorker", () => {
@@ -953,14 +970,22 @@ describe("ProviderFailoverWorker", () => {
         const { base, cwd, accounts, turns } = yield* harness();
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
-          const { childId, taskId, heard } = yield* delegated(cwd);
+          // The caller has an account of its own, so it can plan around the wait.
+          const { childId, taskId, heard, told } = yield* delegated(cwd, keyD);
           yield* yield* start();
-          for (const id of [planB, planC, keyD]) accounts.set(id, { usageLimits: window(100) });
+          for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
           yield* endTurn(turns[1]!, limitReached);
           const restarted = yield* start();
           yield* orchestrator.recoverDelegatedTasks;
           yield* restarted;
           assert.deepEqual((yield* heard).tasks, [["running", false]]);
+          const [[opens, queued] = []] = yield* told;
+          assert.equal(queued, "queued");
+          assert.equal(
+            Date.parse(opens!),
+            DateTime.toEpochMillis(yield* DateTime.now) + 18_000_000,
+          );
+          assert.lengthOf(yield* told, 1);
           if (until === "a cancel") {
             yield* orchestrator.cancelDelegatedTask({
               parentThreadId: threadId,
@@ -975,6 +1000,11 @@ describe("ProviderFailoverWorker", () => {
           }
           yield* TestClock.adjust("6 hours");
           yield* restarted;
+          // Unread it is no news any more: the task goes on, or the caller ended it.
+          assert.deepEqual(
+            (yield* told).map(([, status]) => status),
+            ["cancelled"],
+          );
           const { tasks, runs } = yield* heard;
           assert.deepEqual([tasks, runs.length], [[...ends], went]);
         }).pipe(Effect.provide(base));

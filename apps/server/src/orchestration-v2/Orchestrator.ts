@@ -278,6 +278,7 @@ import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { FailoverSignals } from "./FailoverSignals.ts";
+import { isWaitMessage } from "./HelperWaits.ts";
 import { failoverContinuationMessageId, failoverContinuedRunId } from "./ProviderFailover.ts";
 import { withAccountChange as withAccountChangeOf } from "./ThreadBackup.ts";
 import { failoverMessage, makeThreadFailoverCommands } from "./ThreadFailoverCommands.ts";
@@ -3015,6 +3016,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (["completed", "failed", "cancelled", "interrupted"].includes(task.status)) return true;
     // The linked task's follower withdraws its wake when the request closes there.
     if (childThreadId === null) return task.remoteChild === undefined;
+    if (isWaitMessage(messageId)) {
+      return yield* projectionStore
+        .getThreadRecords(childThreadId, ["runs"], { latestRunLimit: 1 })
+        .pipe(
+          Effect.map(({ runs }) => runs.at(-1)?.status !== "failed"),
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
+          ),
+        );
+    }
     const child = yield* projectionStore
       .getThreadRecords(childThreadId, ["runtimeRequests"], { runtimeRequestStatuses: ["pending"] })
       .pipe(
