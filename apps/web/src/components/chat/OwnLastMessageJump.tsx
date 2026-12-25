@@ -66,7 +66,7 @@ export function useOwnLastMessageJump(input: {
       );
     };
     const schedule = () => {
-      frame ??= view.requestAnimationFrame(measure);
+      if (frame === null) frame = view.requestAnimationFrame(measure);
     };
     measure();
     scrollNode.addEventListener("scroll", schedule, { passive: true });
