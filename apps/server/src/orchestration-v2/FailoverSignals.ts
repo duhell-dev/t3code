@@ -1,0 +1,72 @@
+/**
+ * duHell fork: what the failover worker and the orchestrator tell each other, in memory. A run
+ * that failed because its account refuses work is no result yet while the worker can still go on
+ * from it. A restart forgets this and holds such runs again until the worker has looked at them.
+ */
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { FAILOVER_LOOKBACK_MS, failoverCause } from "./ProviderFailover.ts";
+
+/** Less than what the worker reads back after a restart, so no run is held that it never sees. */
+const HELD_MS = FAILOVER_LOOKBACK_MS - 60 * 60 * 1000;
+
+interface FailedRun {
+  readonly id: RunId;
+  readonly status: string;
+  readonly completedAt: DateTime.Utc | null;
+}
+
+const make = () => {
+  const decided = new Map<RunId, "continued" | "given-up">();
+  const waiters = new Map<RunId, Deferred.Deferred<void>>();
+  let plans: ReadonlySet<string> = new Set();
+
+  const decide = (runId: RunId, decision: "continued" | "given-up") =>
+    Effect.suspend(() => {
+      decided.set(runId, decision);
+      const waiter = waiters.get(runId);
+      waiters.delete(runId);
+      return waiter === undefined
+        ? Effect.void
+        : Effect.asVoid(Deferred.succeed(waiter, undefined));
+    });
+
+  return {
+    /**
+     * Whether `run` failed but may still go on by itself. A continued run stays held: a reader
+     * with an older snapshot must not take its failure for the end.
+     */
+    holds: (run: FailedRun, failure: OrchestrationV2ProviderFailure | null, nowMs: number) =>
+      run.status === "failed" &&
+      run.completedAt !== null &&
+      DateTime.toEpochMillis(run.completedAt) > nowMs - HELD_MS &&
+      failoverCause(failure) !== null &&
+      decided.get(run.id) !== "given-up",
+    continued: (runId: RunId) => decide(runId, "continued"),
+    giveUp: (runId: RunId) => decide(runId, "given-up"),
+    awaitDecision: (runId: RunId) =>
+      Effect.suspend(() => {
+        if (decided.has(runId)) return Effect.void;
+        const waiter = waiters.get(runId) ?? Deferred.makeUnsafe<void>();
+        waiters.set(runId, waiter);
+        return Deferred.await(waiter);
+      }),
+    /** The accounts known to be plans; anything else may cost money. */
+    setPlans: (ids: ReadonlySet<string>) => {
+      plans = ids;
+    },
+    isPlan: (instanceId: string) => plans.has(instanceId),
+  };
+};
+
+export class FailoverSignals extends Context.Service<FailoverSignals, ReturnType<typeof make>>()(
+  "t3/orchestration-v2/FailoverSignals",
+) {}
+
+export const layer = Layer.sync(FailoverSignals, make);

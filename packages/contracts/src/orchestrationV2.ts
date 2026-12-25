@@ -4313,7 +4313,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     runId: RunId,
     from: ProviderInstanceId,
     to: ProviderInstanceId,
-    nextBackup: ProviderInstanceId,
+    nextBackup: Schema.NullOr(ProviderInstanceId),
     requested: Schema.Boolean,
     releaseQueue: Schema.Boolean,
     notice: Schema.NullOr(

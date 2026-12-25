@@ -7,6 +7,7 @@ import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2Command,
+  OrchestrationV2ContextTransfer,
   OrchestrationV2DomainEvent,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ServerCommand,
@@ -57,6 +58,19 @@ export const failoverMessage = (
   createdBy: "agent",
   creationSource: "server",
 });
+
+/** Whether the caller of a delegated task already got `runId` as the task's result. */
+export const resultWasSent = (
+  threadId: OrchestrationV2AppThread["id"],
+  runId: string,
+  transfers: ReadonlyArray<OrchestrationV2ContextTransfer>,
+): boolean =>
+  transfers.some(
+    (transfer) =>
+      transfer.type === "subagent_result" &&
+      transfer.sourceThreadId === threadId &&
+      transfer.sourcePoint.runId === runId,
+  );
 
 export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: {
   readonly projectionStore: Pick<
@@ -226,11 +240,15 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
       readonly send: (message: ReturnType<typeof failoverMessage>) => Effect.Effect<A, E2, R2>;
     },
   ) {
-    const { thread, runs, providerThreads, turnItems } = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs", "providerThreads", "turnItems"], {
-        turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
-        turnItemStatuses: ["pending", "running", "waiting"],
-      })
+    const { thread, runs, providerThreads, turnItems, contextTransfers } = yield* projectionStore
+      .getThreadRecords(
+        command.threadId,
+        ["runs", "providerThreads", "turnItems", "contextTransfers"],
+        {
+          turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
+          turnItemStatuses: ["pending", "running", "waiting"],
+        },
+      )
       .pipe(mapError(command));
     const latest = latestExecuted(runs.map((run) => ({ ...run, failure: null })));
     const moves = command.to !== command.from;
@@ -246,6 +264,19 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
       return yield* Effect.fail(
         refuse(command, "The thread moved on before its account could be switched."),
       );
+    }
+    // Its caller already heard that this run failed, or cancelled the task: going on now would do
+    // the work a second time beside whatever the caller started instead.
+    const cancelled =
+      thread.lineage.relationshipToParent === "subagent" && thread.lineage.parentThreadId !== null
+        ? (yield* projectionStore
+            .getThreadRecords(thread.lineage.parentThreadId, ["subagents"], {
+              subagentChildThreadIds: [thread.id],
+            })
+            .pipe(mapError(command))).subagents.some((task) => task.cancelledRunId === latest.id)
+        : false;
+    if (cancelled || resultWasSent(thread.id, latest.id, contextTransfers)) {
+      return yield* Effect.fail(refuse(command, "The task this thread worked on is over."));
     }
     const endedWork = moves
       ? derivePendingBackgroundWork({

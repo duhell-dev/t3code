@@ -45,6 +45,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import { failoverContinuationMessageId, failoverContinuedRunId } from "./ProviderFailover.ts";
 import type {
   ActiveThreadListEntry,
   ProjectionRecordField,
@@ -1368,7 +1369,19 @@ const make = Effect.gen(function* () {
         anchorRun = current;
       }
       targetRunId = current.id;
-      const run = latestRestartContinuation(chain, current);
+      let run = latestRestartContinuation(chain, current);
+      // duHell fork: a failover goes on in a new run, linked by the message that started it.
+      while (run.status === "failed") {
+        const nextId = yield* messageRunId(
+          MessageId.make(failoverContinuationMessageId(input.threadId, run.id)),
+        );
+        if (nextId == null) break;
+        const nextChain = yield* readRunsWith([nextId]);
+        const next = nextChain.find((candidate) => candidate.id === nextId);
+        if (next === undefined) break;
+        targetRunId = next.id;
+        run = latestRestartContinuation(nextChain, next);
+      }
       const terminal = isTerminalRunStatus(run.status);
       const pending = terminal && (yield* orchestrator.restartContinuationPending(run));
       if (pending) watchContinuation(run);
@@ -1489,6 +1502,11 @@ const make = Effect.gen(function* () {
         }
       }
       for (const run of laterRuns) {
+        const failedOver = failoverContinuedRunId(input.threadId, run.userMessageId);
+        if (failedOver !== null) {
+          if (dropped.has(failedOver)) dropped.add(run.id);
+          continue;
+        }
         if (run.restartContinuationOfRunId !== undefined) {
           const source = runsById.get(run.restartContinuationOfRunId);
           if (

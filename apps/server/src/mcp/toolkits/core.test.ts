@@ -1061,6 +1061,7 @@ it.effect(
         ...state,
       }) as never;
     const commands: Array<string> = [];
+    let setByPerson: (id: string) => Effect.Effect<unknown, unknown> = () => Effect.void;
     return Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
       const configure = (args: object, access: "full-access" | "read-only" = "full-access") =>
@@ -1078,7 +1079,7 @@ it.effect(
       expect(yield* refusal("own")).toContain("already runs on");
       expect(yield* refusal("full")).toContain("full until");
       expect(yield* refusal("signed-out")).toContain("is signed out");
-      expect(yield* refusal("key")).toContain("paid accounts are not allowed");
+      expect(yield* refusal("key")).toContain("only a person");
       expect(yield* refusal("other-agent")).toContain("Usable now: free.");
       // Another thread's turn is not a manager's to end.
       expect(declaredFailure(yield* configure({ backup: { switchNow: true } })).message).toContain(
@@ -1096,6 +1097,12 @@ it.effect(
         modelSelection: { instanceId: "own" },
         backupProviderInstanceId: "free",
       });
+
+      // A paid account a person chose stays valid until somebody replaces it.
+      yield* setByPerson("key");
+      expect(
+        (yield* configure({ backup: { providerInstance: "key" } })).structuredContent,
+      ).toMatchObject({ backupProviderInstanceId: "key" });
     }).pipe(
       Effect.provide(
         layerThreadServer({
@@ -1113,6 +1120,7 @@ it.effect(
             account("other-agent", { driver: "codex" as ServerProvider["driver"] }),
           ],
           settings: {
+            providerFailoverAllowPaid: true,
             providerInstances: Object.fromEntries(
               ["own", "free", "full", "signed-out", "key", "other-agent"].map((id) => [
                 id,
@@ -1133,13 +1141,22 @@ it.effect(
               },
             },
           ],
-          wrapThreads: (real) => ({
-            dispatch: (command) =>
-              Effect.suspend(() => {
-                commands.push(command.type);
-                return real.dispatch(command);
-              }),
-          }),
+          wrapThreads: (real) => {
+            setByPerson = (id) =>
+              real.dispatch({
+                type: "thread.backup.set",
+                commandId: CommandId.make(`command:person:${id}`),
+                threadId: managed,
+                providerInstanceId: ProviderInstanceId.make(id),
+              });
+            return {
+              dispatch: (command) =>
+                Effect.suspend(() => {
+                  commands.push(command.type);
+                  return real.dispatch(command);
+                }),
+            };
+          },
         }),
       ),
     );

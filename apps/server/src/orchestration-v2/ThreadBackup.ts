@@ -15,11 +15,11 @@ import * as DateTime from "effect/DateTime";
 
 import { usageExhaustedUntilMs, type RunExhaustion } from "./ProviderFailover.ts";
 
-/** What makes an instance unusable for a thread right now; `untilMs` when it ends by itself. */
+/** What makes an instance unusable for a thread right now. */
 export interface Unusable {
   readonly reason: string;
-  readonly full: boolean;
-  readonly untilMs?: number;
+  /** It ends at a reset, without anybody doing something. */
+  readonly passes: boolean;
 }
 
 export interface AccountsInput {
@@ -47,16 +47,16 @@ export function accountProblem(
   instanceId: ProviderInstanceId,
 ): Unusable | null {
   const provider = input.providers.find((candidate) => candidate.instanceId === instanceId);
-  if (provider === undefined) return { reason: "does not exist here", full: false };
+  if (provider === undefined) return { reason: "does not exist here", passes: false };
   if (
     !provider.enabled ||
     !provider.installed ||
     provider.status === "disabled" ||
     !resolveProjectProviderInstanceEnabled(input.settings, thread.projectId, instanceId)
   ) {
-    return { reason: "is turned off here", full: false };
+    return { reason: "is turned off here", passes: false };
   }
-  if (provider.auth.status === "unauthenticated") return { reason: "is signed out", full: false };
+  if (provider.auth.status === "unauthenticated") return { reason: "is signed out", passes: false };
   const model = thread.modelSelection.model;
   const refused = input.exhaustion(instanceId, model);
   const untilMs = Math.max(
@@ -65,8 +65,12 @@ export function accountProblem(
   );
   if (untilMs > input.nowMs) {
     return refused?.cause === "authentication"
-      ? { reason: "is signed out", full: false, untilMs }
-      : { reason: `is full until ${until(untilMs)}`, full: true, untilMs };
+      ? { reason: "is signed out", passes: false }
+      : {
+          reason: `is full until ${until(untilMs)}`,
+          // A payment comes from a person, however often the server looks.
+          passes: refused?.cause !== "billing" && refused?.cause !== "subscription_past_due",
+        };
   }
   return null;
 }
@@ -100,34 +104,58 @@ export function backupProblem(
   return accountProblem(input, thread, instanceId)?.reason ?? null;
 }
 
+/** Only a person spends money, so an account that is not known to be a plan is never picked. */
+export const isPlan = (input: Pick<AccountsInput, "providers">, instanceId: string): boolean =>
+  input.providers.some(
+    (provider) => provider.instanceId === instanceId && !isPaidProvider(provider),
+  );
+
 /**
- * The backup a thread gets when nobody chose one: a usable account, subscriptions first. An
- * instance with its own endpoint can run another model behind the same name, so it has to be set.
+ * The backup a thread gets when nobody chose one: a usable plan. An instance with its own
+ * endpoint can run another model behind the same name, so it has to be set.
  */
 export function pickBackup(input: AccountsInput, thread: BackupThread): ProviderInstanceId | null {
-  const usable = input.providers.filter(
-    (provider) =>
-      provider.auth.type !== "customEndpoint" &&
-      backupProblem(input, thread, provider.instanceId) === null,
+  return (
+    input.providers.find(
+      (provider) =>
+        !isPaidProvider(provider) &&
+        provider.auth.type !== "customEndpoint" &&
+        backupProblem(input, thread, provider.instanceId) === null,
+    )?.instanceId ?? null
   );
-  return (usable.find((provider) => !isPaidProvider(provider)) ?? usable[0])?.instanceId ?? null;
 }
+
+/** Whether the thread's account or its backup works, or will after a reset. */
+export const goesOnByItself = (input: AccountsInput, thread: BackupThread): boolean =>
+  [thread.providerInstanceId, thread.backupProviderInstanceId].some((instanceId) => {
+    if (instanceId == null) return false;
+    const problem = accountProblem(input, thread, instanceId);
+    if (problem !== null) return problem.passes;
+    return (
+      instanceId === thread.providerInstanceId || backupProblem(input, thread, instanceId) === null
+    );
+  });
 
 /**
  * The thread after its account changed outside a failover (a person's pick, a queued message with
- * its own model). Landing on the backup swaps the two, and a request to move is over: it was made
- * on the account the thread has left.
+ * its own model). Landing on the backup makes the account it left the backup, unless that one
+ * may cost money. A request to move is over: it was made on the account the thread has left.
  */
 export function withAccountChange<Thread extends OrchestrationV2AppThread>(
   before: Pick<OrchestrationV2AppThread, "providerInstanceId">,
   after: Thread,
+  isPlan: (instanceId: string) => boolean,
 ): Thread {
   if (after.providerInstanceId === before.providerInstanceId) return after;
   return {
     ...after,
     ...(after.backupSwitchRunId == null ? {} : { backupSwitchRunId: null }),
     ...(after.backupProviderInstanceId === after.providerInstanceId
-      ? { backupProviderInstanceId: before.providerInstanceId }
+      ? {
+          backupProviderInstanceId: isPlan(before.providerInstanceId)
+            ? before.providerInstanceId
+            : null,
+        }
       : {}),
   };
 }

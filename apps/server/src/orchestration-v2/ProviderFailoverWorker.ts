@@ -28,8 +28,10 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as FailoverSignals from "./FailoverSignals.ts";
 import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import {
+  FAILOVER_LOOKBACK_MS,
   exhaustionFromRun,
   failedAgainOnResume,
   failoverCause,
@@ -44,21 +46,24 @@ import {
 import {
   accountProblem,
   backupProblem,
+  goesOnByItself,
+  isPlan,
   pickBackup,
   type AccountsInput,
   type BackupThread,
 } from "./ThreadBackup.ts";
-import { failoverNoticeItem } from "./ThreadFailoverCommands.ts";
+import { failoverNoticeItem, resultWasSent } from "./ThreadFailoverCommands.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
-/** Failures older than this neither move threads nor count against an account. */
-const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Tries for a move the orchestrator refuses while nothing about the thread changes. */
 const MOVE_ATTEMPTS = 3;
 const MOVE_RETRY_MS = 10_000;
 
 const STOP_SIGNAL = "provider-failover-stop";
 const FAILED_SIGNAL = "provider-failover-failed";
+
+const isOver = (status: OrchestrationV2Run["status"]) =>
+  ["completed", "failed", "cancelled", "interrupted", "rolled_back"].includes(status);
 
 const isThreadEvent = (
   event: OrchestrationV2DomainEvent,
@@ -77,6 +82,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const refusals = yield* ProviderAccountRefusals.ProviderAccountRefusals;
+  const signals = yield* FailoverSignals.FailoverSignals;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
 
@@ -87,6 +93,8 @@ const make = Effect.gen(function* () {
    * a pass looks again once an account works; before that, and at Infinity, only an event helps.
    */
   const waiting = new Map<ThreadId, { readonly thread: BackupThread; readonly fromMs: number }>();
+  /** Waiting threads whose callers were told that nothing goes on by itself. */
+  const givenUp = new Set<ThreadId>();
   /** Threads whose agent asked to move; their completed runs are looked at. */
   const requested = new Set<ThreadId>();
   /** Threads known to have a backup, threads to give one to, and those no account is left for. */
@@ -99,6 +107,9 @@ const make = Effect.gen(function* () {
   const accounts = Effect.gen(function* () {
     const providers = yield* providerRegistry.getProviders;
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    signals.setPlans(
+      new Set(providers.map((p) => p.instanceId).filter((id) => isPlan({ providers }, id))),
+    );
     return {
       providers,
       settings: yield* settings.getSettings,
@@ -137,7 +148,8 @@ const make = Effect.gen(function* () {
       waiting.has(threadId) &&
       (event.type.startsWith("thread.") ||
         event.type.startsWith("run.") ||
-        event.type === "runtime-request.updated")
+        event.type === "runtime-request.updated" ||
+        (event.type === "turn-item.updated" && event.payload.type === "run_interrupt_request"))
     ) {
       dirty.add(threadId);
     }
@@ -156,7 +168,10 @@ const make = Effect.gen(function* () {
       thread.deletedAt !== null ||
       thread.archivedAt !== null ||
       isProviderNativeSubagentThread(thread) ||
-      (current !== null && backupProblem(input, thread, ProviderInstanceId.make(current)) === null)
+      (current !== null &&
+        // A paid one is a person's choice and stays, even while it is unusable.
+        (input.providers.some((p) => p.instanceId === current && isPaidProvider(p)) ||
+          backupProblem(input, thread, ProviderInstanceId.make(current)) === null))
     ) {
       if (current !== null) covered.add(threadId);
       return;
@@ -179,11 +194,15 @@ const make = Effect.gen(function* () {
   });
 
   const read = Effect.fn("ProviderFailoverWorker.read")(function* (threadId: ThreadId) {
-    const { thread, runs, turnItems, runtimeRequests } = yield* projections.getThreadRecords(
-      threadId,
-      ["runs", "turnItems", "runtimeRequests"],
-      { turnItemTypes: ["error", "system_notice"], runtimeRequestStatuses: ["pending"] },
-    );
+    const { thread, runs, turnItems, runtimeRequests, contextTransfers } =
+      yield* projections.getThreadRecords(
+        threadId,
+        ["runs", "turnItems", "runtimeRequests", "contextTransfers"],
+        {
+          turnItemTypes: ["error", "system_notice", "run_interrupt_request"],
+          runtimeRequestStatuses: ["pending"],
+        },
+      );
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const failoverRuns = runs.map((run) => ({
       ...run,
@@ -191,7 +210,7 @@ const make = Effect.gen(function* () {
     }));
     for (const run of failoverRuns) {
       const refusal = exhaustionFromRun(run);
-      if (refusal === null || refusal.failedAtMs < nowMs - LOOKBACK_MS) continue;
+      if (refusal === null || refusal.failedAtMs < nowMs - FAILOVER_LOOKBACK_MS) continue;
       refusals.note(
         failedAgainOnResume(threadId, run, failoverRuns)
           ? { ...refusal, ignoresReadings: true }
@@ -199,8 +218,17 @@ const make = Effect.gen(function* () {
         nowMs,
       );
     }
+    const latest = latestExecuted(failoverRuns);
+    const over =
+      latest !== null &&
+      latest.status === "failed" &&
+      (resultWasSent(threadId, latest.id, contextTransfers) ||
+        turnItems.some(
+          (item) => item.type === "run_interrupt_request" && item.runId === latest.id,
+        ));
     return {
       thread,
+      asksUser: runtimeRequests.length > 0,
       runs: failoverRuns,
       noticeIds: new Set(turnItems.map((item) => item.id as string)),
       blocked:
@@ -208,7 +236,8 @@ const make = Effect.gen(function* () {
         thread.deletedAt !== null ||
         thread.settledOverride === "settled" ||
         isProviderNativeSubagentThread(thread) ||
-        runtimeRequests.length > 0,
+        runtimeRequests.length > 0 ||
+        over,
     };
   });
 
@@ -240,6 +269,20 @@ const make = Effect.gen(function* () {
     });
   });
 
+  /**
+   * Nothing goes on by itself any more, so whoever waits for the run hears that it failed. Awaited
+   * before any other look at the thread: a move while the caller is being told would start the
+   * work again beside the caller's replacement.
+   */
+  const giveUp = Effect.fn("ProviderFailoverWorker.giveUp")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    givenUp.add(threadId);
+    yield* signals.giveUp(runId);
+    yield* threads.recoverDelegatedTask(threadId).pipe(Effect.retry({ times: 3 }));
+  });
+
   const move = Effect.fn("ProviderFailoverWorker.move")(function* (
     input: AccountsInput,
     thread: OrchestrationV2AppThread,
@@ -255,7 +298,9 @@ const make = Effect.gen(function* () {
         : ProviderInstanceId.make(decision.to);
     const cause = decision.type === "requested" ? null : decision.cause;
     const backup = thread.backupProviderInstanceId ?? null;
-    const nextBackup = pickBackup(input, { ...thread, providerInstanceId: to }) ?? from;
+    const nextBackup =
+      pickBackup(input, { ...thread, providerInstanceId: to }) ??
+      (to !== from && isPlan(input, from) ? from : null);
     const paid = input.providers.some(
       (provider) => provider.instanceId === to && isPaidProvider(provider),
     );
@@ -325,7 +370,8 @@ const make = Effect.gen(function* () {
     if (Result.isSuccess(result)) {
       refusedMoves.delete(run.id);
       waiting.delete(thread.id);
-      return;
+      givenUp.delete(thread.id);
+      return yield* signals.continued(run.id);
     }
     refusedMoves.set(run.id, attempts);
     yield* Effect.logWarning("orchestration-v2.provider-failover.refused", {
@@ -347,10 +393,11 @@ const make = Effect.gen(function* () {
         reason: result.failure.message,
       }),
     });
+    yield* giveUp(thread.id, run.id);
   });
 
   const look = Effect.fn("ProviderFailoverWorker.look")(function* (threadId: ThreadId) {
-    const { thread, runs, noticeIds, blocked } = yield* read(threadId);
+    const { thread, runs, noticeIds, blocked, asksUser } = yield* read(threadId);
     // Read after this thread's own refusal was noted, so it counts.
     const input = yield* accounts;
     const backup = thread.backupProviderInstanceId ?? pickBackup(input, thread);
@@ -370,8 +417,17 @@ const make = Effect.gen(function* () {
     });
     if (decision === null) {
       // Archived, settled, asking the user or about to start a queued message: an event ends that.
-      if (failoverCause(latestExecuted(runs)?.failure ?? null) === null) waiting.delete(threadId);
-      else waiting.set(threadId, { thread, fromMs: Infinity });
+      const latest = latestExecuted(runs);
+      if (latest === null || failoverCause(latest.failure) === null) {
+        waiting.delete(threadId);
+        givenUp.delete(threadId);
+        return;
+      }
+      waiting.set(threadId, { thread, fromMs: Infinity });
+      const goesOn =
+        asksUser ||
+        runs.some((run) => run.id !== latest.id && !isOver(run.status) && run.queueHeld !== true);
+      if (!goesOn) yield* giveUp(threadId, latest.id);
       return;
     }
     const run = runs.find((candidate) => candidate.id === decision.run.id)!;
@@ -380,9 +436,13 @@ const make = Effect.gen(function* () {
       if (thread.backupProviderInstanceId == null && backup !== null) yield* cover(input, threadId);
       return yield* move(input, { ...thread, backupProviderInstanceId: backup }, run, decision);
     }
-    waiting.set(threadId, { thread: { ...thread, backupProviderInstanceId: backup }, fromMs: 0 });
+    const standing = { ...thread, backupProviderInstanceId: backup };
+    waiting.set(threadId, { thread: standing, fromMs: 0 });
     const noticeId = ids.derive.runSignalTurnItem({ runId: run.id, signal: STOP_SIGNAL });
-    if (noticeIds.has(noticeId)) return;
+    if (noticeIds.has(noticeId)) {
+      if (!goesOnByItself(input, standing)) yield* giveUp(threadId, run.id);
+      return;
+    }
     const name = (id: string) =>
       input.providers.find((provider) => provider.instanceId === id)?.displayName ?? id;
     yield* writeNotice({
@@ -397,6 +457,7 @@ const make = Effect.gen(function* () {
         cause: decision.cause,
       }),
     });
+    if (!goesOnByItself(input, standing)) yield* giveUp(threadId, run.id);
   });
 
   const guarded = <E>(threadId: ThreadId, step: string, effect: Effect.Effect<void, E>) =>
@@ -408,7 +469,7 @@ const make = Effect.gen(function* () {
 
   const pass = Effect.fn("ProviderFailoverWorker.pass")(function* () {
     if (!started) {
-      const since = DateTime.subtract(yield* DateTime.now, { milliseconds: LOOKBACK_MS });
+      const since = DateTime.subtract(yield* DateTime.now, { milliseconds: FAILOVER_LOOKBACK_MS });
       const start = yield* projections.getProviderFailoverStart(since);
       // Every refusal counts before any thread picks an account.
       yield* Effect.forEach(
@@ -420,6 +481,7 @@ const make = Effect.gen(function* () {
       for (const threadId of start.requested) requested.add(threadId);
       for (const threadId of start.withoutBackup) uncovered.add(threadId);
       started = true;
+      yield* accounts;
     }
     if (dirty.size === 0 && waiting.size === 0 && uncovered.size === 0) return;
     const input = yield* accounts;
@@ -427,6 +489,7 @@ const make = Effect.gen(function* () {
       if (fromMs > input.nowMs) continue;
       const backup = thread.backupProviderInstanceId;
       if (
+        (!givenUp.has(threadId) && !goesOnByItself(input, thread)) ||
         accountProblem(input, thread, thread.providerInstanceId) === null ||
         (backup != null && backupProblem(input, thread, backup) === null)
       ) {
@@ -459,7 +522,7 @@ const make = Effect.gen(function* () {
   const accountsChanged = Effect.suspend(() => {
     for (const threadId of unlucky) uncovered.add(threadId);
     unlucky.clear();
-    return passNow;
+    return Effect.andThen(accounts, passNow);
   });
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => accountsChanged));
   yield* forkParked(Stream.runForEach(providerRegistry.streamChanges, () => accountsChanged));

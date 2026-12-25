@@ -85,14 +85,22 @@ only part of it; check the entry again when upstream changes that part.
 Every thread names one backup, another provider instance of the same agent. When a run fails because
 its account is full, signed out or out of credit, the thread moves to the backup at once and
 continues there. Background work of the old session ends and is listed in the message the agent gets.
-The same step names the next usable account as the new backup, plans before paid accounts
-(`providerFailoverAllowPaid`).
+The same step names the next usable plan as the new backup.
+
+Only a person spends money: the server never picks an account that bills per request, and
+`t3_thread_configure` refuses to set one that is not the backup already. Without a free plan the old
+one stays the backup, or there is none and the thread waits for the reset. A paid backup also needs
+`providerFailoverAllowPaid`.
 
 There is no order of accounts and no way back on its own, on purpose: the thread itself or whoever
 manages the accounts sets the backup with `t3_thread_configure` (`backup`), on a sleeping or stuck
 thread too, and `t3_thread_list` shows every thread's account and backup. With account and backup
 both unusable the server picks no third one; the thread waits for a reset, a sign-in or another
-backup. `apps/server/src/orchestration-v2/threadBackup` models the rules.
+backup.
+
+Whoever delegated a task hears its real result, however often the task moved. It hears "failed" only
+when neither account comes back without a person, and then the task is not taken up again.
+`apps/server/src/orchestration-v2/threadBackup` models these rules.
 
 ## Updating servers
 

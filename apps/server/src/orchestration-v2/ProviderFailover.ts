@@ -4,7 +4,7 @@
  * to its backup account and continue there. Pure decisions only; ProviderFailoverWorker.ts reads
  * the state and ThreadFailoverCommands.ts carries them out.
  */
-import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProviderFailure,
   OrchestrationV2Run,
@@ -32,6 +32,8 @@ export const CLAUDE_SUBSCRIPTION_PAST_DUE =
 
 /** How long an instance counts as exhausted when the failure carries no reset time. */
 export const FAILOVER_AUTH_BACKOFF_MS = 30 * 60 * 1000;
+/** How far back a restarted server looks for threads that still wait. */
+export const FAILOVER_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILOVER_BILLING_BACKOFF_MS = 30 * 60 * 1000;
 export const FAILOVER_LIMIT_BACKOFF_MS = 5 * 60 * 60 * 1000;
 
@@ -42,7 +44,7 @@ const CONTINUATION_MESSAGE_PREFIX = "failover-continue:";
 export function failoverContinuationText(input: {
   readonly from: string;
   readonly to: string;
-  readonly backup: string;
+  readonly backup: string | null;
   /** Null when the agent asked for the move itself. */
   readonly cause: FailoverCause | null;
 }): string {
@@ -50,7 +52,11 @@ export function failoverContinuationText(input: {
     input.cause === null
       ? `You asked to move to your backup. This thread now runs on ${input.to} instead of ${input.from}.`
       : `The previous provider instance ${input.from} stopped working because ${failoverCauseText(input.cause)}. This thread now runs on ${input.to}, its backup. That failure is not part of your task; ignore it.`;
-  return `${why} Your next backup is ${input.backup}. Check that it fits; t3_thread_configure with \`backup\` changes it. Continue where you left off.`;
+  const next =
+    input.backup === null
+      ? "No other plan is free, so you have no backup now; t3_thread_configure with `backup` sets one."
+      : `Your next backup is ${input.backup}. Check that it fits; t3_thread_configure with \`backup\` changes it.`;
+  return `${why} ${next} Continue where you left off.`;
 }
 
 /** The continuation when the thread's own account works again before its backup was needed. */
@@ -155,9 +161,9 @@ export function failoverContinuationMessageId(threadId: ThreadId, failedRunId: R
 }
 
 /** The failed run a failover continuation continues, or null for any other message. */
-function failoverContinuedRunId(threadId: ThreadId, userMessageId: string): string | null {
+export function failoverContinuedRunId(threadId: ThreadId, userMessageId: string): RunId | null {
   const prefix = `${CONTINUATION_MESSAGE_PREFIX}${threadId}:`;
-  return userMessageId.startsWith(prefix) ? userMessageId.slice(prefix.length) : null;
+  return userMessageId.startsWith(prefix) ? RunId.make(userMessageId.slice(prefix.length)) : null;
 }
 
 /** Until when a failure makes its instance unusable, in epoch ms. */

@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import * as ProviderAccountRefusals from "../orchestration-v2/ProviderAccountRefusals.ts";
-import { backupProblem } from "../orchestration-v2/ThreadBackup.ts";
+import { backupProblem, isPlan } from "../orchestration-v2/ThreadBackup.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveProviderInstanceRef } from "./providerInventory.ts";
@@ -55,10 +55,20 @@ export const configureBackup = Effect.fn("mcp.configureBackup")(function* (input
       ? (thread.backupProviderInstanceId ?? null)
       : yield* resolveProviderInstanceRef(providers, input.providerInstance);
   if (backup === null) return yield* refused("This thread has no backup yet. Set one first.");
+  // Money is a person's decision; one that is already the backup was theirs.
+  if (backup !== thread.backupProviderInstanceId && !isPlan(accounts, backup)) {
+    return yield* refused(
+      `${backup} may bill per request, and only a person makes such an account a backup. Pick a plan.`,
+    );
+  }
   const problem = backupProblem(accounts, thread, backup);
   if (problem !== null) {
     const usable = providers
-      .filter((provider) => backupProblem(accounts, thread, provider.instanceId) === null)
+      .filter(
+        (provider) =>
+          isPlan(accounts, provider.instanceId) &&
+          backupProblem(accounts, thread, provider.instanceId) === null,
+      )
       .map((provider) => provider.instanceId);
     return yield* refused(
       `${backup} ${problem}, so it cannot be the backup. Usable now: ${usable.join(", ") || "none"}.`,
