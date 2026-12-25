@@ -27,6 +27,7 @@ import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { failoverContinuedRunId } from "./ProviderFailover.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { adoptStepTurn } from "../workflows/WorkflowStore.ts";
@@ -490,6 +491,13 @@ export const make = Effect.gen(function* () {
             );
           })
         : [];
+      // duHell fork: after a move the thread is on its new account already, so nobody else goes on
+      // from there, whatever the user wants for turns a restart cut off.
+      resendCandidates.push(
+        ...unstartedRuns.filter(
+          (run) => failoverContinuedRunId(projection.thread.id, run.userMessageId) !== null,
+        ),
+      );
       const resentRuns: Array<OrchestrationV2ThreadProjection["runs"][number]> = [];
       const resends: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
       for (const run of resendCandidates) {

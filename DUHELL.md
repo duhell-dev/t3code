@@ -86,6 +86,7 @@ Every thread names one backup, another provider instance of the same agent. When
 its account is full, signed out or out of credit, the thread moves to the backup at once and
 continues there. Background work of the old session ends and is listed in the message the agent gets.
 The same step names the next usable plan as the new backup.
+A restart sends that message again until the provider took it, also with continuing after updates off.
 
 Only a person spends money: the server never picks an account that bills per request, and
 `t3_thread_configure` refuses to set one that is not the backup already. Without a free plan the old

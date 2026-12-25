@@ -8,7 +8,10 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -39,6 +42,7 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as FailoverSignals from "./FailoverSignals.ts";
 import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import * as ProviderFailoverWorker from "./ProviderFailoverWorker.ts";
+import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -148,6 +152,8 @@ const harness = Effect.fn("failoverHarness")(function* (
 
 const start = Effect.fn("startFailoverWorker")(function* (
   wrapDispatch: (dispatch: Dispatch) => Dispatch = (dispatch) => dispatch,
+  /** Gets the threads whose callers the worker itself told, not only released to look again. */
+  told: Array<ThreadId> = [],
 ) {
   const threads = yield* ThreadManagement.ThreadManagementService;
   let sweep: Effect.Effect<void> = Effect.void;
@@ -158,6 +164,8 @@ const start = Effect.fn("startFailoverWorker")(function* (
         Layer.succeed(ThreadManagement.ThreadManagementService, {
           ...threads,
           dispatch: wrapDispatch(threads.dispatch),
+          recoverDelegatedTask: (id) =>
+            Effect.tap(threads.recoverDelegatedTask(id), () => Effect.sync(() => told.push(id))),
         }),
       ),
       Layer.provide(
@@ -178,6 +186,7 @@ const start = Effect.fn("startFailoverWorker")(function* (
 const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (
   cwd: string,
   backup: ProviderInstanceId | null = planB,
+  failure: OrchestrationV2ProviderFailure = limitReached,
 ) {
   const modelSelection = { instanceId: planA, model };
   const failedRunId = RunId.make(`run:${threadId}`);
@@ -226,12 +235,7 @@ const seedLimitedThread = Effect.fn("seedLimitedThread")(function* (
           completedAt: now,
           updatedAt: now,
           type: "error",
-          failure: {
-            class: "usage_limit",
-            message: "You've hit your weekly limit",
-            code: "api_error_429",
-            retryable: true,
-          },
+          failure,
         },
         now,
       ),
@@ -303,6 +307,13 @@ const limitReached = {
   retryable: true,
 } as const;
 
+const signedOut = {
+  class: "provider_error",
+  message: "Not logged in",
+  code: "authentication_failed",
+  retryable: false,
+} as const;
+
 /** The provider ends a turn, and everything the server does about it is over when this returns. */
 const endTurn = Effect.fn("endTurn")(function* (
   { turn, events }: McpToolkitSupport.ScriptedStartedTurn,
@@ -362,7 +373,10 @@ const endTurn = Effect.fn("endTurn")(function* (
 });
 
 /** A working thread that delegated a task, whose own turn runs on plan A. */
-const delegated = Effect.fn("delegated")(function* (cwd: string) {
+const delegated = Effect.fn("delegated")(function* (
+  cwd: string,
+  outputSchema?: OrchestrationV2Run["outputSchema"],
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
@@ -408,9 +422,15 @@ const delegated = Effect.fn("delegated")(function* (cwd: string) {
     createdBy: "agent",
     creationSource: "mcp",
   });
-  yield* effects.drain();
   const task = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
   const childId = task.childThreadId!;
+  if (outputSchema !== undefined) {
+    const asked = (yield* orchestrator.getThreadProjection(childId)).runs[0]!;
+    yield* (yield* EventSink.EventSinkV2).write({
+      events: [runEvent("event:format", "run.updated", { ...asked, outputSchema }, now)],
+    });
+  }
+  yield* effects.drain();
   /** What the caller has heard, once the server has looked again whether there is a result. */
   const heard = Effect.gen(function* () {
     yield* effects.drain();
@@ -546,13 +566,19 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("goes on where it is when its own account works again", () =>
+  it.effect.each([
+    { was: "full", failure: limitReached, used: 0 },
+    // Nearly full is no room for a plan that was full, but only a signed in account says so.
+    { was: "signed out", failure: signedOut, used: 97 },
+  ])("goes on where it is once a new reading shows its $was account works again", (test) =>
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
       yield* Effect.gen(function* () {
-        yield* seedLimitedThread(cwd);
+        yield* seedLimitedThread(cwd, planB, test.failure);
         yield* TestClock.adjust("1 minute");
-        accounts.set(planA, { usageLimits: window(0, DateTime.formatIso(yield* DateTime.now)) });
+        accounts.set(planA, {
+          usageLimits: window(test.used, DateTime.formatIso(yield* DateTime.now)),
+        });
         yield* yield* start();
         const { account, backup, continuations } = yield* readThread;
         assert.deepEqual([account, backup, continuations.length], ["planA", "planB", 1]);
@@ -627,6 +653,63 @@ describe("ProviderFailoverWorker", () => {
           assert.deepEqual([account, continuations.length, notices.length], ["planB", 1, 1]);
         }).pipe(Effect.provide(base));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { step: "a move", asks: false, back: false, ends: "planB" },
+    { step: "a move its agent asked for", asks: true, back: false, ends: "planB" },
+    { step: "going on where it was", asks: false, back: true, ends: "planA" },
+  ])("a restart before the provider took the message after $step sends it again, once", (test) =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+        const { childId, heard } = yield* delegated(cwd, outputSchema);
+        const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+        const signals = yield* FailoverSignals.FailoverSignals;
+        const ended = turns[1]!.turn.runId;
+        if (test.asks) {
+          yield* (yield* dispatcher)({
+            type: "thread.backup.request-switch",
+            commandId: CommandId.make("command:task-asks"),
+            threadId: childId,
+            runId: ended,
+          });
+        }
+        yield* endTurn(turns[1]!, test.asks ? null : limitReached);
+        if (test.back) {
+          yield* TestClock.adjust("1 minute");
+          accounts.set(planA, { usageLimits: window(0, DateTime.formatIso(yield* DateTime.now)) });
+        }
+        yield* yield* start();
+        for (const _ of [1, 2]) {
+          yield* TestClock.adjust("1 second");
+          yield* recovery.reconcile("startup");
+          // A new process knows nothing the old one decided.
+          yield* signals.refused(ended);
+          yield* yield* start();
+        }
+        const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* effects.drain();
+        const { tasks, runs } = yield* heard;
+        assert.deepEqual(tasks, [["running", false]]);
+        assert.deepEqual(runs.at(-1), [test.ends, "running"]);
+        // The caller's own turn goes on after a restart as well.
+        assert.lengthOf(
+          turns.filter(({ turn }) => turn.threadId === childId),
+          2,
+        );
+        const { messages, runs: kept } =
+          yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(childId);
+        // The result format the task was given holds, and the provider is told again.
+        assert.deepEqual(kept.at(-1)?.outputSchema, outputSchema);
+        assert.include(turns.at(-1)!.turn.message.text, JSON.stringify(outputSchema));
+        assert.lengthOf(
+          messages.filter((message) => message.id.startsWith("failover-continue:")),
+          1,
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
   );
 
   it.effect("gives a new thread a backup: a plan, never a paid account or a custom endpoint", () =>
@@ -948,7 +1031,12 @@ describe("ProviderFailoverWorker", () => {
       const { base, cwd, turns } = yield* harness();
       yield* Effect.gen(function* () {
         const { childId, heard } = yield* delegated(cwd);
-        const pass = yield* start();
+        const signals = yield* FailoverSignals.FailoverSignals;
+        // Someone who read the thread before the move must not take the run for the result.
+        const marks: Array<string | undefined> = [];
+        const pass = yield* start(
+          inBetween(() => Effect.sync(() => marks.push(signals.decision(turns[1]!.turn.runId)))),
+        );
         yield* pass;
         yield* (yield* dispatcher)({
           type: "thread.backup.request-switch",
@@ -968,12 +1056,46 @@ describe("ProviderFailoverWorker", () => {
         yield* endTurn(turns[1]!, null);
         yield* pass;
         yield* Fiber.join(going);
+        assert.deepEqual(marks, ["moving"]);
         const moved = yield* heard;
         assert.deepEqual(moved.tasks, [["running", false]]);
         assert.deepEqual(moved.runs.at(-1), ["planB", "running"]);
         yield* endTurn(turns[2]!, null);
         const { tasks, results } = yield* heard;
         assert.deepEqual([tasks, results], [[["completed", true]], 1]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { ended: "asked to move", failure: null },
+    { ended: "hit its limit", failure: limitReached },
+  ])("a task that $ended is no result before the worker looks, unless cancelled", ({ failure }) =>
+    Effect.gen(function* () {
+      const { base, cwd, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const { childId, taskId, heard } = yield* delegated(cwd);
+        if (failure === null) {
+          yield* (yield* dispatcher)({
+            type: "thread.backup.request-switch",
+            commandId: CommandId.make("command:task-asks"),
+            threadId: childId,
+            runId: turns[1]!.turn.runId,
+          });
+        }
+        yield* endTurn(turns[1]!, failure);
+        assert.deepEqual((yield* heard).tasks, [["running", false]]);
+        yield* (yield* Orchestrator.OrchestratorV2).cancelDelegatedTask({
+          parentThreadId: threadId,
+          taskId,
+          command: {
+            type: "thread.stop",
+            commandId: CommandId.make("command:cancel"),
+            threadId: childId,
+          },
+          stopDescendants: () => Effect.void,
+        });
+        assert.notEqual((yield* heard).tasks[0]![0], "running");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
@@ -1012,23 +1134,20 @@ describe("ProviderFailoverWorker", () => {
     Effect.gen(function* () {
       const { base, cwd, accounts, turns } = yield* harness();
       yield* Effect.gen(function* () {
-        const { heard } = yield* delegated(cwd);
-        const pass = yield* start();
+        const { childId, heard } = yield* delegated(cwd);
+        const told: Array<ThreadId> = [];
+        const pass = yield* start(undefined, told);
         yield* pass;
         for (const id of [planB, planC, keyD]) {
           accounts.set(id, { auth: { status: "unauthenticated" } });
         }
-        yield* endTurn(turns[1]!, {
-          class: "provider_error",
-          message: "Not logged in",
-          code: "authentication_failed",
-          retryable: false,
-        });
+        yield* endTurn(turns[1]!, signedOut);
         yield* pass;
         const { subagents } = yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(
           threadId,
         );
         assert.equal(subagents[0]!.status, "failed");
+        assert.include(told, childId);
         assert.deepEqual((yield* heard).tasks, [["failed", true]]);
         // Its caller may have started a replacement by now.
         accounts.clear();
@@ -1043,6 +1162,9 @@ describe("ProviderFailoverWorker", () => {
     Effect.gen(function* () {
       const { base, cwd, accounts } = yield* harness();
       yield* Effect.gen(function* () {
+        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+          providerFailoverAllowPaid: true,
+        });
         for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
         yield* seedLimitedThread(cwd, null);
         const pass = yield* start();
@@ -1059,7 +1181,7 @@ describe("ProviderFailoverWorker", () => {
         yield* switchTo(dispatch, planA);
         yield* setBackup(dispatch, keyD);
         yield* pass;
-        assert.equal((yield* readThread).backup, "keyD");
+        assert.equal((yield* readThread).account, "keyD");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
