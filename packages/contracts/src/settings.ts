@@ -7,6 +7,7 @@ import {
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
 } from "./auth.ts";
+import { SpeechEndpointPatch, SpeechEndpointSettings } from "./speechEndpoint.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Duration from "effect/Duration";
@@ -1468,6 +1469,8 @@ export const StorageCleanupReportEntry = Schema.Struct({
   threadTitle: Schema.NullOr(Schema.String),
   bytes: Schema.NullOr(Schema.Number).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   files: Schema.NullOr(Schema.Number).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Space freed inside a worktree that was kept; `bytes` is the size of what was removed. */
+  bytesFreed: Schema.optionalKey(Schema.Number),
 });
 export type StorageCleanupReportEntry = typeof StorageCleanupReportEntry.Type;
 export const StorageCleanupReport = Schema.Struct({
@@ -1521,38 +1524,6 @@ export const CloudSpeechCredentials = Schema.Struct({
   /** The optional key for `speechEndpoint`. */
   endpoint: CloudSpeechCredential,
 });
-
-/** Empty, or the full `http(s)` address of an OpenAI-compatible `audio/transcriptions` endpoint. */
-export const SpeechEndpointUrl = TrimmedString.check(
-  Schema.isMaxLength(2048),
-  Schema.makeFilter((value) => {
-    if (value === "") return true;
-    try {
-      const url = new URL(value);
-      return (
-        (url.protocol === "http:" || url.protocol === "https:") &&
-        !url.username &&
-        !url.password &&
-        !url.hash
-      );
-    } catch {
-      return false;
-    }
-  }),
-);
-
-/**
- * An OpenAI-compatible transcription endpoint. With an address set, this environment sends every
- * dictation there instead of to a local model, and fails rather than fall back to one.
- */
-export const SpeechEndpointSettings = Schema.Struct({
-  url: SpeechEndpointUrl.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  /** Sent as `model` when set; many self-hosted servers serve one model and ignore it. */
-  model: TrimmedString.check(Schema.isMaxLength(160)).pipe(
-    Schema.withDecodingDefault(Effect.succeed("")),
-  ),
-});
-export type SpeechEndpointSettings = typeof SpeechEndpointSettings.Type;
 
 /**
  * How long an idle thread collects delegated task completions and agent messages before one
@@ -2463,12 +2434,7 @@ export const ServerSettingsPatch = Schema.Struct({
       endpoint: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
-  speechEndpoint: Schema.optionalKey(
-    Schema.Struct({
-      url: Schema.optionalKey(SpeechEndpointUrl),
-      model: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(160))),
-    }),
-  ),
+  speechEndpoint: Schema.optionalKey(SpeechEndpointPatch),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),

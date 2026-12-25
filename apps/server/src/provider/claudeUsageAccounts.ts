@@ -43,6 +43,8 @@ interface AccountState {
   readonly organizationId: Ref.Ref<string | undefined>;
   readonly headerReadLock: Semaphore.Semaphore;
   readonly lastHeaderReadAt: Ref.Ref<number | undefined>;
+  /** The e-mail last seen signed in under this key; a Claude home can change its login. */
+  readonly email: Ref.Ref<string | undefined>;
 }
 
 /**
@@ -119,6 +121,11 @@ const readingOf = (state: AccountState) =>
 export class ClaudeUsageAccounts extends Context.Service<
   ClaudeUsageAccounts,
   {
+    /**
+     * Notes who a probe found signed in. Another login in the same Claude home starts without
+     * the limits the previous one's turns reported.
+     */
+    readonly signedInAs: (accountKey: string, email: string | undefined) => Effect.Effect<void>;
     /** One `get_usage` throttle per account, shared by every instance signed in to it. */
     readonly usageReads: (
       accountKey: string,
@@ -158,6 +165,7 @@ export const make = Effect.gen(function* () {
       organizationId: yield* Ref.make<string | undefined>(undefined),
       headerReadLock: yield* Semaphore.make(1),
       lastHeaderReadAt: yield* Ref.make<number | undefined>(undefined),
+      email: yield* Ref.make<string | undefined>(undefined),
     };
     return yield* Ref.modify(statesRef, (states) => {
       const current = states.get(accountKey);
@@ -166,6 +174,19 @@ export const make = Effect.gen(function* () {
       next.set(accountKey, candidate);
       return [candidate, next] as const;
     });
+  });
+
+  const signedInAs: ClaudeUsageAccounts["Service"]["signedInAs"] = Effect.fn(
+    "ClaudeUsageAccounts.signedInAs",
+  )(function* (accountKey, email) {
+    const next = email?.trim().toLowerCase();
+    if (!next) return;
+    const state = yield* stateFor(accountKey);
+    const previous = yield* Ref.getAndSet(state.email, next);
+    if (previous === undefined || previous === next) return;
+    yield* Ref.set(state.headerWindows, new Map());
+    yield* Ref.set(state.organizationId, undefined);
+    yield* Ref.set(state.lastHeaderReadAt, undefined);
   });
 
   const recordHeaders: ClaudeUsageAccounts["Service"]["recordHeaders"] = Effect.fn(
@@ -225,6 +246,7 @@ export const make = Effect.gen(function* () {
 
   return {
     usageReads: (accountKey) => stateFor(accountKey).pipe(Effect.map((state) => state.usageReads)),
+    signedInAs,
     recordHeaders,
     headerReading,
   } satisfies ClaudeUsageAccounts["Service"];

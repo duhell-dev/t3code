@@ -95,9 +95,19 @@ describe("HtmlRenderDocument", () => {
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    // The page learns the shortcut just after the menu shows, so the first press can be too early.
+    const holdUntilMenuFocused = (press: () => Promise<unknown>) =>
+      vi.waitFor(
+        async () => {
+          if (document.activeElement !== menu.element()) await press();
+          expect(document.activeElement).toBe(menu.element());
+        },
+        { timeout: 5_000, interval: 200 },
+      );
     const chord = { modifiers: 10, key: "U", code: "KeyU", windowsVirtualKeyCode: 85 };
-    await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
-    await expect.element(menu).toHaveFocus();
+    await holdUntilMenuFocused(() =>
+      cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" }),
+    );
     await userEvent.keyboard("{Enter}");
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
     expect(onCite).toHaveBeenCalledTimes(1);
@@ -105,16 +115,17 @@ describe("HtmlRenderDocument", () => {
     await revenue.click();
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
-    await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
-    await expect.element(menu).toHaveFocus();
+    await holdUntilMenuFocused(() =>
+      cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" }),
+    );
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
     await vi.waitFor(() => expect(onCite).toHaveBeenCalledTimes(2));
     await expect.element(cite).not.toBeInTheDocument();
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
-    await userEvent.keyboard("{Control>}{Shift>}{u>}");
-    await expect.element(menu).toHaveFocus();
+    await userEvent.keyboard("{Control>}{Shift>}");
+    await holdUntilMenuFocused(() => userEvent.keyboard("{u>}"));
     await userEvent.keyboard("{/Shift}{/Control}");
     expect(onCite).toHaveBeenCalledTimes(2);
     await userEvent.keyboard("{/u}");

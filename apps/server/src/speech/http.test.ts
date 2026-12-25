@@ -49,6 +49,7 @@ import * as ServerConfig from "../config.ts";
 import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
+import { SpeechEndpointError } from "./speechEndpoint.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
@@ -653,7 +654,7 @@ effectIt.effect("an endpoint transcribes instead of the local model, which is ne
     const local = vi.fn(() => Effect.succeed("local"));
     const prepare = vi.fn(() => Effect.void);
     const remote = vi.fn((_pcm: Uint8Array) => Effect.succeed("endpoint text"));
-    let failure: CloudSpeech.SpeechEndpointError | null = null;
+    let failure: SpeechEndpointError | null = null;
     const endpoint = { url: "http://127.0.0.1:9/v1/audio/transcriptions", model: "parakeet" };
     const { handler, dispose } = HttpRouter.toWebHandler(
       makeVoiceRoutes({
@@ -705,7 +706,7 @@ effectIt.effect("an endpoint transcribes instead of the local model, which is ne
     expect(yield* Effect.promise(() => done.json())).toEqual({ text: "endpoint text" });
     expect(remote).toHaveBeenCalledWith(pcm);
 
-    failure = new CloudSpeech.SpeechEndpointError({ reason: "unavailable", status: 502 });
+    failure = new SpeechEndpointError({ reason: "unavailable", status: 502 });
     const failed = yield* send("transcribe", audio);
     expect(failed.status).toBe(500);
     expect(JSON.stringify(yield* Effect.promise(() => failed.json()))).toContain(

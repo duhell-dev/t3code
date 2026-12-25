@@ -1,8 +1,54 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 
+import { scheduleSelectionWhenBusy } from "../../pendingModelSelection.ts";
 import { normalizeAnswerKeys, queueEntry } from "./handlers.ts";
+
+const selection = (instanceId: string): ModelSelection => ({
+  instanceId: ProviderInstanceId.make(instanceId),
+  model: "model",
+});
+
+it.effect("asking a busy thread for its current provider again takes a scheduled change back", () =>
+  Effect.gen(function* () {
+    const turnEnds = yield* Deferred.make<void>();
+    const switches: Array<string> = [];
+    let status = "running";
+    const projection = () =>
+      ({
+        thread: {
+          id: ThreadId.make("thread"),
+          projectId: ProjectId.make("project"),
+          providerInstanceId: "first",
+          modelSelection: selection("first"),
+        },
+        runs: [{ id: RunId.make("run"), status, ordinal: 1 }],
+        messages: [],
+      }) as unknown as OrchestrationV2ThreadProjection;
+    const threads = {
+      waitForThread: () => Deferred.await(turnEnds),
+      getProjectThreadRecords: () => Effect.sync(projection),
+      dispatch: (command: { readonly modelSelection: ModelSelection }) =>
+        Effect.sync(() => switches.push(command.modelSelection.instanceId)),
+    } as unknown as Parameters<typeof scheduleSelectionWhenBusy>[0];
+    for (const asked of ["second", "first"]) {
+      expect(
+        yield* scheduleSelectionWhenBusy(threads, projection(), selection(asked)),
+      ).toMatchObject({ deferred: true });
+    }
+    status = "completed";
+    yield* Deferred.succeed(turnEnds, undefined);
+    yield* TestClock.adjust("1 minute");
+    expect(switches).toEqual([]);
+  }).pipe(Effect.provide(NodeCrypto.layer)),
+);
 
 it("queueEntry cuts queued text at a whole grapheme", () => {
   const runId = RunId.make("run-1");

@@ -8,7 +8,10 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
@@ -377,7 +380,11 @@ const endTurn = Effect.fn("endTurn")(function* (
 });
 
 /** A working thread that delegated a task, whose own turn runs on plan A. */
-const delegated = Effect.fn("delegated")(function* (cwd: string, callerOn = planA) {
+const delegated = Effect.fn("delegated")(function* (
+  cwd: string,
+  outputSchema?: OrchestrationV2Run["outputSchema"],
+  callerOn = planA,
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
@@ -423,9 +430,15 @@ const delegated = Effect.fn("delegated")(function* (cwd: string, callerOn = plan
     createdBy: "agent",
     creationSource: "mcp",
   });
-  yield* effects.drain();
   const task = (yield* orchestrator.getThreadProjection(threadId)).subagents[0]!;
   const childId = task.childThreadId!;
+  if (outputSchema !== undefined) {
+    const asked = (yield* orchestrator.getThreadProjection(childId)).runs[0]!;
+    yield* (yield* EventSink.EventSinkV2).write({
+      events: [runEvent("event:format", "run.updated", { ...asked, outputSchema }, now)],
+    });
+  }
+  yield* effects.drain();
   /** What the caller got told about the task waiting: when, and what became of the message. */
   const told = Effect.gen(function* () {
     const { messages, runs } = yield* orchestrator.getThreadProjection(threadId);
@@ -541,6 +554,36 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("still owes the result format the limited run was asked for", () =>
+    Effect.gen(function* () {
+      const { base, cwd } = yield* harness();
+      yield* Effect.gen(function* () {
+        yield* seedLimitedThread(cwd);
+        const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+        const failed = (yield* readThread).runs[0]!;
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            runEvent(
+              "event:format",
+              "run.updated",
+              { ...failed, outputSchema },
+              yield* DateTime.now,
+            ),
+          ],
+        });
+        yield* yield* start();
+        const { runs } = yield* readThread;
+        assert.deepEqual(
+          runs.map((run) => [run.providerInstanceId as string, run.outputSchema]),
+          [
+            ["planA", outputSchema],
+            ["planB", outputSchema],
+          ],
+        );
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect.each([
     { was: "full", failure: limitReached, used: 0 },
     // Nearly full is no room for a plan that was full, but only a signed in account says so.
@@ -638,7 +681,8 @@ describe("ProviderFailoverWorker", () => {
     Effect.gen(function* () {
       const { base, cwd, accounts, turns } = yield* harness();
       yield* Effect.gen(function* () {
-        const { childId, heard } = yield* delegated(cwd);
+        const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+        const { childId, heard } = yield* delegated(cwd, outputSchema);
         const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
         const signals = yield* FailoverSignals.FailoverSignals;
         const ended = turns[1]!.turn.runId;
@@ -673,9 +717,11 @@ describe("ProviderFailoverWorker", () => {
           turns.filter(({ turn }) => turn.threadId === childId),
           2,
         );
-        const { messages } = yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(
-          childId,
-        );
+        const { messages, runs: kept } =
+          yield* (yield* Orchestrator.OrchestratorV2).getThreadProjection(childId);
+        // The result format the task was given holds, and the provider is told again.
+        assert.deepEqual(kept.at(-1)?.outputSchema, outputSchema);
+        assert.include(turns.at(-1)!.turn.message.text, JSON.stringify(outputSchema));
         assert.lengthOf(
           messages.filter((message) => message.id.startsWith("failover-continue:")),
           1,
@@ -971,7 +1017,7 @@ describe("ProviderFailoverWorker", () => {
         yield* Effect.gen(function* () {
           const orchestrator = yield* Orchestrator.OrchestratorV2;
           // The caller has an account of its own, so it can plan around the wait.
-          const { childId, taskId, heard, told } = yield* delegated(cwd, keyD);
+          const { childId, taskId, heard, told } = yield* delegated(cwd, undefined, keyD);
           yield* yield* start();
           for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
           yield* endTurn(turns[1]!, limitReached);

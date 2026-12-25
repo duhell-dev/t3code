@@ -2,9 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { makeIsRepositoryStarred, makeRepositoryFacts, makeStarRepository } from "./driver.ts";
+import { makeIsRepositoryStarred, makeStarRepository } from "./driver.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import { makeRepositoryFacts } from "./repositoryFacts.ts";
 
 describe("starred", () => {
   it.effect("checks and stars only a valid repository, true only on 204", () => {
