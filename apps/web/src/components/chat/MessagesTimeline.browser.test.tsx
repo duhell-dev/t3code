@@ -3006,6 +3006,47 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
   }
 });
 
+it("steps on from the message a jump is still scrolling to", async () => {
+  const onSelect = vi.fn();
+  const items = Array.from({ length: 5 }, (_, index) => ({
+    id: `turn-${index}`,
+    rowIndex: index,
+    own: index !== 2,
+    shown: true,
+    userText: `Prompt ${index + 1}`,
+    assistantText: null,
+  }));
+  const ref = createRef<{
+    setCurrent(index: number | null, above: boolean): void;
+    setAtEnd(atEnd: boolean): void;
+    step(direction: "previous" | "next"): boolean;
+  }>();
+  await using _screen = await render(
+    <div style={{ position: "relative", height: "240px", width: "200px" }}>
+      <TimelineMinimap
+        ref={ref}
+        hasPersistentGutter
+        hitStrip={{ left: 0, width: 24 }}
+        items={items}
+        stripMap={new Map()}
+        scrollNode={document.body}
+        onSelect={onSelect}
+      />
+    </div>,
+    { router: false },
+  );
+  const step = (direction: "previous" | "next") => act(() => ref.current?.step(direction));
+  await act(() => ref.current?.setCurrent(4, false));
+  await step("previous");
+  await step("previous");
+  expect(onSelect.mock.calls).toEqual([[items[3]], [items[1]]]);
+  // Once there, a reader who scrolls on steps from where they are.
+  await act(() => ref.current?.setCurrent(1, false));
+  await act(() => ref.current?.setCurrent(4, false));
+  await step("previous");
+  expect(onSelect).toHaveBeenLastCalledWith(items[3]);
+});
+
 it("restores timeline minimap interactivity after mouse release in a thread pop-out", async () => {
   const popoutWindow = window.open("about:blank", "", "popup,width=480,height=320");
   if (popoutWindow === null) throw new Error("expected pop-out window to open");

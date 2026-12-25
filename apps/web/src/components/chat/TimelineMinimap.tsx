@@ -48,6 +48,9 @@ function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () 
 
 type MinimapControl = "rail" | "previous" | "next";
 
+/** How long a jump that never reaches the top, such as to the last message, counts as under way. */
+const JUMP_UNDER_WAY_MS = 2_500;
+
 export function TimelineMinimap({
   ref,
   scrollNode,
@@ -117,14 +120,26 @@ export function TimelineMinimap({
   const resolvedCurrentIndex =
     currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
   const own = items.map((item) => item.own);
+  // Quick clicks step on from where the last one is still scrolling to.
+  const [jumpTargetId, setJumpTargetId] = useState<string | null>(null);
+  const jumpTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const jumpTargetIndex =
+    jumpTargetId === null ? -1 : items.findIndex((item) => item.id === jumpTargetId);
+  const jumping = jumpTargetIndex !== -1;
+  const stepIndex = jumping ? jumpTargetIndex : resolvedCurrentIndex;
+  const stepAbove = !jumping && currentAbove;
+  const select = (item: TimelineMinimapItem) => {
+    clearTimeout(jumpTimerRef.current);
+    jumpTimerRef.current = setTimeout(() => setJumpTargetId(null), JUMP_UNDER_WAY_MS);
+    setJumpTargetId(item.id);
+    onSelect(item);
+  };
   const previousIndex =
-    resolvedCurrentIndex === null
-      ? null
-      : neighbouringMinimapItem(own, resolvedCurrentIndex, currentAbove, "previous");
+    stepIndex === null ? null : neighbouringMinimapItem(own, stepIndex, stepAbove, "previous");
   const nextIndex =
-    resolvedCurrentIndex === null || atEnd
+    stepIndex === null || (atEnd && !jumping)
       ? null
-      : neighbouringMinimapItem(own, resolvedCurrentIndex, currentAbove, "next");
+      : neighbouringMinimapItem(own, stepIndex, stepAbove, "next");
   const previousItem = previousIndex === null ? null : (items[previousIndex] ?? null);
   const nextItem = nextIndex === null ? null : (items[nextIndex] ?? null);
   // A focused button that becomes disabled loses focus without a blur event.
@@ -138,11 +153,13 @@ export function TimelineMinimap({
     setCurrent: (index, above) => {
       setCurrentIndex(index);
       setCurrentAbove(above);
+      const reachedId = index === null || above ? undefined : items[index]?.id;
+      setJumpTargetId((target) => (target === reachedId ? null : target));
     },
     setAtEnd,
     step: (direction) => {
       const item = direction === "previous" ? previousItem : nextItem;
-      if (item) onSelect(item);
+      if (item) select(item);
       return item !== null;
     },
   }));
@@ -221,7 +238,7 @@ export function TimelineMinimap({
             controlProps={trackControl("previous")}
             interactive={navigationInteractive}
             onClick={() => {
-              if (previousItem) onSelect(previousItem);
+              if (previousItem) select(previousItem);
             }}
           />
           <button
@@ -238,7 +255,7 @@ export function TimelineMinimap({
                 : resolveActiveIndexFromPointer(event);
               const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
-                onSelect(selectedItem);
+                select(selectedItem);
               }
               if (!withoutPointer) event.currentTarget.blur();
             }}
@@ -287,7 +304,7 @@ export function TimelineMinimap({
             controlProps={trackControl("next")}
             interactive={navigationInteractive}
             onClick={() => {
-              if (nextItem) onSelect(nextItem);
+              if (nextItem) select(nextItem);
             }}
           />
         </div>
@@ -354,7 +371,7 @@ export function TimelineMinimap({
                   activeDistance === 0
                     ? "scale-x-100"
                     : mark.own
-                      ? "scale-x-[0.833]"
+                      ? "scale-x-[0.625]"
                       : activeDistance === 1
                         ? "scale-x-[0.417]"
                         : "scale-x-[0.25]",
