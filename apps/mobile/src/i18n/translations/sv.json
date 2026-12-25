@@ -7998,7 +7998,7 @@
   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
   "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
-  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "d234df36f89c95e1": [["summary"], " efter ", ["progress"], " nya försök"],
   "ff4374c12d770c48": ["Per ", ["time"]],
   "645f370925fc8527": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits. Nya commits och pull requests från Claude-sessioner får inte heller någon agentmedförfattare.",
   "6f1d1264b2665318": ["Tråden har ingen projektmapp för att lösa ", ["path"], ". Be om en absolut sökväg."]
