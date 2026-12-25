@@ -91,7 +91,8 @@ import {
 } from "../../state/session";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { parseTimestampDate } from "../../timestampFormat";
-import { Badge } from "../ui/badge";
+import { sidebarUnreadCount } from "./sidebarUnread.logic";
+import { UnreadCountBadge } from "./UnreadCountBadge";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -114,7 +115,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-status";
 import {
   animateSidebarLayoutChanges,
-  sidebarUnreadCount,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
   type SidebarSection,
@@ -1133,23 +1133,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const unreadCount = props.isActive
     ? 0
     : sidebarUnreadCount({ ...thread, lastVisitedAt, serverLastVisitedAt: thread.lastVisitedAt });
-  const unreadBadge =
-    unreadCount > 0 ? (
-      <Badge
-        variant="count"
-        size="sm"
-        data-unread-count=""
-        aria-label={gt`${plural(
-          { count: unreadCount },
-          {
-            one: part`${{ count: unreadCount }} new message`,
-            other: part`${{ count: unreadCount }} new messages`,
-          },
-        )}`}
-      >
-        {unreadCount > 99 ? "99+" : unreadCount}
-      </Badge>
-    ) : null;
+  const unreadBadge = <UnreadCountBadge count={unreadCount} />;
   const shouldRecede = shouldRecedeThreadListRow({
     status,
     isUnread,

@@ -8262,7 +8262,7 @@
   "7411bdeb7cecff5d": ["Déconnecter tous les autres clients sur ", ["environment"], " ?"],
   "a3ba97233cdeb61c": ["Déconnecter tous les autres clients sur ", ["count"], " environnements ?"],
   "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."],
-  "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
+  "d234df36f89c95e1": [["summary"], " après ", ["progress"], " tentatives"],
   "ff4374c12d770c48": ["À ", ["time"]],
   "645f370925fc8527": "Retire les crédits d’agent reconnus des messages de fusion et de squash sur les hébergeurs qui le permettent, en gardant les co-auteurs humains. Inclut la fusion automatique. Exclut les files de fusion, les fusions de pile et les commits existants. Les nouveaux commits et pull requests des sessions Claude ne reçoivent pas non plus de crédit d’agent.",
   "6f1d1264b2665318": ["Ce fil n’a pas de dossier de projet pour résoudre ", ["path"], ". Demandez un chemin absolu."]

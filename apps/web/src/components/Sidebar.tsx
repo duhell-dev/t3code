@@ -118,6 +118,7 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
+import { foldedUnreadCount } from "./sidebar/sidebarUnread.logic";
 import {
   pickableProjectGroups,
   projectDisplayNamesByKey,
@@ -228,7 +229,6 @@ import {
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
   sidebarThreadKeyAtY,
-  foldedUnreadCount,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,

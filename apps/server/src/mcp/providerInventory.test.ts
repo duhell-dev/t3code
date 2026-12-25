@@ -1,8 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import {
-  OrchestratorMcpFailure,
-  type OrchestratorMcpInventoryProvider,
-} from "@t3tools/contracts/orchestratorMcp";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpInventoryProvider } from "@t3tools/contracts/orchestratorMcpProviders";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { assert, it } from "@effect/vitest";

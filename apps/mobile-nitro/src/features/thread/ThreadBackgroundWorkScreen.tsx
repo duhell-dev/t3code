@@ -721,7 +721,7 @@ export function BackgroundWorkLines(props: {
       threadEnvironment.interruptTurn,
       {
         environmentId: props.threadRef.environmentId,
-        input: { threadId: props.threadRef.threadId },
+        input: { threadId: props.threadRef.threadId, stopDelegatedTasks: true },
       },
       { reportFailure: false },
     );

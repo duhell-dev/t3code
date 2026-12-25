@@ -12,11 +12,8 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
-import {
-  HostFileSurfaceGate,
-  hostFileSurfaceTarget,
-  NoWorkspaceFileNotice,
-} from "./HostFileSurfaceNotice";
+import { HostFileSurface } from "./HostFileSurface";
+import { hostFileSurfaceTarget } from "./HostFileSurfaceNotice";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -54,7 +51,6 @@ const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,
 }));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
-const NO_EDITORS: ReadonlyArray<EditorId> = [];
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 
 type RightPanelTerminalProps = Omit<
@@ -471,56 +467,19 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
         </Suspense>
       );
     case "files":
-    case "file": {
-      const files = props.files;
-      const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      const hasWorkspace = files.projectName !== null && Boolean(files.workspaceRoot);
-      const hostFile = hostFileSurfaceTarget({
-        surface,
-        threadEnvironmentId: props.environmentId,
-        hasWorkspace,
-      });
-      if (hostFile !== null) {
-        const openHere = (relativePath: string) =>
-          useRightPanelStore
-            .getState()
-            .openFile(threadRef, relativePath, undefined, undefined, hostFile.environmentId);
-        return (
-          <HostFileSurfaceGate environmentId={hostFile.environmentId} path={hostFile.path}>
-            {(environmentName) => (
-              <Suspense fallback={null}>
-                <FilePreviewPanel
-                  key={`${hostFile.environmentId}:host:${hostFile.cwd}`}
-                  environmentId={hostFile.environmentId}
-                  cwd={hostFile.cwd}
-                  projectName={environmentName}
-                  threadRef={{ ...threadRef, environmentId: hostFile.environmentId }}
-                  composerDraftTarget={props.composerDraftTarget}
-                  keybindings={props.keybindings}
-                  availableEditors={NO_EDITORS}
-                  openInShortcutEnabled={visible}
-                  relativePath={hostFile.path}
-                  revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-                  revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-                  onOpenFile={openHere}
-                  onNavigateFolder={(relativePath) => openHere(relativePath)}
-                  folderTrail={undefined}
-                  onPendingChange={files.onPendingChange}
-                  selectedFilePending={files.pendingSurfaceIds.has(surface.id)}
-                  workspaceMutationId={props.workspaceMutationId}
-                />
-              </Suspense>
-            )}
-          </HostFileSurfaceGate>
-        );
-      }
-      if (!attachment && !hasWorkspace) {
-        return (
-          <NoWorkspaceFileNotice path={surface.kind === "file" ? surface.relativePath : null} />
-        );
-      }
+    case "file":
       // Workspace files and attachments render as kept panels in RightPanelSurfaceContent.
-      return null;
-    }
+      return (
+        <HostFileSurface
+          surface={surface}
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          visible={visible}
+          composerDraftTarget={props.composerDraftTarget}
+          keybindings={props.keybindings}
+          workspaceMutationId={props.workspaceMutationId}
+          files={props.files}
+        />
+      );
   }
 }

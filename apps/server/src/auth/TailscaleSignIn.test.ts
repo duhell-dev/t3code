@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   decideTailscaleSignIn,
+  isTrustedPeerOwner,
+  localPeerUids,
   parseListEnv,
   parseTailscaleSelf,
   parseTailscaleWhois,
@@ -19,6 +21,7 @@ const laptop: TailscaleWhois = {
 };
 const base = {
   peerIsLoopback: true,
+  peerOwnerTrusted: true,
   headerLogin: "user@example.com",
   clientIp: "100.64.0.20",
   whois: laptop,
@@ -61,6 +64,40 @@ describe("decideTailscaleSignIn", () => {
   it("is off without allowed logins and only answers requests through Serve", () => {
     expect(decideTailscaleSignIn({ ...base, allowedLogins: [] }).type).toBe("refuse");
     expect(decideTailscaleSignIn({ ...base, peerIsLoopback: false }).type).toBe("refuse");
+  });
+
+  it("refuses another OS user that connects to the port directly with made-up headers", () => {
+    expect(decideTailscaleSignIn({ ...base, peerOwnerTrusted: false }).type).toBe("refuse");
+
+    const row = (local: string, remote: string, state: string, uid: number) =>
+      `   1: ${local} ${remote} ${state} 00000000:00000000 00:00000000 00000000 ${uid} 0 1 1 0 20 4 30 10 -1`;
+    const header =
+      "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt uid";
+    // The server listens on 3773 (0EBD); the peers connect from 50000 (C350) and up.
+    const tcp = [
+      header,
+      row("00000000:0EBD", "00000000:0000", "0A", 1000),
+      row("0100007F:C350", "0100007F:0EBD", "01", 0),
+      row("0100007F:0EBD", "0100007F:C350", "01", 1000),
+      row("0100007F:C351", "0100007F:0EBD", "01", 1001),
+      row("0100007F:C352", "0100007F:0EBD", "06", 0),
+    ].join("\n");
+    const tcp6 = [
+      header,
+      row(
+        "0000000000000000FFFF00000100007F:C353",
+        "0000000000000000FFFF00000100007F:0EBD",
+        "01",
+        1000,
+      ),
+    ].join("\n");
+    const trusted = (peer: number) =>
+      isTrustedPeerOwner(localPeerUids([tcp, tcp6], { peer, server: 3773 }), 1000);
+    expect(trusted(50000)).toBe(true); // tailscaled
+    expect(trusted(50001)).toBe(false); // another user
+    expect(trusted(50002)).toBe(false); // closed, its owner is gone
+    expect(trusted(50003)).toBe(true); // this server's own user
+    expect(trusted(50004)).toBe(false); // unknown
   });
 
   it("refuses tagged devices, other logins and listed devices", () => {

@@ -296,6 +296,7 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import { advanceCompactionDeferral, setCompactionDeferral } from "./CompactionDeferral.ts";
 import { setThreadRepositoryPin } from "./ThreadRepositoryPins.ts";
+import { followUpSkipsWake } from "./delegatedFollowUpWake.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
@@ -1208,26 +1209,6 @@ function legacyPullRequestLink(
 
 const DELEGATED_RESULT_INLINE_BYTES = 16_000;
 const QUEUED_TURN_STEER_WINDOW_MS = 5 * 60_000;
-
-/** Placeholder results (empty, a dash) carry nothing worth a parent turn. */
-function isEmptyDelegatedResult(result: string | null): boolean {
-  const text = result?.trim() ?? "";
-  return text === "" || /^[-\u2013\u2014]+$/.test(text);
-}
-
-/**
- * A follow-up the parent did not send wakes it only when it completed with a result or did not
- * complete, and never under `parent_only`.
- */
-function followUpSkipsWake(
-  task: Pick<OrchestrationV2Subagent, "followUpSender" | "followUpWake" | "status" | "result">,
-): boolean {
-  if (task.followUpSender !== "other") return false;
-  return (
-    task.followUpWake === "parent_only" ||
-    (task.status === "completed" && isEmptyDelegatedResult(task.result))
-  );
-}
 
 function delegatedCompletionWakeDetail(
   taskIds: ReadonlyArray<string>,
@@ -4917,9 +4898,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const emitEvent = emit(input.events, input.command);
     const wakeTaskIds = input.interruptedWakeTaskIds;
-    // A turn interrupt leaves other runs waiting for their answers. Stop ends every wait.
+    // A turn interrupt leaves other runs waiting for their answers. Stop ends every wait,
+    // unless it drops only an interrupted wake's results.
     const interruptedRunId =
-      input.command.type === "run.interrupt" && !input.command.holdQueue
+      input.command.type === "run.interrupt" &&
+      (!input.command.holdQueue || wakeTaskIds !== undefined)
         ? input.command.runId
         : undefined;
     const keptTaskIds = new Set<NodeId>();

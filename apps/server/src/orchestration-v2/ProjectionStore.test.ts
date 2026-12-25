@@ -8657,6 +8657,28 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ?.unreadMessageCount,
         3,
       );
+      // A search per message for a later own message made long threads quadratic: the count has
+      // to start at one read mark per thread.
+      const { tracer, statements } = traceSqlStatements();
+      yield* projectionStore.getShellSnapshot().pipe(Effect.withTracer(tracer));
+      const sql = yield* SqlClient.SqlClient;
+      const query = statements.find((statement) => statement.includes("unread_message_count"))!;
+      const plan = yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${query}`,
+        query
+          .split("?")
+          .slice(1)
+          .map(() => ""),
+      );
+      const steps = plan.map((row) => row.detail);
+      assert.include(
+        steps,
+        "SEARCH message USING INDEX orchestration_v2_projection_messages_thread_created_idx (thread_id=? AND created_at>?)",
+      );
+      assert.isFalse(
+        steps.some((step) => step.startsWith("SEARCH authored")),
+        steps.join("\n"),
+      );
       // Writing in the thread reads everything before it, though the visit mark stays behind.
       yield* message("own-follow-up", 16, "user", "user");
       yield* message("answer-3", 17, "assistant", "agent");
@@ -9389,10 +9411,52 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
       yield* errorItem(threadId, "billing_error");
       yield* errorItem(otherThreadId, "api_error_529");
+      const movedThreadId = yield* addRolledBackRecoveryCandidate("failover-moved");
+      const movedRun = (yield* store.getThreadProjection(movedThreadId)).runs[0]!;
+      const continuationId = MessageId.make(`failover-continue:${movedThreadId}:run-1`);
+      yield* store.apply({
+        id: EventId.make("event:failover:continuation"),
+        type: "message.updated",
+        threadId: movedThreadId,
+        occurredAt: now,
+        payload: makeMessage(movedThreadId, continuationId, now, { role: "user" }),
+      });
+      yield* store.apply({
+        id: EventId.make("event:failover:continuation-run"),
+        type: "run.updated",
+        threadId: movedThreadId,
+        runId: movedRun.id,
+        occurredAt: now,
+        payload: { ...movedRun, userMessageId: continuationId, requestedAt: now },
+      });
       const since = DateTime.makeUnsafe(DateTime.toEpochMillis(now) - 60_000);
-      const ids = yield* store.getProviderFailoverThreadIds(since);
+      const trace = traceSqlStatements();
+      const ids = yield* store
+        .getProviderFailoverThreadIds(since)
+        .pipe(Effect.withTracer(trace.tracer));
       assert.include(ids, threadId);
+      assert.include(ids, movedThreadId);
       assert.notInclude(ids, otherThreadId);
+      // Runs on nearly every run event: neither every item nor every run may be read.
+      const sql = yield* SqlClient.SqlClient;
+      const query = trace.statements.find((statement) => statement.includes("failure.thread_id"))!;
+      const plan = (yield* sql.unsafe<{ readonly detail: string }>(
+        `EXPLAIN QUERY PLAN ${query}`,
+        query
+          .split("?")
+          .slice(1)
+          .map(() => DateTime.formatIso(since)),
+      )).map((row) => row.detail);
+      assert.isTrue(
+        plan.some((step) =>
+          step.includes("orchestration_v2_projection_turn_items_failed_error_idx"),
+        ),
+        plan.join("\n"),
+      );
+      assert.isTrue(
+        plan.some((step) => step.startsWith("SEARCH hop USING")),
+        plan.join("\n"),
+      );
       const later = DateTime.makeUnsafe(DateTime.toEpochMillis(now) + 60_000);
       assert.notInclude(yield* store.getProviderFailoverThreadIds(later), threadId);
     }),

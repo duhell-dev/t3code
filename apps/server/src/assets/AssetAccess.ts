@@ -33,12 +33,10 @@ import {
 } from "@t3tools/shared/projectFavicon";
 import { isNetworkPath } from "@t3tools/shared/path";
 import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH, toolOutputImages } from "@t3tools/shared/toolOutput";
-import { toolOutputImageFilePath } from "../orchestration-v2/toolOutputImageBytes.ts";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
-import * as DateTime from "effect/DateTime";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -279,24 +277,9 @@ const readToolOutputImage = Effect.fn("AssetAccess.readToolOutputImage")(functio
 }) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const item = yield* orchestrator.getTurnItem(input);
-  if (item?.type !== "dynamic_tool") return null;
-  const image = toolOutputImages(item.output)[input.index];
-  if (image?.data === undefined) {
-    // Bytes of an image file read from disk are not stored; serve the file itself.
-    const filePath =
-      image === undefined ? undefined : toolOutputImageFilePath(item, yield* HostProcess.Platform);
-    if (filePath === undefined) return null;
-    const hostPath = yield* toHostDrivePath(filePath);
-    const fileSystem = yield* FileSystem.FileSystem;
-    const info = yield* fileSystem.stat(hostPath).pipe(Effect.option);
-    const modifiedAt = Option.flatMap(info, (stat) => stat.mtime);
-    // A file rewritten after the read no longer shows what the agent saw.
-    return Option.isSome(modifiedAt) &&
-      modifiedAt.value.getTime() > DateTime.toEpochMillis(item.updatedAt)
-      ? null
-      : { filePath: hostPath };
-  }
-  return image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
+  const image =
+    item?.type === "dynamic_tool" ? toolOutputImages(item.output)[input.index] : undefined;
+  return image?.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
     ? null
     : { mimeType: image.mimeType, bytes: Buffer.from(image.data, "base64") };
 });
@@ -928,19 +911,6 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       if (image === null) {
         return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
       }
-      if (image.filePath !== undefined) {
-        const finalized = yield* finalizeAbsoluteMediaFileAsset({
-          requestedPath: image.filePath,
-          workspaceRoot: undefined,
-          resource: input.resource,
-          expiresAt,
-        });
-        claims = finalized.claims;
-        fileName = finalized.fileName;
-        imageDimensions = finalized.imageDimensions;
-        fileRevision = finalized.fileRevision;
-        break;
-      }
       claims = {
         version: 1,
         kind: "tool-output-image",
@@ -1129,10 +1099,7 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       ),
       Effect.orElseSucceed(() => null),
     );
-    // Claims are minted only for stored bytes; a file-backed image gets media-file claims.
-    return image?.bytes === undefined
-      ? null
-      : ({ kind: "bytes", mimeType: image.mimeType, bytes: image.bytes } satisfies ResolvedAsset);
+    return image ? ({ kind: "bytes", ...image } satisfies ResolvedAsset) : null;
   }
 
   if (claims.kind === "environment-theme-background") {

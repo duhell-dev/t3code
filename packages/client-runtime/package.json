@@ -6,6 +6,7 @@
     "./providerSwitch": "./src/providerSwitch.ts",
     "./own-user-message": "./src/ownUserMessage.ts",
     "./state/compaction-deferral": "./src/state/compactionDeferral.ts",
+    "./state/shell-latest-run": "./src/state/shellLatestRun.ts",
     "./thread-message-jump": "./src/threadMessageJump.ts",
     "./html-render-citation": "./src/htmlRenderCitation.ts",
     "./access-matrix": "./src/accessMatrix.ts",

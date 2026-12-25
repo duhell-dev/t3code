@@ -2,6 +2,10 @@
  * Claude instances signed in to one account share its limit reads. Anthropic answers 429 when one
  * account's usage is asked for too often, and every instance, client and failed turn asks.
  */
+import {
+  makeUsageReadThrottle,
+  type UsageReadThrottle,
+} from "@t3tools/provider-core/server/usageReadThrottle";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -10,10 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
-import {
-  makeUsageReadThrottle,
-  type UsageReadThrottle,
-} from "@t3tools/provider-core/server/usageLimits";
 
 import type { ClaudeCapabilitiesProbe } from "./ClaudeProvider.ts";
 import type { ClaudeHeaderReading } from "./claudeHeaderUsage.ts";
