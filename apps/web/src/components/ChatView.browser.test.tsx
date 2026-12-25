@@ -1101,10 +1101,9 @@ it("a delegated thread names its source by the environment's current name in bot
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${delegated.id}`);
 
   await expect.element(page.getByText("Subagent of")).toBeVisible();
-  // duhell: the header names a delegated thread's source as "Delegated from".
   await expect
-    .element(page.getByText(/^Delegated from /), { timeout: 5_000 })
-    .toHaveTextContent("Delegated from Render scenarios");
+    .element(page.getByText(/^From /), { timeout: 5_000 })
+    .toHaveTextContent("From Render scenarios");
 });
 
 it.each([
