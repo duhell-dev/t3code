@@ -12035,61 +12035,18 @@
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["位于 ", ["machine"], "，此处未连接：", ["path"]],
   "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
+  "1212fc3349d38d6e": ["An agent in “", ["thread"], "” on ", ["environment"], " started this thread."],
   "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
+  "e3b83b8c67dbca9d": ["Started by an agent on ", ["environment"], " through a linked environment."],
   "18752a81bbcff834": "收起",
-  "4010967c17708b27": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["显示全部 ", ["count"], " 项亮点"]
-      }
-    ]
-  ],
-  "c6e565ab619be8d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["and ", ["count"], " more highlight"],
-        "other": ["and ", ["count"], " more highlights"]
-      }
-    ]
-  ],
-  "b3839a69a7d451b1": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "f5633064cdca15d0": [
-    "What's new in ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "4010967c17708b27": [["count", "plural", { "other": ["显示全部 ", ["count"], " 项亮点"] }]],
+  "c6e565ab619be8d4": [["count", "plural", { "one": ["and ", ["count"], " more highlight"], "other": ["and ", ["count"], " more highlights"] }]],
+  "b3839a69a7d451b1": ["Server already runs ", { "i": 1, "v": "v" }],
+  "f5633064cdca15d0": ["What's new in ", { "i": 1, "v": "v" }],
   "722a5b544ef91e8b": "Sign in with Tailscale",
   "a07488fdfbebf2b9": "Could not change the compaction",
   "186d942bbad94bf7": "Compaction is coming up",
-  "36e7ec020c444452": [
-    "Claude Code compacts the context at about ",
-    ["tokens"],
-    " tokens. Defer it to finish this work first."
-  ],
+  "36e7ec020c444452": ["Claude Code compacts the context at about ", ["tokens"], " tokens. Defer it to finish this work first."],
   "c4efd2baf49a8003": "Defer",
   "c1437e145d79c8ab": "Deferred until after the next reply",
   "f6e7d9e45b78b11d": "The context window was full, so Claude Code compacted anyway.",
@@ -12112,26 +12069,12 @@
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
   "c6544041742d6b08": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Provider error: "
-    },
-    {
-      "i": 2,
-      "v": "v"
-    }
+    { "t": "span", "i": 1, "c": "Provider error: " },
+    { "i": 2, "v": "v" }
   ],
   "736c337820b033d5": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Sent to the agent: "
-    },
-    {
-      "i": 2,
-      "v": "v"
-    }
+    { "t": "span", "i": 1, "c": "Sent to the agent: " },
+    { "i": 2, "v": "v" }
   ],
   "d6d521a87b2dcb88": "在支持的托管平台上，从合并和压缩提交说明中移除可识别的智能体署名，保留人类共同作者。包括自动合并，不包括合并队列、堆叠合并和已有提交。Claude 会话创建的新提交和拉取请求也不会再带有智能体署名。",
   "2553476032678b72": "语音 · 转写端点",
@@ -12143,15 +12086,7 @@
   "caf92721748cf4ab": "模型（可选）",
   "a5d2e8fbe9bac047": "API 密钥（可选）",
   "f96a4014f76b120e": [["model"], " · 转写端点"],
-  "e777d2ead82c76d0": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " 条新消息"]
-      }
-    ]
-  ],
+  "e777d2ead82c76d0": [["count", "plural", { "other": [["count"], " 条新消息"] }]],
   "f3dda4dd61f93d0b": "Dismiss what's new",
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
