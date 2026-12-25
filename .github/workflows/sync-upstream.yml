@@ -138,3 +138,14 @@ jobs:
           fi
           # The open issue is the signal. A failed run would also mail whoever started it, every run until resolved.
           echo "::warning::Merge conflict, see the open issue \"$title\"."
+
+      # Ein offenes Issue verschweigt den nächsten Konflikt: Der Schritt oben legt kein zweites an.
+      - name: Close the conflict issue after a clean merge
+        if: steps.merge.outputs.conflict == 'false'
+        run: |
+          title="Sync mit Original: Konflikt"
+          gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title \
+            --jq ".[] | select(.title==\"$title\") | .number" |
+          while read -r number; do
+            gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Der Abgleich geht wieder ohne Konflikt. Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          done
