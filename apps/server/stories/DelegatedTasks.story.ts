@@ -170,12 +170,12 @@ describe("Spec: Delegated Completion Delivery", () => {
     },
   );
 
-  it.effect.each(["interrupt", "stop"] as const)(
-    "[#64596] a shared remote reply survives a turn interrupt but not Stop all (%s)",
+  it.effect.each(["interrupt", "stop", "stop with tasks"] as const)(
+    "[#64596] a shared remote reply arrives once after an interrupt or Stop, never after Stop with tasks (%s)",
     (action) => {
       const parent = Thread.ref("shared-reply");
       const answer = RunId.make("run:answer");
-      const stop = action === "stop";
+      const dropped = action === "stop with tasks";
       return story(
         Story.runningTurn(parent, "ask about docs"),
         Story.when(Thread.delegate(parent, "docs", { remoteChild })),
@@ -189,21 +189,35 @@ describe("Spec: Delegated Completion Delivery", () => {
         Story.call(Provider.steerTurn, { threadId: parent, delegatedCompletion: true }),
         Story.fail(Provider.steerTurn, Provider.steerDeclined()),
         Story.when(Thread.completeRemoteDelegated(parent, 0, answer, "BOTH_DONE")),
-        // A plain Stop leaves delegated tasks and their wakes alone here; StopKeepsTasks covers it.
         Story.when(
-          stop
+          dropped
             ? Thread.stop(parent, { stopDelegatedTasks: true })
-            : Thread.interrupt(parent, { holdQueue: false }),
+            : Thread.interrupt(parent, { holdQueue: action === "stop" }),
         ),
         Story.turnInterrupts(parent),
-        ...(stop
+        ...(dropped
           ? []
           : [Story.turnStarts(parent, /BOTH_DONE/), Story.emit(Provider.turnCompleted(parent))]),
         Story.projection(parent, ({ subagents }) => {
           assert.deepEqual(
             subagents.map((task) => task.completionDelivery?.state),
-            [stop ? "disposed" : "delivered", "disposed"],
+            // duhell: a plain Stop leaves the queued wake to the caller that claimed the reply.
+            [
+              action === "interrupt" ? "delivered" : "disposed",
+              action === "stop" ? "delivered" : "disposed",
+            ],
           );
+        }),
+
+        Story.when(Thread.send(parent, "go on")),
+        Story.turnStarts(parent, "go on"),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.projection(parent, ({ runs }) => {
+          assert.lengthOf(
+            runs.filter((run) => run.status === "completed"),
+            dropped ? 2 : 3,
+          );
+          assert.isFalse(runs.some((run) => run.status === "queued"));
         }),
       );
     },
