@@ -34,13 +34,8 @@ import {
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
-import {
-  claudeSetupTokenIdentity,
-  fillClaudeUsageFromHeaders,
-  readClaudeUsageHeaders,
-  smallestClaudeModel,
-} from "../claudeHeaderUsage.ts";
-import * as ClaudeUsageAccounts from "../claudeUsageAccounts.ts";
+import { makeClaudeInstanceUsage } from "../claudeInstanceUsage.ts";
+import type * as ClaudeUsageAccounts from "../claudeUsageAccounts.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
@@ -93,20 +88,6 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
   return result;
 };
 
-const claudeUsageReading = (
-  capabilities: ClaudeCapabilitiesProbe,
-  workspaceId: string | undefined,
-): ClaudeUsageAccounts.ClaudeUsageReading | undefined => {
-  const { usage } = capabilities;
-  if (!usage || (usage.rate_limits_available && !usage.rate_limits)) return undefined;
-  return {
-    usage,
-    usageCheckedAt: capabilities.usageCheckedAt,
-    email: capabilities.email?.toLowerCase(),
-    workspaceId,
-  };
-};
-
 export type ClaudeDriverEnv =
   | ClaudeAdapterDriverEnv
   | ProviderHost.ProviderHost
@@ -150,7 +131,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const resetCreditCoordinator = yield* ResetCreditCoordinator.ResetCreditCoordinator;
-    const usageAccounts = yield* ClaudeUsageAccounts.ClaudeUsageAccounts;
     const catalogService = yield* ModelCatalog.ModelCatalog;
     const modelCatalog = catalogService
       .current(DRIVER_KIND)
@@ -202,41 +182,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
-    // A setup token may also sit in the Claude home's settings.json, which Claude Code applies.
-    const usageEnv = ClaudeUsageAccounts.withClaudeSettingsToken(
-      processEnv,
-      yield* fileSystem
-        .readFileString(path.join(configDir, "settings.json"))
-        .pipe(Effect.orElseSucceed(() => undefined)),
-    );
-    const usageAccountKey = ClaudeUsageAccounts.claudeUsageAccountKey(usageEnv, configDir);
-    // A setup token lacks the scope `get_usage` needs, so its limits come from response headers.
-    const setupToken =
-      !usageEnv.ANTHROPIC_API_KEY?.trim() && !usageEnv.ANTHROPIC_BASE_URL?.trim()
-        ? usageEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim() || undefined
-        : undefined;
-    const readUsageHeaders = setupToken
-      ? modelCatalog.pipe(
-          Effect.map(smallestClaudeModel),
-          Effect.flatMap((model) =>
-            model === undefined
-              ? Effect.logWarning("Claude limits read found no small model.").pipe(
-                  Effect.as(undefined),
-                )
-              : readClaudeUsageHeaders({ token: setupToken, model }),
-          ),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-        )
-      : undefined;
-    const withHeaderUsage = (capabilities: ClaudeCapabilitiesProbe) =>
-      usageAccounts.signedInAs(usageAccountKey, capabilities.email).pipe(
-        Effect.andThen(
-          fillClaudeUsageFromHeaders(capabilities, {
-            setupToken: setupToken !== undefined,
-            headerReading: usageAccounts.headerReading(usageAccountKey, readUsageHeaders),
-          }),
-        ),
-      );
     // The SDK's user source is the host's home, not a custom one; same rule as the adapter.
     const customHome =
       effectiveConfig.homePath.trim().length > 0 ||
@@ -281,8 +226,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
             scopedLimitNames,
             // Every instance of the account learns a turn's limits on its next read.
             onUsageLimits: (update) =>
-              usageAccounts
-                .recordHeaders(usageAccountKey, update)
+              usage
+                .recordTurnLimits(update)
                 .pipe(Effect.andThen(snapshot.applyUsageLimits(update))),
             onSessionInit: (cwd) => Queue.offer(workspaceRescans, cwd).pipe(Effect.asVoid),
             modelCatalog,
@@ -303,93 +248,21 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         allowed ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath) : Effect.undefined,
       ),
     );
-    // A setup token names its subscription by the organization its limits read reported, never by
-    // a saved login that may sit in the same Claude home.
-    const setupTokenIdentity = setupToken
-      ? usageAccounts
-          .headerReading(usageAccountKey, undefined)
-          .pipe(Effect.map((reading) => claudeSetupTokenIdentity(reading?.organizationId)))
-      : Effect.undefined;
-    const publishedWorkspaceId = setupToken
-      ? setupTokenIdentity.pipe(Effect.map((identity) => identity?.workspaceId))
-      : readOrganizationId;
-    const withAccountIdentity = (capabilities: ClaudeCapabilitiesProbe) =>
-      setupToken
-        ? setupTokenIdentity.pipe(
-            Effect.map((identity): ClaudeCapabilitiesProbe =>
-              identity === undefined ? capabilities : { ...capabilities, ...identity },
-            ),
-          )
-        : readOrganizationId.pipe(
-            Effect.map((workspaceId): ClaudeCapabilitiesProbe =>
-              workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-            ),
-          );
+    const usage = yield* makeClaudeInstanceUsage({
+      environment: processEnv,
+      configDir,
+      modelCatalog,
+      readOrganizationId,
+      probe: (includeStatus) =>
+        probeClaudeCapabilities(effectiveConfig, processEnv, stateDir, includeStatus),
+    });
     // Per-instance capabilities cache: keyed on binary + resolved HOME so
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
     const lastGoodCapabilities = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
-    // Anthropic's usage endpoint answers 429 when asked too often, so every probe of every
-    // instance on this account shares one throttled read; `fresh` is undefined when it was skipped.
-    const usageReads = yield* usageAccounts.usageReads(usageAccountKey);
-    const probeWithUsage = Effect.fn("ClaudeDriver.probeWithUsage")(function* (
-      includeStatus: true | "usageOnly",
-    ) {
-      const fresh = yield* Ref.make<ClaudeCapabilitiesProbe | undefined>(undefined);
-      const reading = yield* usageReads.read(
-        probeClaudeCapabilities(effectiveConfig, processEnv, stateDir, includeStatus).pipe(
-          Effect.tap((capabilities) => Ref.set(fresh, capabilities)),
-          Effect.zipWith(readOrganizationId, (capabilities, workspaceId) =>
-            claudeUsageReading(capabilities, workspaceId),
-          ),
-        ),
-      );
-      const probed = yield* Ref.get(fresh);
-      if (probed === undefined) return { fresh: undefined, reading };
-      // A refused read (a 429 or a timeout) shows the account's last good reading with its own
-      // checkedAt, then the limits its turns reported.
-      const kept =
-        !probed.usage?.rate_limits &&
-        probed.usage?.rate_limits_available !== false &&
-        reading?.usage.rate_limits &&
-        reading.email === probed.email?.toLowerCase()
-          ? {
-              ...probed,
-              usage: reading.usage,
-              ...(reading.usageCheckedAt ? { usageCheckedAt: reading.usageCheckedAt } : {}),
-            }
-          : probed;
-      return { fresh: yield* withHeaderUsage(kept), reading };
-    });
-    // Between reads a status probe skips get_usage and lends the same account's last reading,
-    // which keeps its own checkedAt.
-    const probeStatus = Effect.gen(function* () {
-      const { fresh, reading } = yield* probeWithUsage(true);
-      if (fresh) return fresh;
-      const capabilities = yield* probeClaudeCapabilities(
-        effectiveConfig,
-        processEnv,
-        stateDir,
-        "withoutUsage",
-      );
-      if (reading === undefined) return yield* withHeaderUsage(capabilities);
-      if (
-        reading.email !== capabilities.email?.toLowerCase() ||
-        reading.workspaceId !== (yield* readOrganizationId)
-      ) {
-        yield* usageReads.reset;
-        return (yield* probeWithUsage(true)).fresh ?? (yield* withHeaderUsage(capabilities));
-      }
-      return yield* withHeaderUsage({
-        ...capabilities,
-        usage: reading.usage,
-        ...(reading.usageCheckedAt ? { usageCheckedAt: reading.usageCheckedAt } : {}),
-      } satisfies ClaudeCapabilitiesProbe);
-    });
     const capabilitiesProbeCache = yield* Cache.makeWith(
       () =>
-        probeStatus.pipe(
-          Effect.flatMap(withAccountIdentity),
+        usage.probeStatus.pipe(
           Effect.map((capabilities) => ({ _tag: "fresh" as const, capabilities })),
           Effect.tap(({ capabilities }) =>
             Ref.set(lastGoodCapabilities, capabilities).pipe(
@@ -402,7 +275,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               Effect.flatMap((capabilities) =>
                 capabilities === undefined
                   ? Effect.fail(error)
-                  : publishedWorkspaceId.pipe(
+                  : usage.publishedWorkspaceId.pipe(
                       Effect.flatMap((workspaceId) =>
                         workspaceId === capabilities.workspaceId
                           ? Effect.succeed({
@@ -469,7 +342,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           ),
           Effect.tap((provider) =>
             provider.auth.status === "unauthenticated"
-              ? Cache.invalidateAll(capabilitiesProbeCache).pipe(Effect.andThen(usageReads.reset))
+              ? Cache.invalidateAll(capabilitiesProbeCache).pipe(Effect.andThen(usage.reads.reset))
               : Effect.void,
           ),
           Effect.map(stampIdentity),
@@ -488,7 +361,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       const current = yield* readCurrentSnapshot;
       const version = current?.version ?? undefined;
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
-      const probed = yield* probeWithUsage("usageOnly").pipe(Effect.result);
+      const probed = yield* usage.probeWithUsage("usageOnly").pipe(Effect.result);
       if (probed._tag === "Failure") {
         return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
       }
@@ -496,10 +369,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       // Skipped within the interval or a failure's backoff; the published limits stand.
       if (capabilities === undefined) return undefined;
       const usesSavedOAuth =
-        Boolean(capabilities.subscriptionType) &&
-        !capabilities.apiKeySource &&
-        !usageEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
-      const identity = yield* setupTokenIdentity;
+        Boolean(capabilities.subscriptionType) && !capabilities.apiKeySource && !usage.hasToken;
+      const identity = yield* usage.setupTokenIdentity;
       const workspaceId = usesSavedOAuth ? yield* readOrganizationId : identity?.workspaceId;
       const auth =
         capabilities.email || workspaceId
@@ -655,7 +526,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           getSnapshot: snapshot.getSnapshot,
           // A redeemed reset changes the limits, so its confirmation reads past the throttle.
           refresh: Cache.invalidateAll(capabilitiesProbeCache).pipe(
-            Effect.andThen(usageReads.allowNextRead),
+            Effect.andThen(usage.reads.allowNextRead),
             Effect.andThen(snapshot.refresh),
           ),
         }).pipe(
