@@ -12,6 +12,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 const FAILOVER_SIGNALS = [
   "provider-failover",
   "provider-failover-stop",
+  "provider-failover-failed",
   "provider-failover-resume",
   "provider-failover-return",
 ] as const;
@@ -138,41 +139,96 @@ export function foldProviderSwitchItems<Row extends { readonly item: Orchestrati
   return rows.flatMap((row) => (hidden.has(row.item) ? [] : [notices.get(row.item) ?? row]));
 }
 
-const LEGACY_CAUSES: ReadonlyArray<readonly [RegExp, string]> = [
+/** Why an account refused work, in the server's words. */
+const SWITCH_CAUSES = [
+  "usage limit reached",
+  "signed out",
+  "out of API credit",
+  "subscription payment past due",
+  "API spend limit reached",
+] as const;
+export type ProviderSwitchCause = (typeof SWITCH_CAUSES)[number];
+
+/** What a failover notice says, so a client can say it in the reader's language. */
+export type ProviderSwitchNotice =
+  | {
+      readonly type: "switch";
+      readonly to: string;
+      readonly paid: boolean;
+      /** Null when the agent asked for the move itself. */
+      readonly reason: { readonly cause: ProviderSwitchCause; readonly from: string } | null;
+    }
+  | {
+      readonly type: "wait";
+      readonly reason: { readonly cause: ProviderSwitchCause; readonly from: string };
+      readonly backup: string | null;
+    }
+  | { readonly type: "back"; readonly to: string; readonly usableAgain: boolean }
+  | { readonly type: "failed"; readonly to: string; readonly detail: string };
+
+const CAUSE = `(${SWITCH_CAUSES.join("|")})`;
+const SWITCHED = new RegExp(
+  `^Switched to (.+?)( \\(paid API account\\))?: (?:${CAUSE} on (.+)|asked for by the agent)$`,
+);
+const WAITING = new RegExp(
+  `^Waiting: ${CAUSE} on (.+), and (?:there is no backup account|the backup (.+) is not usable either)$`,
+);
+const LEGACY_CAUSES: ReadonlyArray<readonly [RegExp, ProviderSwitchCause]> = [
+  [/spend limit/, "API spend limit reached"],
   [/usage limit/, "usage limit reached"],
   [/not logged in/, "signed out"],
   [/API credit/, "out of API credit"],
-  [/spend limit/, "API spend limit reached"],
 ];
-const legacyCause = (text: string) =>
-  LEGACY_CAUSES.find(([pattern]) => pattern.test(text))?.[1] ?? text;
+const legacyCause = (text: string) => LEGACY_CAUSES.find(([pattern]) => pattern.test(text))?.[1];
 
 /**
- * The notice line with display names. Servers before the short lines wrote prose with instance
- * ids; those read like the new lines too.
+ * Reads the server's English notice line, or null when it is none of the known ones. Servers
+ * before the short lines wrote prose with instance ids, which `displayName` turns into names.
  */
-export function providerSwitchLabel(
+export function parseProviderSwitchNotice(
   message: string,
   displayName: (instanceId: ProviderInstanceId) => string,
-): string {
+): ProviderSwitchNotice | null {
   const name = (id: string | undefined) => displayName((id ?? "") as ProviderInstanceId);
-  let match = /^Switched from (\S+) to (\S+) because \S+ failed: (.+?)\. Continuing there\.$/.exec(
+  let match = SWITCHED.exec(message);
+  if (match) {
+    const cause = match[3] as ProviderSwitchCause | undefined;
+    return {
+      type: "switch",
+      to: match[1]!,
+      paid: match[2] !== undefined,
+      reason: cause === undefined ? null : { cause, from: match[4]! },
+    };
+  }
+  match = WAITING.exec(message);
+  if (match) {
+    return {
+      type: "wait",
+      reason: { cause: match[1] as ProviderSwitchCause, from: match[2]! },
+      backup: match[3] ?? null,
+    };
+  }
+  match = /^Back on (.+?)(: usable again)?$/.exec(message);
+  if (match) return { type: "back", to: match[1]!, usableAgain: match[2] !== undefined };
+  match = /^Switch to (.+?) failed: ([\s\S]+)$/.exec(message);
+  if (match) return { type: "failed", to: match[1]!, detail: match[2]! };
+  match = /^Switched from (\S+) to (\S+) because \S+ failed: (.+?)\. Continuing there\.$/.exec(
     message,
   );
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- an old server notice in the server's English, like the new ones
-  if (match) return `Switched to ${name(match[2])}: ${legacyCause(match[3]!)} on ${name(match[1])}`;
-  match = /^Switched back from \S+ to (\S+) because /.exec(message);
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- an old server notice in the server's English, like the new ones
-  if (match) return `Back on ${name(match[1])}`;
-  match = /^Resumed on (\S+): it is usable again/.exec(message);
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- an old server notice in the server's English, like the new ones
-  if (match) return `Back on ${name(match[1])}: usable again`;
-  match = /^Provider failover stopped: (\S+) failed because (.+?), and no other /.exec(message);
-  if (match) {
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- an old server notice in the server's English, like the new ones
-    return `Failover stopped: ${legacyCause(match[2]!)} on ${name(match[1])}, and no other account is usable`;
+  const cause = match ? legacyCause(match[3]!) : undefined;
+  if (match && cause !== undefined) {
+    return {
+      type: "switch",
+      to: name(match[2]),
+      paid: false,
+      reason: { cause, from: name(match[1]) },
+    };
   }
-  return message;
+  match = /^Switched back from \S+ to (\S+) because /.exec(message);
+  if (match) return { type: "back", to: name(match[1]), usableAgain: false };
+  match = /^Resumed on (\S+): it is usable again/.exec(message);
+  if (match) return { type: "back", to: name(match[1]), usableAgain: true };
+  return null;
 }
 
 const FAILURE_SUMMARIES: ReadonlyArray<
