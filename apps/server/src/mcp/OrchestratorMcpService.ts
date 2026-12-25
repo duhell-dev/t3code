@@ -69,7 +69,7 @@ import {
   type OrchestratorMcpThreadWaitResult,
 } from "@t3tools/contracts/orchestratorMcp";
 import type { OrchestratorMcpInventoryProvider } from "@t3tools/contracts/orchestratorMcpProviders";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInteractionMode,
   type RuntimeMode,
@@ -157,8 +157,8 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import {
-  findProviderInstanceRef,
   inventoryProvider,
+  recheckedProviderInstanceId,
   resolveProviderInstanceRef,
 } from "./providerInventory.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -589,8 +589,6 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
-
-const isProviderInstanceId = Schema.is(ProviderInstanceId);
 
 function providerConstraints(
   provider: ServerProvider | undefined,
@@ -2085,15 +2083,11 @@ const make = Effect.gen(function* () {
   const resolveTargetRechecking = (
     input: Parameters<typeof resolveTarget>[0] & { readonly cwd: string | undefined },
   ) => {
-    const requested = input.target?.providerInstanceId;
-    // A name only resolves once its instance is registered, so only an id can be refreshed.
-    const instanceId =
-      requested === undefined
-        ? input.target?.driverKind === undefined
-          ? input.parent.thread.modelSelection.instanceId
-          : undefined
-        : (findProviderInstanceRef(input.providers, requested) ??
-          (isProviderInstanceId(requested) ? requested : undefined));
+    const instanceId = recheckedProviderInstanceId(
+      input.providers,
+      input.target,
+      input.parent.thread.modelSelection.instanceId,
+    );
     const resolved = resolveTarget({
       ...input,
       providers: withWorkspaceModels(input.providers, input.cwd),
