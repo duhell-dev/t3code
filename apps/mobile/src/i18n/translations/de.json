@@ -8405,9 +8405,5 @@
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "ff4374c12d770c48": ["Stand ", ["time"]],
   "645f370925fc8527": "Erkannte Agenten-Credits aus Merge- und Squash-Nachrichten entfernen, sofern der Host das unterstützt; menschliche Co-Autoren bleiben erhalten. Gilt auch für Auto-Merge. Ausgenommen sind Merge-Queues, Stack-Merges und bestehende Commits. Neue Commits und Pull Requests aus Claude-Sitzungen erhalten ebenfalls keine Agenten-Credits.",
-  "6f1d1264b2665318": [
-    "Dieser Thread hat keinen Projektordner, um ",
-    ["path"],
-    " aufzulösen. Bitte um einen absoluten Pfad."
-  ]
+  "6f1d1264b2665318": ["Dieser Thread hat keinen Projektordner, um ", ["path"], " aufzulösen. Bitte um einen absoluten Pfad."]
 }

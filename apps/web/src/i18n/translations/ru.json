@@ -13723,61 +13723,18 @@
   "d234df36f89c95e1": [["summary"], " after ", ["progress"], " retries"],
   "a4be021fe9f1ee54": ["На ", ["machine"], ", здесь не подключено: ", ["path"]],
   "9be627089785219b": ["Delegated from ", ["environment"]],
-  "1212fc3349d38d6e": [
-    "An agent in “",
-    ["thread"],
-    "” on ",
-    ["environment"],
-    " started this thread."
-  ],
+  "1212fc3349d38d6e": ["An agent in “", ["thread"], "” on ", ["environment"], " started this thread."],
   "4a22f12595156949": ["From ", ["environment"]],
-  "e3b83b8c67dbca9d": [
-    "Started by an agent on ",
-    ["environment"],
-    " through a linked environment."
-  ],
+  "e3b83b8c67dbca9d": ["Started by an agent on ", ["environment"], " through a linked environment."],
   "18752a81bbcff834": "Показать меньше",
-  "4010967c17708b27": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["Показать все (", ["count"], ")"]
-      }
-    ]
-  ],
-  "c6e565ab619be8d4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["and ", ["count"], " more highlight"],
-        "other": ["and ", ["count"], " more highlights"]
-      }
-    ]
-  ],
-  "b3839a69a7d451b1": [
-    "Server already runs ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "f5633064cdca15d0": [
-    "What's new in ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "4010967c17708b27": [["count", "plural", { "other": ["Показать все (", ["count"], ")"] }]],
+  "c6e565ab619be8d4": [["count", "plural", { "one": ["and ", ["count"], " more highlight"], "other": ["and ", ["count"], " more highlights"] }]],
+  "b3839a69a7d451b1": ["Server already runs ", { "i": 1, "v": "v" }],
+  "f5633064cdca15d0": ["What's new in ", { "i": 1, "v": "v" }],
   "722a5b544ef91e8b": "Sign in with Tailscale",
   "a07488fdfbebf2b9": "Could not change the compaction",
   "186d942bbad94bf7": "Compaction is coming up",
-  "36e7ec020c444452": [
-    "Claude Code compacts the context at about ",
-    ["tokens"],
-    " tokens. Defer it to finish this work first."
-  ],
+  "36e7ec020c444452": ["Claude Code compacts the context at about ", ["tokens"], " tokens. Defer it to finish this work first."],
   "c4efd2baf49a8003": "Defer",
   "c1437e145d79c8ab": "Deferred until after the next reply",
   "f6e7d9e45b78b11d": "The context window was full, so Claude Code compacted anyway.",
@@ -13790,74 +13747,34 @@
   "4e0dc4ee0a17f89c": ["На ", ["machine"], ", здесь не подключено"],
   "5f2dc5793c2b0c48": ["Не найдено на ", ["machine"]],
   "bb24375055125bf3": ["Файл находится на ", ["machine"]],
-  "80e7b60f2ae2aec0": [
-    ["path"],
-    " находится на ",
-    ["machine"],
-    ", которое здесь не подключено. Подключите его, чтобы открыть файл."
-  ],
+  "80e7b60f2ae2aec0": [["path"], " находится на ", ["machine"], ", которое здесь не подключено. Подключите его, чтобы открыть файл."],
   "9f6c627aabca2197": "Файл не найден",
   "52abb796972e7aa6": ["Не найдено на ", ["machine"], ": ", ["path"]],
-  "1c089c2ebe085d2c": [
-    "Откройте это сообщение в его треде, чтобы просмотреть ",
-    ["path"],
-    " на ",
-    ["machine"],
-    "."
-  ],
+  "1c089c2ebe085d2c": ["Откройте это сообщение в его треде, чтобы просмотреть ", ["path"], " на ", ["machine"], "."],
   "5567ba5f3873663b": ["Предпросмотр этого файла невозможен: ", ["path"]],
   "aefbd715cfbc258a": "У этого треда нет папки проекта, поэтому относительные пути открыть нельзя.",
   "7e42ba5a68cca2de": "Не найдено",
   "ebc642a4042f2fb0": "Stop all",
   "50515ce600db4a7e": "Stops this thread and everything it is waiting on: subagents, delegated tasks, and background commands. Queued messages wait until you send again.",
   "c6544041742d6b08": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Provider error: "
-    },
-    {
-      "i": 2,
-      "v": "v"
-    }
+    { "t": "span", "i": 1, "c": "Provider error: " },
+    { "i": 2, "v": "v" }
   ],
   "736c337820b033d5": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": "Sent to the agent: "
-    },
-    {
-      "i": 2,
-      "v": "v"
-    }
+    { "t": "span", "i": 1, "c": "Sent to the agent: " },
+    { "i": 2, "v": "v" }
   ],
   "d6d521a87b2dcb88": "Удалять распознанные строки авторства агентов из сообщений merge и squash на хостингах, которые это поддерживают, сохраняя соавторов-людей. Включая автослияние. Не касается очередей слияния, слияний стеков и существующих коммитов. Новые коммиты и pull request’ы из сессий Claude тоже не получают авторства агента.",
   "2553476032678b72": "Голос · Эндпоинт расшифровки",
   "e1b34bf4126746f4": "Эндпоинт расшифровки",
-  "a458ef0fada61c52": [
-    "Диктовка в этом окружении отправляется на ",
-    ["url"],
-    " вместо локальной модели."
-  ],
+  "a458ef0fada61c52": ["Диктовка в этом окружении отправляется на ", ["url"], " вместо локальной модели."],
   "585dbeaa16ebfaea": "Отправлять диктовку этого окружения на OpenAI-совместимый эндпоинт вместо локальной модели.",
   "310a53ce52fc6280": "Сохранён; оставьте пустым, чтобы сохранить его",
   "8536c096408c9e01": "Изменить",
   "caf92721748cf4ab": "Модель (необязательно)",
   "a5d2e8fbe9bac047": "API-ключ (необязательно)",
   "f96a4014f76b120e": [["model"], " · эндпоинт расшифровки"],
-  "e777d2ead82c76d0": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " новых сообщения"],
-        "many": [["count"], " новых сообщений"],
-        "one": [["count"], " новое сообщение"],
-        "other": [["count"], " новых сообщения"]
-      }
-    ]
-  ],
+  "e777d2ead82c76d0": [["count", "plural", { "few": [["count"], " новых сообщения"], "many": [["count"], " новых сообщений"], "one": [["count"], " новое сообщение"], "other": [["count"], " новых сообщения"] }]],
   "f3dda4dd61f93d0b": "Dismiss what's new",
   "f7d06ec2e0bd689e": "What's new in T3 Code",
   "00f100cab165a2df": "What's new",
