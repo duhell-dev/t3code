@@ -109,4 +109,9 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq libsecret-1-dev pkg-config
           vp run --filter @t3tools/desktop ensure:electron
       - name: Test
-        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' test
+        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/client-runtime' test
+      # Allein und mit mehr Zeit: benchmarks/routingAndFailover.test.ts rechnet auch ohne Nachbarn rund 4,5 s und
+      # riss neben drei anderen Paketen die 5 s je Test. Seine eigenen Grenzen misst er auf einer Testuhr.
+      - name: Test der Client-Laufzeit
+        if: ${{ !cancelled() }}
+        run: vp run --filter @t3tools/client-runtime test --testTimeout 30000
