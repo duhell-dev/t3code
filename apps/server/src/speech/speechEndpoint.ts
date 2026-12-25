@@ -137,9 +137,7 @@ export function makeSpeechEndpoint({
       if (source) {
         if (isSecretReference(source)) yield* resolver.invalidate([source]);
         key = yield* requireSettingsSecret(resolver, source).pipe(
-          Effect.mapError(
-            (cause) => new SpeechEndpointError({ reason: "unreadable-key", cause }),
-          ),
+          Effect.mapError((cause) => new SpeechEndpointError({ reason: "unreadable-key", cause })),
         );
         if (!isApiKey(key)) return yield* new SpeechEndpointError({ reason: "unreadable-key" });
       }
