@@ -99,7 +99,12 @@ thread too, and `t3_thread_list` shows every thread's account and backup. With a
 both unusable the server picks no third one; the thread waits for a reset, a sign-in or another
 backup.
 
-Whoever delegated a task hears its real result, however often the task moved. It hears "failed" only
+Browsers show these steps in their own language. The phone app from a store shows the server's text,
+in English unless `noticeLanguage` in the server's `settings.json` names another one, such as `"de"`.
+
+Whoever delegated a task hears its real result, however often the task moved. While all its accounts
+are full, a caller that has a free one itself is told once per wait until when, as a message or as the
+answer of a blocking call. It hears "failed" only
 when neither account comes back without a person, and then the task is not taken up again.
 `apps/server/src/orchestration-v2/threadBackup` models these rules.
 

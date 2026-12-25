@@ -2121,6 +2121,41 @@ export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
 export type OrchestrationV2UserMessageInputIntent =
   typeof OrchestrationV2UserMessageInputIntent.Type;
 
+/** duHell fork: why an account refused work. */
+export const OrchestrationV2AccountSwitchCause = Schema.Literals([
+  "usage limit reached",
+  "signed out",
+  "out of API credit",
+  "subscription payment past due",
+  "API spend limit reached",
+]);
+const OrchestrationV2AccountSwitchReason = Schema.Struct({
+  cause: OrchestrationV2AccountSwitchCause,
+  from: Schema.String,
+});
+/** duHell fork: what a notice about a thread's account says, with display names. */
+export const OrchestrationV2AccountSwitch = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("switch"),
+    to: Schema.String,
+    paid: Schema.Boolean,
+    /** Null when the agent asked for the move itself. */
+    reason: Schema.NullOr(OrchestrationV2AccountSwitchReason),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("wait"),
+    reason: OrchestrationV2AccountSwitchReason,
+    backup: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("back"),
+    to: Schema.String,
+    usableAgain: Schema.Boolean,
+  }),
+  Schema.Struct({ type: Schema.Literal("failed"), to: Schema.String, detail: Schema.String }),
+]);
+export type OrchestrationV2AccountSwitch = typeof OrchestrationV2AccountSwitch.Type;
+
 /** Notices without a level predate it and are warnings. */
 const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "error"]);
 
@@ -2466,6 +2501,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       type: Schema.Literal("system_notice"),
       message: Schema.String,
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
+      /** `message` as data, for clients that say it in their own language. */
+      accountSwitch: Schema.optional(OrchestrationV2AccountSwitch),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
     }),
     Schema.Struct({
@@ -4319,7 +4356,12 @@ const OrchestrationV2InternalCommand = Schema.Union([
     requested: Schema.Boolean,
     releaseQueue: Schema.Boolean,
     notice: Schema.NullOr(
-      Schema.Struct({ signal: Schema.String, title: Schema.String, message: Schema.String }),
+      Schema.Struct({
+        signal: Schema.String,
+        title: Schema.String,
+        message: Schema.String,
+        accountSwitch: OrchestrationV2AccountSwitch,
+      }),
     ),
     text: Schema.String,
   }),

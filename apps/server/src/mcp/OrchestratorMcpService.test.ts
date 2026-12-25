@@ -88,6 +88,7 @@ import {
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as FailoverSignals from "../orchestration-v2/FailoverSignals.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
@@ -1784,6 +1785,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
     "child question",
     "child approval",
     "Node fetch's 300 s idle timeout",
+    "all accounts full",
   ] as const)("a task wait still returns on %s", (wake) =>
     Effect.gen(function* () {
       const events = yield* Queue.unbounded<OrchestrationV2StoredEvent>();
@@ -1881,6 +1883,26 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           }
           return;
         }
+        if (wake === "all accounts full") {
+          const signals = yield* FailoverSignals.FailoverSignals;
+          const wait = {
+            key: childRunId,
+            untilMs: 0,
+            caller: { threadId: parentThreadId, taskId },
+            told: false,
+          };
+          signals.startWait(childThreadId, wait);
+          yield* signals.offerWait(wait);
+          const result = yield* Fiber.join(waiting);
+          assert.deepInclude(result, {
+            status: "running",
+            waitTimedOut: false,
+            waitsForAccountUntil: "1970-01-01T00:00:00.000Z",
+          });
+          // The answer told it, so no message may.
+          assert.isFalse(signals.claimWait(wait));
+          return;
+        }
         ready = true;
         if (wake === "parent completion") {
           yield* Queue.offer(events, subagentUpdatedEvent(2, { ...task(), id: nestedId }));
@@ -1953,7 +1975,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     storedEvents: [subagentUpdatedEvent(1, task())],
                   }),
               }),
-          }),
+          }).pipe(Layer.provideMerge(FailoverSignals.layer)),
         ),
       );
     }),

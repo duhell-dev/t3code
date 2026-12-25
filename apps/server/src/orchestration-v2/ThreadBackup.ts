@@ -20,6 +20,8 @@ export interface Unusable {
   readonly reason: string;
   /** It ends at a reset, without anybody doing something. */
   readonly passes: boolean;
+  /** When it ends, for one that passes. */
+  readonly untilMs?: number;
 }
 
 export interface AccountsInput {
@@ -70,6 +72,7 @@ export function accountProblem(
           reason: `is full until ${until(untilMs)}`,
           // A payment comes from a person, however often the server looks.
           passes: refused?.cause !== "billing" && refused?.cause !== "subscription_past_due",
+          untilMs,
         };
   }
   return null;
@@ -123,6 +126,17 @@ export function pickBackup(input: AccountsInput, thread: BackupThread): Provider
         backupProblem(input, thread, provider.instanceId) === null,
     )?.instanceId ?? null
   );
+}
+
+/** When the first of the thread's accounts opens again by itself, or null when none does. */
+export function opensAtMs(input: AccountsInput, thread: BackupThread): number | null {
+  const opens = [thread.providerInstanceId, thread.backupProviderInstanceId].flatMap(
+    (instanceId) => {
+      const problem = instanceId == null ? null : accountProblem(input, thread, instanceId);
+      return problem?.passes === true && problem.untilMs !== undefined ? [problem.untilMs] : [];
+    },
+  );
+  return opens.length === 0 ? null : Math.min(...opens);
 }
 
 /** Whether the thread's account or its backup works, or will after a reset. */

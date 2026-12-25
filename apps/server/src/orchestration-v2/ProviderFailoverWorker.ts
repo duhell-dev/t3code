@@ -6,6 +6,7 @@
 import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isProviderNativeSubagentThread,
+  type OrchestrationV2AccountSwitch,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
@@ -29,15 +30,17 @@ import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as FailoverSignals from "./FailoverSignals.ts";
+import { failoverNoticeText } from "./failoverNoticeText.ts";
+import { callerOf, makeHelperWaits, runsOfWait } from "./HelperWaits.ts";
 import * as ProviderAccountRefusals from "./ProviderAccountRefusals.ts";
 import {
   FAILOVER_LOOKBACK_MS,
+  accountSwitchReason,
   exhaustionFromRun,
   failedAgainOnResume,
   failoverCause,
   failoverContinuationText,
   failoverDeclinedText,
-  failoverNoticeText,
   failoverResumeText,
   latestExecuted,
   providerFailoverDecision,
@@ -48,6 +51,7 @@ import {
   backupProblem,
   goesOnByItself,
   isPlan,
+  opensAtMs,
   pickBackup,
   type AccountsInput,
   type BackupThread,
@@ -75,6 +79,12 @@ const isThreadEvent = (
   event.type === "thread.metadata-updated" ||
   event.type === "thread.provider-switched";
 
+/** A step as text in the server's language and as data for clients with one of their own. */
+const said = (input: AccountsInput, accountSwitch: OrchestrationV2AccountSwitch) => ({
+  message: failoverNoticeText(accountSwitch, input.settings.noticeLanguage),
+  accountSwitch,
+});
+
 const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -101,6 +111,13 @@ const make = Effect.gen(function* () {
   const covered = new Set<ThreadId>();
   const uncovered = new Set<ThreadId>();
   const unlucky = new Set<ThreadId>();
+  /** Threads whose caller got a result or cancelled while they waited. */
+  const callerDone = new Set<ThreadId>();
+  const helperWaits = makeHelperWaits({
+    signals,
+    getThreadRecords: projections.getThreadRecords,
+    dispatch: threads.dispatch,
+  });
   const refusedMoves = new Map<RunId, number>();
   let started = false;
 
@@ -143,6 +160,14 @@ const make = Effect.gen(function* () {
         event.payload.type === "error" &&
         event.payload.status === "failed");
     if (failed || (requested.has(threadId) && event.type === "run.updated")) dirty.add(threadId);
+    if (
+      event.type === "subagent.updated" &&
+      event.payload.childThreadId !== null &&
+      event.payload.result !== null &&
+      signals.wait(event.payload.childThreadId) !== undefined
+    ) {
+      callerDone.add(event.payload.childThreadId);
+    }
     // Anything that happens to a waiting thread can be what it waits for.
     if (
       waiting.has(threadId) &&
@@ -153,7 +178,7 @@ const make = Effect.gen(function* () {
     ) {
       dirty.add(threadId);
     }
-    return dirty.has(threadId) || uncovered.has(threadId);
+    return dirty.has(threadId) || uncovered.has(threadId) || callerDone.size > 0;
   };
 
   const cover = Effect.fn("ProviderFailoverWorker.cover")(function* (
@@ -247,6 +272,7 @@ const make = Effect.gen(function* () {
     readonly signal: string;
     readonly title: string;
     readonly message: string;
+    readonly accountSwitch: OrchestrationV2AccountSwitch;
     readonly level?: "error";
   }) {
     const { thread, run, ...notice } = input;
@@ -282,6 +308,34 @@ const make = Effect.gen(function* () {
     yield* signals.giveUp(runId);
     yield* threads.recoverDelegatedTask(threadId).pipe(Effect.retry({ times: 3 }));
   });
+
+  const guarded = <E>(threadId: ThreadId, step: string, effect: Effect.Effect<void, E>) =>
+    effect.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("orchestration-v2.provider-failover.failed", { threadId, step, cause }),
+      ),
+    );
+
+  const stopNoticeId = (runId: RunId) =>
+    ids.derive.runSignalTurnItem({ runId, signal: STOP_SIGNAL });
+
+  const waitOver = (thread: OrchestrationV2AppThread) =>
+    thread.lineage.relationshipToParent !== "subagent" || thread.lineage.parentThreadId === null
+      ? Effect.sync(() => signals.endWait(thread.id))
+      : guarded(thread.id, "wait-over", helperWaits.over(thread.id, thread.lineage.parentThreadId));
+
+  const tellCaller = (input: AccountsInput, threadId: ThreadId, answers: boolean) =>
+    guarded(
+      threadId,
+      "tell",
+      helperWaits.tell(threadId, {
+        answers,
+        callerWorks: (caller) =>
+          accountProblem(input, caller, caller.providerInstanceId) === null ||
+          (caller.backupProviderInstanceId != null &&
+            backupProblem(input, caller, caller.backupProviderInstanceId) === null),
+      }),
+    );
 
   const move = Effect.fn("ProviderFailoverWorker.move")(function* (
     input: AccountsInput,
@@ -350,19 +404,18 @@ const make = Effect.gen(function* () {
             ? {
                 signal: "provider-failover",
                 title: "Provider failover",
-                message: failoverNoticeText({
+                ...said(input, {
                   type: "switch",
-                  from: name(from),
                   to: name(to),
-                  cause,
                   paid,
+                  reason: cause === null ? null : accountSwitchReason(cause, name(from)),
                 }),
               }
             : cause !== null
               ? {
                   signal: "provider-failover-resume",
                   title: "Provider failover: resumed",
-                  message: failoverNoticeText({ type: "resume", to: name(to) }),
+                  ...said(input, { type: "back", to: name(to), usableAgain: true }),
                 }
               : null,
         text,
@@ -372,7 +425,8 @@ const make = Effect.gen(function* () {
       refusedMoves.delete(run.id);
       waiting.delete(thread.id);
       givenUp.delete(thread.id);
-      return yield* signals.continued(run.id);
+      yield* signals.continued(run.id);
+      return yield* waitOver(thread);
     }
     yield* signals.refused(run.id);
     refusedMoves.set(run.id, attempts);
@@ -389,11 +443,7 @@ const make = Effect.gen(function* () {
       signal: FAILED_SIGNAL,
       title: "Provider failover failed",
       level: "error",
-      message: failoverNoticeText({
-        type: "failed",
-        to: name(to),
-        reason: result.failure.message,
-      }),
+      ...said(input, { type: "failed", to: name(to), detail: result.failure.message }),
     });
     yield* giveUp(thread.id, run.id);
   });
@@ -418,6 +468,8 @@ const make = Effect.gen(function* () {
       },
     });
     if (decision === null) {
+      // Only a thread that waited shows the line, so the others cost no read.
+      if (runs.some((run) => noticeIds.has(stopNoticeId(run.id)))) yield* waitOver(thread);
       // Archived, settled, asking the user or about to start a queued message: an event ends that.
       const latest = latestExecuted(runs);
       const asked = latest?.status === "completed" && thread.backupSwitchRunId != null;
@@ -441,9 +493,22 @@ const make = Effect.gen(function* () {
     }
     const standing = { ...thread, backupProviderInstanceId: backup };
     waiting.set(threadId, { thread: standing, fromMs: 0 });
-    const noticeId = ids.derive.runSignalTurnItem({ runId: run.id, signal: STOP_SIGNAL });
-    if (noticeIds.has(noticeId)) {
-      if (!goesOnByItself(input, standing)) yield* giveUp(threadId, run.id);
+    const goesOn = goesOnByItself(input, standing);
+    const untilMs = goesOn ? opensAtMs(input, standing) : null;
+    if (untilMs === null) {
+      yield* waitOver(thread);
+    } else {
+      const failedRuns = runsOfWait(threadId, run, runs);
+      signals.startWait(threadId, {
+        key: failedRuns.at(-1)!.id,
+        untilMs,
+        caller: callerOf(thread, run),
+        told: failedRuns.some((failed) => noticeIds.has(stopNoticeId(failed.id))),
+      });
+      yield* tellCaller(input, threadId, false);
+    }
+    if (noticeIds.has(stopNoticeId(run.id))) {
+      if (!goesOn) yield* giveUp(threadId, run.id);
       return;
     }
     const name = (id: string) =>
@@ -453,22 +518,15 @@ const make = Effect.gen(function* () {
       run,
       signal: STOP_SIGNAL,
       title: "Provider failover stopped",
-      message: failoverNoticeText({
-        type: "stop",
-        from: name(thread.providerInstanceId),
+      ...said(input, {
+        type: "wait",
+        reason: accountSwitchReason(decision.cause, name(thread.providerInstanceId)),
         backup: backup === null ? null : name(backup),
-        cause: decision.cause,
       }),
     });
-    if (!goesOnByItself(input, standing)) yield* giveUp(threadId, run.id);
+    yield* tellCaller(input, threadId, true);
+    if (!goesOn) yield* giveUp(threadId, run.id);
   });
-
-  const guarded = <E>(threadId: ThreadId, step: string, effect: Effect.Effect<void, E>) =>
-    effect.pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("orchestration-v2.provider-failover.failed", { threadId, step, cause }),
-      ),
-    );
 
   const pass = Effect.fn("ProviderFailoverWorker.pass")(function* () {
     if (!started) {
@@ -486,6 +544,14 @@ const make = Effect.gen(function* () {
       started = true;
       yield* accounts;
     }
+    for (const threadId of Array.from(callerDone)) {
+      callerDone.delete(threadId);
+      yield* guarded(
+        threadId,
+        "caller-done",
+        projections.getThread(threadId).pipe(Effect.flatMap(waitOver)),
+      );
+    }
     if (dirty.size === 0 && waiting.size === 0 && uncovered.size === 0) return;
     const input = yield* accounts;
     for (const [threadId, { thread, fromMs }] of waiting) {
@@ -502,6 +568,10 @@ const make = Effect.gen(function* () {
     for (const threadId of Array.from(dirty)) {
       dirty.delete(threadId);
       yield* guarded(threadId, "look", look(threadId));
+    }
+    // Told late when its blocking call was cut off or the caller had no account either.
+    for (const threadId of waiting.keys()) {
+      if (signals.wait(threadId)?.told === false) yield* tellCaller(input, threadId, true);
     }
     for (const threadId of Array.from(uncovered)) {
       yield* guarded(threadId, "cover", cover(input, threadId));
