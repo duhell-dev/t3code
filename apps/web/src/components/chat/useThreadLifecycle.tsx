@@ -700,7 +700,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           turnItems,
           runIsLive,
           locale,
-          // The run is live: the line offers no Stop (the composer's Stop ends it with this work).
+          // While the run is live the line offers no Stop; the composer's ends the run, not this work.
           stopDisabled: !canOperateThread || isStoppingBackgroundWork,
           stopping: isStoppingBackgroundWork,
           onStop: handleStopBackgroundWorkStable,
