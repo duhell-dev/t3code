@@ -818,6 +818,33 @@ describe("ProviderFailoverWorker", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("a task that asked to move reports what it did after the move", () =>
+    Effect.gen(function* () {
+      const { base, cwd, turns } = yield* harness();
+      yield* Effect.gen(function* () {
+        const { childId, heard } = yield* delegated(cwd);
+        const pass = yield* start();
+        yield* pass;
+        yield* (yield* dispatcher)({
+          type: "thread.backup.request-switch",
+          commandId: CommandId.make("command:task-asks"),
+          threadId: childId,
+          runId: turns[1]!.turn.runId,
+        });
+        const going = yield* continued;
+        yield* endTurn(turns[1]!, null);
+        yield* pass;
+        yield* Fiber.join(going);
+        const moved = yield* heard;
+        assert.deepEqual(moved.tasks, [["running", false]]);
+        assert.deepEqual(moved.runs.at(-1), ["planB", "running"]);
+        yield* endTurn(turns[2]!, null);
+        const { tasks, results } = yield* heard;
+        assert.deepEqual([tasks, results], [[["completed", true]], 1]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("a cancel right before the move wins over it", () =>
     Effect.gen(function* () {
       const { base, cwd, turns } = yield* harness();

@@ -418,7 +418,8 @@ const make = Effect.gen(function* () {
     if (decision === null) {
       // Archived, settled, asking the user or about to start a queued message: an event ends that.
       const latest = latestExecuted(runs);
-      if (latest === null || failoverCause(latest.failure) === null) {
+      const asked = latest?.status === "completed" && thread.backupSwitchRunId != null;
+      if (latest === null || (failoverCause(latest.failure) === null && !asked)) {
         waiting.delete(threadId);
         givenUp.delete(threadId);
         return;

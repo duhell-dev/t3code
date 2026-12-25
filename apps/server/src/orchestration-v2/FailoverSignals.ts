@@ -1,7 +1,7 @@
 /**
  * duHell fork: what the failover worker and the orchestrator tell each other, in memory. A run
- * that failed because its account refuses work is no result yet while the worker can still go on
- * from it. A restart forgets this and holds such runs again until the worker has looked at them.
+ * that failed because its account refuses work, or ended because its agent asked to move, is no
+ * result yet while the worker can still go on from it. A restart forgets this and holds such runs again until the worker has looked at them.
  */
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
@@ -16,7 +16,7 @@ import { FAILOVER_LOOKBACK_MS, failoverCause } from "./ProviderFailover.ts";
 /** Less than what the worker reads back after a restart, so no run is held that it never sees. */
 const HELD_MS = FAILOVER_LOOKBACK_MS - 60 * 60 * 1000;
 
-interface FailedRun {
+interface EndedRun {
   readonly id: RunId;
   readonly status: string;
   readonly completedAt: DateTime.Utc | null;
@@ -38,16 +38,19 @@ const make = () => {
     });
 
   return {
-    /**
-     * Whether `run` failed but may still go on by itself. A continued run stays held: a reader
-     * with an older snapshot must not take its failure for the end.
-     */
-    holds: (run: FailedRun, failure: OrchestrationV2ProviderFailure | null, nowMs: number) =>
-      run.status === "failed" &&
+    /** Whether `run` ended but the worker may still go on from it. */
+    holds: (
+      run: EndedRun,
+      why: { readonly failure: OrchestrationV2ProviderFailure | null; readonly asked: boolean },
+      nowMs: number,
+    ) =>
       run.completedAt !== null &&
       DateTime.toEpochMillis(run.completedAt) > nowMs - HELD_MS &&
-      failoverCause(failure) !== null &&
-      decided.get(run.id) !== "given-up",
+      ((run.status === "failed" && failoverCause(why.failure) !== null) ||
+        (run.status === "completed" && why.asked)) &&
+      !decided.has(run.id),
+    /** The thread went on from `runId`; a reader with an older snapshot still sees that run last. */
+    wentOn: (runId: RunId) => decided.get(runId) === "continued",
     continued: (runId: RunId) => decide(runId, "continued"),
     giveUp: (runId: RunId) => decide(runId, "given-up"),
     awaitDecision: (runId: RunId) =>

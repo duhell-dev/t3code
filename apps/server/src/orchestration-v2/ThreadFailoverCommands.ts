@@ -33,7 +33,7 @@ const LISTED_WORK = 20;
 const LISTED_WORK_CHARS = 200;
 
 /** The work a move ends with the provider session, as the agent reads it. */
-export function endedWorkText(tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>): string {
+function endedWorkText(tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>): string {
   if (tasks.length === 0) return "";
   const lines = tasks.slice(0, LISTED_WORK).map((task) => {
     const what = (task.description ?? task.taskId).replace(/\s+/g, " ").slice(0, LISTED_WORK_CHARS);

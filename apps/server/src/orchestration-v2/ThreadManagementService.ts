@@ -1371,7 +1371,11 @@ const make = Effect.gen(function* () {
       targetRunId = current.id;
       let run = latestRestartContinuation(chain, current);
       // duHell fork: a failover goes on in a new run, linked by the message that started it.
-      while (run.status === "failed") {
+      while (
+        run.status === "failed" ||
+        // A completed run went on only when its agent asked to move, which is rare.
+        (run.status === "completed" && (yield* orchestrator.restartContinuationPending(run)))
+      ) {
         const nextId = yield* messageRunId(
           MessageId.make(failoverContinuationMessageId(input.threadId, run.id)),
         );

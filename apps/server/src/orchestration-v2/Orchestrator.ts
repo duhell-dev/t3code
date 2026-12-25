@@ -274,7 +274,7 @@ import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { FailoverSignals } from "./FailoverSignals.ts";
-import { failoverContinuedRunId } from "./ProviderFailover.ts";
+import { failoverContinuationMessageId, failoverContinuedRunId } from "./ProviderFailover.ts";
 import { withAccountChange as withAccountChangeOf } from "./ThreadBackup.ts";
 import { failoverMessage, makeThreadFailoverCommands } from "./ThreadFailoverCommands.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
@@ -17915,15 +17915,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const awaitsRestartContinuation = (run: OrchestrationV2Run) =>
     getRestartContinuation(run).pipe(Effect.map(Option.exists(isPendingRestartContinuation)));
 
-  /** duHell fork: the run failed on an account that refuses work, and failover may go on from it. */
+  /**
+   * duHell fork: the run failed on an account that refuses work, or its agent asked to move, and
+   * the thread may go on from it.
+   */
   const awaitsFailover = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
-    if (failoverSignals === undefined || run.status !== "failed") return false;
+    if (failoverSignals === undefined) return false;
+    if (failoverSignals.wentOn(run.id)) {
+      const messageId = MessageId.make(failoverContinuationMessageId(run.threadId, run.id));
+      const { messages } = yield* projectionStore.getThreadRecords(run.threadId, ["messages"], {
+        messageIds: [messageId],
+      });
+      const nextId = messages[0]?.runId;
+      const next = nextId == null ? undefined : yield* projectionStore.getRun(run.threadId, nextId);
+      // Stopped before it started, it leaves the earlier run as the result.
+      return next != null && !cancelledBeforeStart(next);
+    }
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    if (run.status === "completed") {
+      const thread = yield* projectionStore.getThread(run.threadId);
+      const asked =
+        thread.backupSwitchRunId != null &&
+        thread.archivedAt === null &&
+        thread.settledOverride !== "settled";
+      return failoverSignals.holds(run, { failure: null, asked }, nowMs);
+    }
+    if (run.status !== "failed") return false;
     const { turnItems } = yield* projectionStore.getThreadRecords(run.threadId, ["turnItems"], {
       turnItemTypes: ["error"],
       turnItemRunIds: [run.id],
     });
-    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    return failoverSignals.holds(run, latestRootProviderFailure(run, turnItems), nowMs);
+    const failure = latestRootProviderFailure(run, turnItems);
+    return failoverSignals.holds(run, { failure, asked: false }, nowMs);
   });
 
   const restartBlocksAutoSettlement = Effect.fnUntraced(function* (run: OrchestrationV2Run) {
