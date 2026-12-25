@@ -201,12 +201,11 @@ describe("Spec: Delegated Completion Delivery", () => {
         Story.projection(parent, ({ subagents }) => {
           assert.deepEqual(
             subagents.map((task) => task.completionDelivery?.state),
-            {
-              interrupt: ["delivered", "disposed"],
-              // duhell: a plain Stop leaves the queued wake to the caller that claimed the reply.
-              stop: ["disposed", "delivered"],
-              "stop with tasks": ["disposed", "disposed"],
-            }[action],
+            // duhell: a plain Stop leaves the queued wake to the caller that claimed the reply.
+            [
+              action === "interrupt" ? "delivered" : "disposed",
+              action === "stop" ? "delivered" : "disposed",
+            ],
           );
         }),
 
