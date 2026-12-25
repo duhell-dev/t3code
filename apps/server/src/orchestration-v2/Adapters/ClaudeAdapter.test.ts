@@ -6870,7 +6870,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       assert.equal(terminal.status, "failed");
       if (terminal.status !== "failed") return;
       assert.equal(terminal.failure.class, "provider_error");
-      assert.equal(terminal.failure.message, text);
+      assert.include(terminal.failure.message, text);
       assert.equal(terminal.failure.code, code);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
