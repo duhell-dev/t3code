@@ -4652,6 +4652,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   searchThreads: "orchestration.searchThreads",
   searchThread: "orchestration.searchThread",
   searchThreadStream: "orchestration.searchThreadStream",
+  getThreadHighlights: "orchestration.getThreadHighlights",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   getThreadFamily: "orchestration.getThreadFamily",
   getThreadTitles: "orchestration.getThreadTitles",
@@ -5479,6 +5480,51 @@ export class OrchestrationV2SearchThreadError extends Schema.TaggedError<Orchest
 ) {
   override get message(): string {
     return "Could not search this thread. Please retry.";
+  }
+}
+
+export const OrchestrationV2ThreadHighlightsInput = Schema.Struct({
+  threadId: ThreadId,
+  /** `own` lists only where the reader's messages are; `rows` returns every highlight in full. */
+  view: Schema.Literals(["own", "rows"]),
+});
+export type OrchestrationV2ThreadHighlightsInput = typeof OrchestrationV2ThreadHighlightsInput.Type;
+
+/** A thread's highlights, picked by `selectConversationHighlights` over all of its history. */
+export const OrchestrationV2ThreadHighlights = Schema.Struct({
+  /** Messages in the timeline, and the ordinal of the thread's own newest one. */
+  messageCount: NonNegativeInt,
+  throughOrdinal: Schema.Int,
+  /** Set for `view: "own"`. */
+  own: Schema.Array(
+    Schema.Struct({
+      messageId: MessageId,
+      sourceThreadId: ThreadId,
+      sourceItemId: TurnItemId,
+      ordinal: Schema.Int,
+      preview: Schema.String,
+    }),
+  ),
+  /**
+   * Set for `view: "rows"`, with what a running turn may still turn into a highlight.
+   * `messagesThrough` counts the timeline's messages up to and including the row.
+   */
+  rows: Schema.Array(
+    Schema.Struct({
+      row: OrchestrationV2ProjectedTurnItem,
+      runStatus: Schema.NullOr(OrchestrationV2Run.fields.status),
+      messagesThrough: NonNegativeInt,
+    }),
+  ),
+});
+export type OrchestrationV2ThreadHighlights = typeof OrchestrationV2ThreadHighlights.Type;
+
+export class OrchestrationV2ThreadHighlightsError extends Schema.TaggedError<OrchestrationV2ThreadHighlightsError>()(
+  "OrchestrationV2ThreadHighlightsError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Could not load this thread's highlights. Please retry.";
   }
 }
 

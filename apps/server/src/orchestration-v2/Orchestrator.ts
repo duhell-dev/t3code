@@ -26,6 +26,8 @@ import {
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
+  type OrchestrationV2ThreadHighlights,
+  type OrchestrationV2ThreadHighlightsInput,
   type OrchestrationV2ThreadHistoryPage,
   type ThreadGroup,
   type OrchestrationV2InternalCommand,
@@ -589,6 +591,9 @@ export interface OrchestratorV2Shape {
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
+  readonly getThreadHighlights: (
+    input: OrchestrationV2ThreadHighlightsInput,
+  ) => Effect.Effect<OrchestrationV2ThreadHighlights, OrchestratorV2Error>;
   readonly searchThread: (
     input: OrchestrationV2SearchThreadInput,
   ) => Effect.Effect<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
@@ -21494,6 +21499,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     searchThread: Effect.fn("OrchestratorV2.searchThread")(function (input) {
       return projectionStore
         .searchThread(input)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),
+          ),
+        );
+    }),
+    getThreadHighlights: Effect.fn("OrchestratorV2.getThreadHighlights")(function (input) {
+      return projectionStore
+        .getThreadHighlights(input)
         .pipe(
           Effect.mapError(
             (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),

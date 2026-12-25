@@ -153,6 +153,7 @@
     "./orchestrationV2BoundedSnapshot": "./src/orchestrationV2BoundedSnapshot.ts",
     "./orchestrationV2DedupedBodies": "./src/orchestrationV2DedupedBodies.ts",
     "./orchestrationV2Timeline": "./src/orchestrationV2Timeline.ts",
+    "./conversationHighlights": "./src/conversationHighlights.ts",
     "./t3McpToolPresentation": "./src/t3McpToolPresentation.ts",
     "./t3McpToolPresentationCopy": "./src/t3McpToolPresentationCopy.ts",
     "./Array": "./src/Array.ts",
