@@ -782,7 +782,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // The finished run the loaded history starts inside. A folded run's anchor is its start.
   const firstWork = timelineEntries.find((entry) => timelineEntryRunId(entry) !== null);
   const cutOffRunId =
-    historyControls?.hasMoreHistory &&
+    loadedHistoryControls?.hasMoreHistory &&
     firstWork !== undefined &&
     !(firstWork.kind === "work" && firstWork.entry.projectedItem?.item.deferredWork)
       ? timelineEntryRunId(firstWork)

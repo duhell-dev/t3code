@@ -888,9 +888,10 @@ describe("ProviderFailoverWorker", () => {
         accounts.delete(planB);
         yield* pass;
         assert.equal((yield* readThread).account, "planA");
-        // One somebody chooses is used all the same.
+        // One somebody chooses is used all the same. The worker hears of it through a stream.
+        const going = yield* continued;
         yield* setBackup(yield* dispatcher, planB);
-        yield* pass;
+        yield* Fiber.join(going);
         assert.equal((yield* readThread).account, "planB");
       }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),

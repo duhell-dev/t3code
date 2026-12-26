@@ -15570,7 +15570,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 ? { ...resultFailure, resetAt }
                 : resultFailure !== null &&
                     context.authenticationFailureMessage !== undefined &&
-                    !permissionDenied
+                    !showResultText
                   ? { ...resultFailure, code: PROVIDER_FAILURE_CODE_AUTHENTICATION }
                   : resultFailure !== null && context.billingFailure
                     ? { ...resultFailure, code: PROVIDER_FAILURE_CODE_BILLING }
