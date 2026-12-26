@@ -135,6 +135,15 @@ export function failoverContinuedRunId(threadId: ThreadId, userMessageId: string
   return userMessageId.startsWith(prefix) ? RunId.make(userMessageId.slice(prefix.length)) : null;
 }
 
+const resetAtMs = (failure: Pick<OrchestrationV2ProviderFailure, "resetAt">): number =>
+  failure.resetAt == null ? Number.NaN : Date.parse(failure.resetAt);
+
+/** Whether a limit says when it ends; one already past at the failure says nothing. */
+const namesReset = (
+  failure: Pick<OrchestrationV2ProviderFailure, "resetAt">,
+  failedAtMs: number,
+): boolean => resetAtMs(failure) > failedAtMs;
+
 /** Until when a failure makes its instance unusable, in epoch ms. */
 export function exhaustedUntilMs(
   cause: FailoverCause,
@@ -142,9 +151,8 @@ export function exhaustedUntilMs(
   failedAtMs: number,
 ): number {
   if (cause === "usage_limit" || cause === "spend_limit") {
-    const resetMs = failure.resetAt == null ? Number.NaN : Date.parse(failure.resetAt);
-    return Number.isFinite(resetMs) && resetMs > failedAtMs
-      ? resetMs
+    return namesReset(failure, failedAtMs)
+      ? resetAtMs(failure)
       : failedAtMs +
           (cause === "spend_limit" ? FAILOVER_BILLING_BACKOFF_MS : FAILOVER_LIMIT_BACKOFF_MS);
   }
@@ -242,6 +250,7 @@ export type FailoverRun = Pick<
   | "status"
   | "queueHeld"
   | "providerInstanceId"
+  | "modelSelection"
   | "userMessageId"
   | "startedAt"
   | "completedAt"
@@ -349,7 +358,10 @@ export function failedAgainOnResume(
 
 /** Exhaustion recorded by a failed run, if it failed for a failover cause. */
 export function exhaustionFromRun(
-  run: Pick<FailoverRun, "id" | "status" | "failure" | "completedAt" | "providerInstanceId">,
+  run: Pick<
+    FailoverRun,
+    "id" | "status" | "failure" | "completedAt" | "providerInstanceId" | "modelSelection"
+  >,
 ): RunExhaustion | null {
   if (run.status !== "failed" || run.completedAt === null) return null;
   const cause = failoverCause(run.failure);
@@ -361,6 +373,9 @@ export function exhaustionFromRun(
     cause,
     failedAtMs,
     untilMs: exhaustedUntilMs(cause, run.failure, failedAtMs),
+    ...(cause === "usage_limit" && !namesReset(run.failure, failedAtMs)
+      ? { guessedFor: run.modelSelection.model }
+      : {}),
   };
 }
 
@@ -370,6 +385,8 @@ export interface RunExhaustion {
   readonly cause: FailoverCause;
   readonly failedAtMs: number;
   readonly untilMs: number;
+  /** The refused model, when the limit named no reset time and `untilMs` is only the back-off. */
+  readonly guessedFor?: string;
   /** The account refused again right after a reading had shown room, so readings do not count. */
   readonly ignoresReadings?: boolean;
 }
@@ -390,4 +407,15 @@ export function isRefusalLifted(
         ? reading.freeAtMs
         : null;
   return liftedAtMs !== null && liftedAtMs > exhaustion.failedAtMs;
+}
+
+/**
+ * True when a run of the refused model, started on the account after the refusal, completed there.
+ * Only a guessed end can be wrong this way; a named reset time stands.
+ */
+export function isRefusalDisproved(
+  exhaustion: RunExhaustion,
+  worked: { readonly model: string; readonly startedAtMs: number },
+): boolean {
+  return exhaustion.guessedFor === worked.model && worked.startedAtMs > exhaustion.failedAtMs;
 }

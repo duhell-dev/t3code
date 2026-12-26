@@ -15,6 +15,7 @@ import {
   FAILOVER_LIMIT_BACKOFF_MS,
   failoverCause,
   failoverContinuationMessageId,
+  isRefusalDisproved,
   isRefusalLifted,
   providerFailoverDecision,
   usageExhaustedUntilMs,
@@ -81,6 +82,7 @@ function run(
     ordinal,
     status,
     providerInstanceId: ProviderInstanceId.make(instance),
+    modelSelection: { instanceId: ProviderInstanceId.make(instance), model: "opus" },
     userMessageId: MessageId.make(
       options.continues === undefined
         ? `message-${ordinal}`
@@ -402,5 +404,17 @@ describe("a plan that reopens before its reported reset", () => {
       ]),
     );
     assert.isFalse(isRefusalLifted({ ...refusal, ignoresReadings: true }, read(nowMs, nowMs)));
+  });
+
+  it("a guessed end falls with a later run of the same model, a named reset does not", () => {
+    const guessed = exhaustionFromRun(
+      run(1, "main", "failed", { failure: { ...limit, resetAt: null } }),
+    )!;
+    const named = exhaustionFromRun(run(1, "main", "failed", { failure: limit }))!;
+    const after = guessed.failedAtMs + 1;
+    assert.isTrue(isRefusalDisproved(guessed, { model: "opus", startedAtMs: after }));
+    assert.isFalse(isRefusalDisproved(guessed, { model: "haiku", startedAtMs: after }));
+    assert.isFalse(isRefusalDisproved(guessed, { model: "opus", startedAtMs: after - 2 }));
+    assert.isFalse(isRefusalDisproved(named, { model: "opus", startedAtMs: after }));
   });
 });

@@ -680,6 +680,60 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    { ran: "the same model, started after the refusal", minutes: 1, on: model, goesOn: true },
+    { ran: "the same model, started before it", minutes: -1, on: model, goesOn: false },
+    { ran: "another model", minutes: 1, on: "claude-other", goesOn: false },
+  ])("a limit without a reset time ends with a completed run of $ran: $goesOn", (test) =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts } = yield* harness();
+      yield* Effect.gen(function* () {
+        for (const id of [planB, planC]) accounts.set(id, { usageLimits: window(100) });
+        yield* TestClock.adjust("1 hour");
+        yield* seedLimitedThread(cwd);
+        const pass = yield* start();
+        yield* pass;
+        const startedAt = DateTime.add(yield* DateTime.now, { minutes: test.minutes });
+        yield* TestClock.adjust("2 minutes");
+        const now = yield* DateTime.now;
+        const other = ThreadId.make("thread:other");
+        const modelSelection = { instanceId: planA, model: test.on };
+        const run = makeRun(other, RunId.make("run:other"), startedAt, {
+          status: "running",
+          providerInstanceId: planA,
+          modelSelection,
+          startedAt,
+        });
+        const going = yield* continued;
+        yield* (yield* EventSink.EventSinkV2).write({
+          events: [
+            threadCreatedEvent(
+              "event:other:created",
+              makeThread(other, startedAt, {
+                providerInstanceId: planA,
+                modelSelection,
+                worktreePath: cwd,
+              }),
+              startedAt,
+            ),
+            runEvent(
+              "event:other:done",
+              "run.updated",
+              { ...run, status: "completed", completedAt: now },
+              now,
+            ),
+          ],
+        });
+        yield* TestClock.adjust("1 second");
+        // A look at the refused thread reads its refusal again, which must not bring it back.
+        yield* pass;
+        if (test.goesOn) yield* Fiber.join(going);
+        const { account, continuations } = yield* readThread;
+        assert.deepEqual([account, continuations.length], ["planA", test.goesOn ? 1 : 0]);
+      }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect.each([{ cut: "before" }, { cut: "after" }] as const)(
     "a restart right $cut the move leaves it whole",
     ({ cut }) =>

@@ -609,21 +609,33 @@ const make = Effect.gen(function* () {
       Effect.logWarning("orchestration-v2.provider-failover.pass-failed", { cause }),
     ),
   );
-  // The stream subscribes some time after its fork. Read from here on, it still brings what
-  // happened between the first pass's look at the database and that moment.
-  const sequence = yield* eventSink.latestSequence();
-  yield* forkParked(
-    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems", sequence), (event) =>
-      follow(event) ? passNow : Effect.void,
-    ),
-  );
-  // A reset, a sign-in or a new account shows here first.
   const accountsChanged = Effect.gen(function* () {
     for (const threadId of unlucky) uncovered.add(threadId);
     unlucky.clear();
     judgeGiven(yield* accounts);
     yield* passNow;
   });
+  // The stream subscribes some time after its fork. Read from here on, it still brings what
+  // happened between the first pass's look at the database and that moment.
+  const sequence = yield* eventSink.latestSequence();
+  yield* forkParked(
+    Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems", sequence), (event) => {
+      const due = follow(event);
+      if (event.type === "run.updated" && event.payload.status === "completed") {
+        const run = event.payload;
+        return Effect.flatMap(DateTime.now, (now) =>
+          // An account that works after all is news like a reset.
+          refusals.completed(run, DateTime.toEpochMillis(now))
+            ? accountsChanged
+            : due
+              ? passNow
+              : Effect.void,
+        );
+      }
+      return due ? passNow : Effect.void;
+    }),
+  );
+  // A reset, a sign-in or a new account shows here first.
   yield* forkParked(Stream.runForEach(settings.streamChanges, () => accountsChanged));
   yield* forkParked(Stream.runForEach(providerRegistry.streamChanges, () => accountsChanged));
   return run;
