@@ -10,7 +10,12 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import * as ProviderAccountRefusals from "../orchestration-v2/ProviderAccountRefusals.ts";
-import { backupProblem, isPlan } from "../orchestration-v2/ThreadBackup.ts";
+import {
+  backupProblem,
+  isPlan,
+  listedAccounts,
+  standingBackup,
+} from "../orchestration-v2/ThreadBackup.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveProviderInstanceRef } from "./providerInventory.ts";
@@ -52,35 +57,44 @@ export const configureBackup = Effect.fn("mcp.configureBackup")(function* (input
   };
   const backup =
     input.providerInstance === undefined
-      ? (thread.backupProviderInstanceId ?? null)
+      ? standingBackup(accounts, thread)
       : yield* resolveProviderInstanceRef(providers, input.providerInstance);
   if (backup === null) return yield* refused("This thread has no backup yet. Set one first.");
-  // Money is a person's decision; one that is already the backup was theirs.
-  if (backup !== thread.backupProviderInstanceId && !isPlan(accounts, backup)) {
+  const listed = listedAccounts(accounts);
+  // Money is a person's decision; on the list or already the backup, it was theirs.
+  if (
+    backup !== standingBackup(accounts, thread) &&
+    !listed.includes(backup) &&
+    !isPlan(accounts, backup)
+  ) {
     return yield* refused(
       `${backup} may bill per request, and only a person makes such an account a backup. Pick a plan.`,
     );
   }
   const problem = backupProblem(accounts, thread, backup);
   if (problem !== null) {
-    const usable = providers
-      .filter(
-        (provider) =>
-          isPlan(accounts, provider.instanceId) &&
-          backupProblem(accounts, thread, provider.instanceId) === null,
-      )
-      .map((provider) => provider.instanceId);
+    const plans = providers
+      .map((provider) => provider.instanceId)
+      .filter((instanceId) => isPlan(accounts, instanceId));
+    const usable = (listed.length > 0 ? listed : plans).filter(
+      (instanceId) => backupProblem(accounts, thread, instanceId) === null,
+    );
     return yield* refused(
       `${backup} ${problem}, so it cannot be the backup. Usable now: ${usable.join(", ") || "none"}.`,
     );
   }
-  if (backup !== thread.backupProviderInstanceId) {
+  // Naming the one the server gave makes it a choice too.
+  if (
+    backup !== thread.backupProviderInstanceId ||
+    (input.providerInstance !== undefined && thread.backupChosen !== true)
+  ) {
     yield* threads
       .dispatch({
         type: "thread.backup.set",
         commandId: yield* newCommandId(),
         threadId: thread.id,
         providerInstanceId: backup,
+        chosen: true,
       })
       .pipe(Effect.mapError(dispatchFailure));
   }

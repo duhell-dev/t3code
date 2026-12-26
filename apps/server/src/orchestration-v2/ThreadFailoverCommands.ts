@@ -5,6 +5,7 @@
  */
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type {
+  OrchestrationV2AccountSwitch,
   OrchestrationV2AppThread,
   OrchestrationV2Command,
   OrchestrationV2ContextTransfer,
@@ -132,6 +133,7 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
     yield* writeThread(command, events, {
       ...thread,
       backupProviderInstanceId: command.providerInstanceId,
+      backupChosen: command.chosen,
     });
   });
 
@@ -299,7 +301,7 @@ export const makeThreadFailoverCommands = <Refusal, EmitError, ReadError>(deps: 
       yield* writeThread(command, events, {
         ...switched,
         backupSwitchRunId: null,
-        ...(moves ? { backupProviderInstanceId: command.nextBackup } : {}),
+        ...(moves ? { backupProviderInstanceId: command.nextBackup, backupChosen: false } : {}),
       });
     }
     yield* writeNotice(command, events, latest);
@@ -323,6 +325,7 @@ export const failoverNoticeItem = (
     readonly signal: string;
     readonly title: string;
     readonly message: string;
+    readonly accountSwitch: OrchestrationV2AccountSwitch;
     readonly level?: "error";
   },
 ): OrchestrationV2TurnItem => ({
@@ -343,5 +346,6 @@ export const failoverNoticeItem = (
   updatedAt: input.now,
   type: "system_notice",
   message: input.message,
+  accountSwitch: input.accountSwitch,
   ...(input.level === undefined ? {} : { level: input.level }),
 });

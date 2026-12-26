@@ -36,7 +36,8 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
-import { deriveTimelineMinimapItems, withUnloadedOwnMessages } from "./timelineMinimapItems";
+import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
+import { useEarlierOwnMessageSeek } from "./useEarlierOwnMessageSeek";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   expandRunFold,
@@ -934,7 +935,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
   const shownRowIndexes = new Map(filtered ? rows.map((row, index) => [row.id, index]) : []);
-  const loadedMinimapItems = deriveTimelineMinimapItems(
+  const minimapItems = deriveTimelineMinimapItems(
     rawRows,
     filtered
       ? (row) => {
@@ -947,15 +948,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
         }
       : undefined,
   );
-  const minimapItems =
-    citationThreadRef === null || !conversationFilter?.ownMessages.length
-      ? loadedMinimapItems
-      : withUnloadedOwnMessages(
-          loadedMinimapItems,
-          rawRows,
-          conversationFilter.ownMessages,
-          citationThreadRef.threadId,
-        );
   const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
   const restoreRowIndex = restoringThreadPosition
     ? (resolveTimelineOpeningTarget(rows, rememberedPosition, anchorLastUserMessage)?.index ?? -1)
@@ -1476,6 +1468,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       return () => cancelAutoLoadSettleFrame();
     },
   );
+  const seekEarlierOwnMessage = useEarlierOwnMessageSeek({
+    threadKey: listIdentityKey,
+    items: minimapItems,
+    oldestRowId: historyLeadingItemId,
+    historyControls,
+    viewport: () => viewportRef.current,
+    scrollToTop: () => {
+      navigateTimeline();
+      void listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    onFound: (item) => requestThreadMessageJump(routeThreadKey, item.id as MessageId),
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs the imperative scroll history auto-loader with thread switches, load completion, and layout settle
   useEffect(
     () =>
@@ -2150,6 +2154,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 hasPersistentGutter={minimapHasPersistentGutter}
                 hitStrip={minimapHitStrip}
                 stripMap={minimapStripMap}
+                onSeekEarlier={seekEarlierOwnMessage}
                 onSelect={(item) => {
                   // A jump also holds back history loads, which would move the target mid-scroll.
                   if (item.own || !item.shown) {

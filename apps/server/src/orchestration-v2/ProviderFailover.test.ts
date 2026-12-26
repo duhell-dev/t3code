@@ -15,7 +15,6 @@ import {
   FAILOVER_LIMIT_BACKOFF_MS,
   failoverCause,
   failoverContinuationMessageId,
-  failoverNoticeText,
   isRefusalLifted,
   providerFailoverDecision,
   usageExhaustedUntilMs,
@@ -23,6 +22,8 @@ import {
   type FailoverInput,
   type FailoverRun,
 } from "./ProviderFailover.ts";
+import { failoverNoticeText } from "./failoverNoticeText.ts";
+
 const threadId = ThreadId.make("thread-1");
 const nowMs = Date.parse("2026-11-12T22:00:00.000Z");
 const at = (minutesBeforeNow: number) => DateTime.makeUnsafe(nowMs - minutesBeforeNow * 60_000);
@@ -121,42 +122,47 @@ describe("failoverCause", () => {
 });
 
 describe("failoverNoticeText", () => {
-  it("names the switch with display names and a short reason", () => {
-    assert.equal(
-      failoverNoticeText({
-        type: "switch",
-        from: "Main plan",
-        to: "API key",
-        cause: "usage_limit",
-      }),
-      "Switched to API key: usage limit reached on Main plan",
-    );
-    assert.equal(
-      failoverNoticeText({
-        type: "stop",
-        from: "API key",
-        backup: "Main plan",
-        cause: "billing",
-      }),
-      "Waiting: out of API credit on API key, and the backup Main plan is not usable either",
-    );
-    assert.equal(
-      failoverNoticeText({ type: "switch", from: "A", to: "API key", cause: null, paid: true }),
-      "Switched to API key (paid API account): asked for by the agent",
-    );
-    assert.equal(
-      failoverNoticeText({
-        type: "switch",
-        from: "Main plan",
-        to: "Backup plan",
-        cause: "subscription_past_due",
-      }),
-      "Switched to Backup plan: subscription payment past due on Main plan",
-    );
-    assert.equal(
-      failoverNoticeText({ type: "resume", to: "Main plan" }),
-      "Back on Main plan: usable again",
-    );
+  const full = { cause: "usage limit reached", from: "Main plan" } as const;
+  it.each([
+    // Older clients of this fork read the English lines, so they keep their form.
+    [
+      "en",
+      { type: "switch", to: "Spare", paid: false, reason: full },
+      "Switched to Spare: usage limit reached on Main plan",
+    ],
+    [
+      "en",
+      { type: "switch", to: "Key", paid: true, reason: null },
+      "Switched to Key (paid API account): asked for by the agent",
+    ],
+    [
+      "en",
+      { type: "wait", reason: full, backup: "Spare" },
+      "Waiting: usage limit reached on Main plan, and the backup Spare is not usable either",
+    ],
+    ["en", { type: "back", to: "Main plan", usableAgain: true }, "Back on Main plan: usable again"],
+    [
+      "de",
+      { type: "switch", to: "Spare", paid: false, reason: full },
+      "Gewechselt zu Spare: Main plan ist voll",
+    ],
+    [
+      "de-AT",
+      { type: "wait", reason: { ...full, cause: "signed out" }, backup: "Spare" },
+      "Wartet: Main plan ist abgemeldet, Ersatzkonto Spare auch nicht nutzbar",
+    ],
+    [
+      "pt",
+      { type: "back", to: "{reason}", usableAgain: true },
+      "De volta a {reason}: disponível novamente",
+    ],
+    [
+      "xx",
+      { type: "wait", reason: full, backup: null },
+      "Waiting: usage limit reached on Main plan, and there is no backup account",
+    ],
+  ] as const)("says in %s %o", (language, step, text) => {
+    assert.equal(failoverNoticeText(step, language), text);
   });
 });
 

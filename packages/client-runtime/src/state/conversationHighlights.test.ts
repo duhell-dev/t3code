@@ -58,7 +58,6 @@ function row(
 const server: OrchestrationV2ThreadHighlights = {
   messageCount: 84,
   throughOrdinal: 902,
-  own: [],
   rows: [
     { row: row("own", 101, "user"), runStatus: "completed", messagesThrough: 1 },
     { row: row("answer", 105, "reply"), runStatus: "completed", messagesThrough: 4 },

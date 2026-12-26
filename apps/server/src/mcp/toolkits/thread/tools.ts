@@ -191,7 +191,7 @@ const threadConfiguration = Schema.Struct({
 const ThreadConfigureTool = Tool.make("t3_thread_configure", {
   ...commandTool,
   description:
-    "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`. A busy thread takes the change from its next turn (`deferred`); queued messages take it too, and running work is not stopped. `backup` sets the account the thread moves to when its own is full or signed out, at any time and without waking it; with `switchNow` you move there yourself when your turn ends.",
+    "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`. A busy thread takes the change from its next turn (`deferred`); queued messages take it too, and running work is not stopped. `backup` sets the account the thread moves to when its own is full or signed out, at any time and without waking it, outside the server's own order of accounts only when a person asked for that one; with `switchNow` you move there yourself when your turn ends.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),

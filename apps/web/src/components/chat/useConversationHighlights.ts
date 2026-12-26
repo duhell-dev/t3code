@@ -1,9 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import type {
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2ThreadHighlights,
-} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import {
   type ConversationHighlights,
   deriveConversationHighlights,
@@ -25,11 +22,7 @@ export interface ConversationFilterView {
   readonly loading: boolean;
   readonly error: string | null;
   readonly retry: () => void;
-  /** The reader's messages across the whole history; empty when all of it is loaded. */
-  readonly ownMessages: OrchestrationV2ThreadHighlights["own"];
 }
-
-const NO_OWN_MESSAGES: OrchestrationV2ThreadHighlights["own"] = [];
 
 export function useConversationHighlights(
   thread: ScopedThreadRef | null,
@@ -38,15 +31,14 @@ export function useConversationHighlights(
   const supported = useEnvironmentSupportsThreadHighlights(thread?.environmentId ?? null);
   const filtered = useConversationFiltered(thread) && supported;
   const history = useThreadHistory(thread);
-  const partial = history.hasMoreHistory || (history.gaps?.length ?? 0) > 0;
-  const queryView = (view: "own" | "rows") =>
-    thread === null
+  const answer = useEnvironmentQuery(
+    thread === null || !filtered || loaded.length === 0
       ? null
       : orchestrationEnvironment.threadHighlights({
           environmentId: thread.environmentId,
-          input: { threadId: thread.threadId, view },
-        });
-  const answer = useEnvironmentQuery(filtered && loaded.length > 0 ? queryView("rows") : null);
+          input: { threadId: thread.threadId, view: "rows" },
+        }),
+  );
   // Switching the filter on waits for the answer, so the rows around the reader change once.
   const threadKey = thread === null ? null : scopedThreadKey(thread);
   const [painted, setPainted] = useState({ threadKey, filtered });
@@ -55,9 +47,6 @@ export function useConversationHighlights(
   if (painted.threadKey !== threadKey || painted.filtered !== shown) {
     setPainted({ threadKey, filtered: shown });
   }
-  const own = useEnvironmentQuery(
-    supported && !shown && partial && loaded.length > 0 ? queryView("own") : null,
-  );
   const runs = useThreadOutline(shown ? thread : null)?.projection.runs;
   const highlights =
     shown && thread !== null
@@ -84,6 +73,5 @@ export function useConversationHighlights(
     loading: answer.isPending,
     error: answer.error,
     retry: refresh,
-    ownMessages: own.data?.own ?? NO_OWN_MESSAGES,
   };
 }

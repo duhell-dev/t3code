@@ -9426,6 +9426,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       assert.include(start.failed, threadId);
       assert.notInclude(start.failed, otherThreadId);
       assert.include(start.withoutBackup, threadId);
+      assert.deepEqual(start.given, []);
       // A long history must not slow the start: only recent failed items may be read.
       const sql = yield* SqlClient.SqlClient;
       const query = trace.statements.find((statement) => statement.includes("recent"))!;

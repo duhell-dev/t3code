@@ -688,6 +688,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   repositoryPins: Schema.optional(Schema.Array(ThreadRepositoryPin)),
   /** duHell fork: the account this thread moves to when its own is unusable; never its own. */
   backupProviderInstanceId: Schema.optional(Schema.NullOr(ProviderInstanceId)),
+  /** duHell fork: somebody set this backup. Otherwise the server gave it, and may take it back. */
+  backupChosen: Schema.optional(Schema.Boolean),
   /** duHell fork: the run whose agent asked to move to the backup once the thread is idle. */
   backupSwitchRunId: Schema.optional(Schema.NullOr(RunId)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
@@ -2121,6 +2123,41 @@ export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
 export type OrchestrationV2UserMessageInputIntent =
   typeof OrchestrationV2UserMessageInputIntent.Type;
 
+/** duHell fork: why an account refused work. */
+export const OrchestrationV2AccountSwitchCause = Schema.Literals([
+  "usage limit reached",
+  "signed out",
+  "out of API credit",
+  "subscription payment past due",
+  "API spend limit reached",
+]);
+const OrchestrationV2AccountSwitchReason = Schema.Struct({
+  cause: OrchestrationV2AccountSwitchCause,
+  from: Schema.String,
+});
+/** duHell fork: what a notice about a thread's account says, with display names. */
+export const OrchestrationV2AccountSwitch = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("switch"),
+    to: Schema.String,
+    paid: Schema.Boolean,
+    /** Null when the agent asked for the move itself. */
+    reason: Schema.NullOr(OrchestrationV2AccountSwitchReason),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("wait"),
+    reason: OrchestrationV2AccountSwitchReason,
+    backup: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("back"),
+    to: Schema.String,
+    usableAgain: Schema.Boolean,
+  }),
+  Schema.Struct({ type: Schema.Literal("failed"), to: Schema.String, detail: Schema.String }),
+]);
+export type OrchestrationV2AccountSwitch = typeof OrchestrationV2AccountSwitch.Type;
+
 /** Notices without a level predate it and are warnings. */
 const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "error"]);
 
@@ -2466,6 +2503,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       type: Schema.Literal("system_notice"),
       message: Schema.String,
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
+      /** `message` as data, for clients that say it in their own language. */
+      accountSwitch: Schema.optional(OrchestrationV2AccountSwitch),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
     }),
     Schema.Struct({
@@ -4291,12 +4330,14 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
-  // duHell fork: the thread's backup account. `replaces` refuses when another value is stored by now.
+  // duHell fork: the thread's backup account. `chosen` when somebody set it, not the server itself.
+  // `replaces` refuses when another value is stored by now.
   Schema.Struct({
     type: Schema.Literal("thread.backup.set"),
     commandId: CommandId,
     threadId: ThreadId,
-    providerInstanceId: ProviderInstanceId,
+    providerInstanceId: Schema.NullOr(ProviderInstanceId),
+    chosen: Schema.Boolean,
     replaces: Schema.optional(Schema.NullOr(ProviderInstanceId)),
   }),
   // duHell fork: the agent of the active run `runId` asks to move to the backup after its turn.
@@ -4319,7 +4360,12 @@ const OrchestrationV2InternalCommand = Schema.Union([
     requested: Schema.Boolean,
     releaseQueue: Schema.Boolean,
     notice: Schema.NullOr(
-      Schema.Struct({ signal: Schema.String, title: Schema.String, message: Schema.String }),
+      Schema.Struct({
+        signal: Schema.String,
+        title: Schema.String,
+        message: Schema.String,
+        accountSwitch: OrchestrationV2AccountSwitch,
+      }),
     ),
     text: Schema.String,
   }),
@@ -5492,8 +5538,7 @@ export class OrchestrationV2SearchThreadError extends Schema.TaggedError<Orchest
 
 export const OrchestrationV2ThreadHighlightsInput = Schema.Struct({
   threadId: ThreadId,
-  /** `own` lists only where the reader's messages are; `rows` returns every highlight in full. */
-  view: Schema.Literals(["own", "rows"]),
+  view: Schema.Literal("rows"),
 });
 export type OrchestrationV2ThreadHighlightsInput = typeof OrchestrationV2ThreadHighlightsInput.Type;
 
@@ -5502,18 +5547,8 @@ export const OrchestrationV2ThreadHighlights = Schema.Struct({
   /** Messages in the timeline, and the ordinal of the thread's own newest one. */
   messageCount: NonNegativeInt,
   throughOrdinal: Schema.Int,
-  /** Set for `view: "own"`. */
-  own: Schema.Array(
-    Schema.Struct({
-      messageId: MessageId,
-      sourceThreadId: ThreadId,
-      sourceItemId: TurnItemId,
-      ordinal: Schema.Int,
-      preview: Schema.String,
-    }),
-  ),
   /**
-   * Set for `view: "rows"`, with what a running turn may still turn into a highlight.
+   * Every highlight in full, with what a running turn may still turn into one.
    * `messagesThrough` counts the timeline's messages up to and including the row.
    */
   rows: Schema.Array(

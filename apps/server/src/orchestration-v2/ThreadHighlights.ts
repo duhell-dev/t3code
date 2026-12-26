@@ -1,4 +1,4 @@
-import { MessageId, RunId, type ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2Run,
@@ -31,7 +31,6 @@ export interface HighlightSourceRow {
   readonly runId: string | null;
 }
 
-const PREVIEW_LENGTH = 600;
 const encodeIds = Schema.encodeSync(
   Schema.fromJsonString(Schema.Array(Schema.Union([Schema.Number, Schema.String]))),
 );
@@ -54,14 +53,8 @@ export const makeThreadHighlights = Effect.fn("makeThreadHighlights")(function* 
   const sql = yield* SqlClient.SqlClient;
 
   // Matches `isOwnUserMessage`, which clients ask about a loaded message.
-  const readOwn = (threadId: ThreadId) => sql<{
-    readonly rowid: number;
-    readonly messageId: string;
-    readonly itemId: string;
-    readonly preview: string;
-  }>`
-    SELECT rowid, turn_item_id AS itemId, json_extract(payload_json, '$.messageId') AS messageId,
-      substr(json_extract(payload_json, '$.text'), 1, ${PREVIEW_LENGTH}) AS preview
+  const readOwn = (threadId: ThreadId) => sql<{ readonly rowid: number }>`
+    SELECT rowid
     FROM orchestration_v2_projection_turn_items
       INDEXED BY orchestration_v2_projection_turn_items_user_message_idx
     WHERE thread_id = ${threadId} AND type = 'user_message'
@@ -132,7 +125,6 @@ export const makeThreadHighlights = Effect.fn("makeThreadHighlights")(function* 
 
   return Effect.fn("ThreadHighlights.getThreadHighlights")(function* ({
     threadId,
-    view,
   }: OrchestrationV2ThreadHighlightsInput) {
     const rows = yield* input.readRows(threadId);
     const messageCount = rows.filter((row) => row.type !== "dynamic_tool").length;
@@ -141,31 +133,7 @@ export const makeThreadHighlights = Effect.fn("makeThreadHighlights")(function* 
       WHERE thread_id = ${threadId}`;
     const throughOrdinal = last?.ordinal ?? 0;
     const sources = [...new Set([threadId, ...rows.map((row) => row.sourceThreadId)])];
-    const own = new Map(
-      (yield* Effect.forEach(sources, readOwn)).flat().map((row) => [row.rowid, row]),
-    );
-    if (view === "own") {
-      return {
-        messageCount,
-        throughOrdinal,
-        own: rows.flatMap((row) => {
-          const found = own.get(row.rowid);
-          return found === undefined
-            ? []
-            : [
-                {
-                  messageId: MessageId.make(found.messageId),
-                  sourceThreadId: row.sourceThreadId,
-                  sourceItemId: TurnItemId.make(found.itemId),
-                  ordinal: row.ordinal,
-                  preview: found.preview,
-                },
-              ];
-        }),
-        rows: [],
-      } satisfies OrchestrationV2ThreadHighlights;
-    }
-
+    const own = new Set((yield* Effect.forEach(sources, readOwn)).flat().map((row) => row.rowid));
     const shown = new Map((yield* Effect.forEach(sources, readShown)).flat());
     const statuses = new Map(
       (yield* sql<{ readonly runId: string; readonly status: OrchestrationV2Run["status"] }>`
@@ -228,7 +196,6 @@ export const makeThreadHighlights = Effect.fn("makeThreadHighlights")(function* 
     return {
       messageCount,
       throughOrdinal,
-      own: [],
       rows: wanted.flatMap(({ row, messagesThrough }, position) => {
         const item = items.get(row.rowid);
         return item === undefined

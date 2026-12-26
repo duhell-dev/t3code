@@ -1,6 +1,8 @@
-import type {
-  OrchestrationV2ProviderFailure,
-  OrchestrationV2TurnItem,
+import {
+  type OrchestrationV2AccountSwitch,
+  OrchestrationV2AccountSwitchCause,
+  type OrchestrationV2ProviderFailure,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 /**
@@ -139,34 +141,10 @@ export function foldProviderSwitchItems<Row extends { readonly item: Orchestrati
   return rows.flatMap((row) => (hidden.has(row.item) ? [] : [notices.get(row.item) ?? row]));
 }
 
-/** Why an account refused work, in the server's words. */
-const SWITCH_CAUSES = [
-  "usage limit reached",
-  "signed out",
-  "out of API credit",
-  "subscription payment past due",
-  "API spend limit reached",
-] as const;
-export type ProviderSwitchCause = (typeof SWITCH_CAUSES)[number];
+export type ProviderSwitchNotice = OrchestrationV2AccountSwitch;
+export type ProviderSwitchCause = typeof OrchestrationV2AccountSwitchCause.Type;
 
-/** What a failover notice says, so a client can say it in the reader's language. */
-export type ProviderSwitchNotice =
-  | {
-      readonly type: "switch";
-      readonly to: string;
-      readonly paid: boolean;
-      /** Null when the agent asked for the move itself. */
-      readonly reason: { readonly cause: ProviderSwitchCause; readonly from: string } | null;
-    }
-  | {
-      readonly type: "wait";
-      readonly reason: { readonly cause: ProviderSwitchCause; readonly from: string };
-      readonly backup: string | null;
-    }
-  | { readonly type: "back"; readonly to: string; readonly usableAgain: boolean }
-  | { readonly type: "failed"; readonly to: string; readonly detail: string };
-
-const CAUSE = `(${SWITCH_CAUSES.join("|")})`;
+const CAUSE = `(${OrchestrationV2AccountSwitchCause.literals.join("|")})`;
 const SWITCHED = new RegExp(
   `^Switched to (.+?)( \\(paid API account\\))?: (?:${CAUSE} on (.+)|asked for by the agent)$`,
 );
@@ -182,8 +160,8 @@ const LEGACY_CAUSES: ReadonlyArray<readonly [RegExp, ProviderSwitchCause]> = [
 const legacyCause = (text: string) => LEGACY_CAUSES.find(([pattern]) => pattern.test(text))?.[1];
 
 /**
- * Reads the server's English notice line, or null when it is none of the known ones. Servers
- * before the short lines wrote prose with instance ids, which `displayName` turns into names.
+ * Reads the English line of a notice without data beside it, or null when it is none of the known
+ * ones. Servers before the short lines wrote prose with instance ids, which `displayName` turns into names.
  */
 export function parseProviderSwitchNotice(
   message: string,

@@ -1,4 +1,5 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -10,6 +11,11 @@ export interface ProviderFailoverStart {
   readonly requested: ReadonlyArray<ThreadId>;
   /** Open threads that have no backup account yet. */
   readonly withoutBackup: ReadonlyArray<ThreadId>;
+  /** Open threads whose backup nobody chose. */
+  readonly given: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly backup: ProviderInstanceId;
+  }>;
 }
 
 /**
@@ -35,8 +41,13 @@ export const makeProviderFailoverStart = (sql: SqlClient.SqlClient) =>
           IN ('authentication_failed', 'billing_error', 'api_spend_limit')
       ORDER BY recent.thread_id
     `;
-    const threads = yield* sql<{ readonly thread_id: string; readonly requested: number }>`
-      SELECT thread_id, json_extract(payload_json, '$.backupSwitchRunId') IS NOT NULL AS requested
+    const threads = yield* sql<{
+      readonly thread_id: string;
+      readonly requested: number;
+      readonly backup: string | null;
+    }>`
+      SELECT thread_id, json_extract(payload_json, '$.backupSwitchRunId') IS NOT NULL AS requested,
+        json_extract(payload_json, '$.backupProviderInstanceId') AS backup
       FROM orchestration_v2_projection_threads
       WHERE deleted_at IS NULL
         AND json_extract(payload_json, '$.archivedAt') IS NULL
@@ -44,6 +55,7 @@ export const makeProviderFailoverStart = (sql: SqlClient.SqlClient) =>
         AND (
           json_extract(payload_json, '$.backupSwitchRunId') IS NOT NULL
           OR json_extract(payload_json, '$.backupProviderInstanceId') IS NULL
+          OR json_extract(payload_json, '$.backupChosen') IS NOT 1
         )
       ORDER BY thread_id
     `;
@@ -52,6 +64,16 @@ export const makeProviderFailoverStart = (sql: SqlClient.SqlClient) =>
     return {
       failed: ids(failed),
       requested: ids(threads.filter((row) => row.requested === 1)),
-      withoutBackup: ids(threads.filter((row) => row.requested !== 1)),
+      withoutBackup: ids(threads.filter((row) => row.backup === null)),
+      given: threads.flatMap((row) =>
+        row.backup === null
+          ? []
+          : [
+              {
+                threadId: ThreadId.make(row.thread_id),
+                backup: ProviderInstanceId.make(row.backup),
+              },
+            ],
+      ),
     } satisfies ProviderFailoverStart;
   });

@@ -19,30 +19,37 @@ java -cp tla2tools.jar tlc2.TLC -config delegate.cfg DelegateResult.tla
 java -cp tla2tools.jar tlc2.TLC -config helper-waits.cfg HelperWaits.tla
 ```
 
-`liveness` takes several minutes, every other one less than one. All pass. In `paid` and
-`next-backup-paid` one of the three accounts bills per request.
+`list` takes about four minutes, every other one one or two. All pass. `liveness` has two accounts;
+with three it did not finish in twenty minutes. In `list`, `paid` and
+`next-backup-paid` one of the three accounts bills per request. `Lists` holds the account orders a
+run starts with; in `list` a person also changes the order while threads fail and wait. Every run
+starts with any plan as the backup, listed or not, as an earlier version may have left it.
 
 Putting a name into `Bugs` switches one rule off. The model must then fail; each has a test against
 the real code in `../ProviderFailoverWorker.test.ts`.
 
-| Name                 | Rule it removes                                                        | What fails              |
-| -------------------- | ---------------------------------------------------------------------- | ----------------------- |
-| `Blind`              | The command is refused once the thread moved on                        | `NobodyOverruled`       |
-| `IgnoresNewBackup`   | The command is refused once another backup is set                      | `NobodyOverruled`       |
-| `KeepsRequest`       | A person's switch withdraws the agent's request to move                | `NobodyOverruled`       |
-| `AlwaysMoves`        | A thread stays when its own account works again                        | `NeverGroundless`       |
-| `NoSwap`             | Landing on the backup makes the old account the backup                 | `BackupIsAnother`       |
-| `QueueStays`         | Queued messages move with the thread                                   | `QueueNeverDragsBack`   |
-| `KeepsOldAsBackup`   | A move names another usable account as the next backup (`next-backup`) | `MoveNamesUsableBackup` |
-| `WaitsForBackground` | Background work does not hold the move                                 | `NeverStranded`         |
-| `DeafToBackup`       | A new backup wakes a waiting thread                                    | `NeverStranded`         |
-| `DeafToSwitch`       | A person's switch wakes a waiting thread                               | `NeverStranded`         |
-| `DeafToReset`        | A reset wakes a waiting thread                                         | `NeverStranded`         |
-| `Forgets`            | A start reads the waiting threads back                                 | `NeverStranded`         |
-| `Split`              | Account and continuing run commit together                             | `NeverStranded`         |
-| `PicksPaid`          | The server never picks a paid account (`paid`)                         | `OnlyPeopleSetPaid`     |
-| `SwapKeepsPaid`      | A paid account a thread leaves does not become its backup (`paid`)     | `OnlyPeopleSetPaid`     |
-| `ToolSetsPaid`       | An agent cannot make a paid account the backup (`paid`)                | `OnlyPeopleSetPaid`     |
+| Name                 | Rule it removes                                                          | What fails              |
+| -------------------- | ------------------------------------------------------------------------ | ----------------------- |
+| `Blind`              | The command is refused once the thread moved on                          | `NobodyOverruled`       |
+| `IgnoresNewBackup`   | The command is refused once another backup is set                        | `NobodyOverruled`       |
+| `KeepsRequest`       | A person's switch withdraws the agent's request to move                  | `NobodyOverruled`       |
+| `AlwaysMoves`        | A thread stays when its own account works again                          | `NeverGroundless`       |
+| `NoSwap`             | Landing on the backup makes the old account the backup                   | `BackupIsAnother`       |
+| `QueueStays`         | Queued messages move with the thread                                     | `QueueNeverDragsBack`   |
+| `KeepsOldAsBackup`   | A move names another usable account as the next backup (`next-backup`)   | `MoveNamesUsableBackup` |
+| `WaitsForBackground` | Background work does not hold the move                                   | `NeverStranded`         |
+| `DeafToBackup`       | A new backup wakes a waiting thread                                      | `NeverStranded`         |
+| `DeafToSwitch`       | A person's switch wakes a waiting thread                                 | `NeverStranded`         |
+| `DeafToReset`        | A reset wakes a waiting thread                                           | `NeverStranded`         |
+| `Forgets`            | A start reads the waiting threads back                                   | `NeverStranded`         |
+| `Split`              | Account and continuing run commit together                               | `NeverStranded`         |
+| `IgnoresList`        | The server names only accounts on the list (`list`)                      | `ServerNamesListed`     |
+| `KeepsStray`         | A backup it gave outside the list does not count (`list`)                | `NeverStrays`           |
+| `DecidesFirst`       | Such a backup is replaced before the move is decided (`list`)            | `NeverStranded`         |
+| `PaidNotLast`        | A listed paid account waits until no listed plan is free (`paid`)        | `PaidComesLast`         |
+| `PicksPaid`          | The server names no paid account outside the list (`next-backup-paid`)   | `ServerNamesListed`     |
+| `SwapKeepsAny`       | The account a thread leaves is its backup only as a listed plan (`paid`) | `ServerNamesListed`     |
+| `ToolSetsPaid`       | An agent cannot set an unlisted paid account (`next-backup-paid`)        | `NeverStrays`           |
 
 The same for `DelegateResult.tla`:
 

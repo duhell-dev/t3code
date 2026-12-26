@@ -6,6 +6,7 @@
  */
 import { RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
+  OrchestrationV2AccountSwitch,
   OrchestrationV2ProviderFailure,
   OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
@@ -54,7 +55,7 @@ export function failoverContinuationText(input: {
       : `The previous provider instance ${input.from} stopped working because ${failoverCauseText(input.cause)}. This thread now runs on ${input.to}, its backup. That failure is not part of your task; ignore it.`;
   const next =
     input.backup === null
-      ? "No other plan is free, so you have no backup now; t3_thread_configure with `backup` sets one."
+      ? "No account the server may name is free, so you have no backup now; t3_thread_configure with `backup` sets one."
       : `Your next backup is ${input.backup}. Check that it fits; t3_thread_configure with \`backup\` changes it.`;
   return `${why} ${next} Continue where you left off.`;
 }
@@ -104,54 +105,22 @@ function failoverCauseText(cause: FailoverCause): string {
   }
 }
 
-/** The reason a switch line names, short enough for one timeline row. */
-function failoverCauseLabel(cause: FailoverCause): string {
+/** The reason as a notice names it. */
+export function accountSwitchReason(
+  cause: FailoverCause,
+  from: string,
+): Extract<OrchestrationV2AccountSwitch, { type: "wait" }>["reason"] {
   switch (cause) {
     case "usage_limit":
-      return "usage limit reached";
+      return { cause: "usage limit reached", from };
     case "authentication":
-      return "signed out";
+      return { cause: "signed out", from };
     case "billing":
-      return "out of API credit";
+      return { cause: "out of API credit", from };
     case "subscription_past_due":
-      return "subscription payment past due";
+      return { cause: "subscription payment past due", from };
     case "spend_limit":
-      return "API spend limit reached";
-  }
-}
-
-/**
- * The one line a user reads for a failover step, with display names instead of instance ids.
- * Clients that do not know failover show it as is, so it has to stand alone.
- */
-export function failoverNoticeText(
-  step:
-    | {
-        readonly type: "switch";
-        readonly from: string;
-        readonly to: string;
-        /** Null when the agent asked for the move itself. */
-        readonly cause: FailoverCause | null;
-        readonly paid?: boolean;
-      }
-    | {
-        readonly type: "stop";
-        readonly from: string;
-        readonly backup: string | null;
-        readonly cause: FailoverCause;
-      }
-    | { readonly type: "resume"; readonly to: string }
-    | { readonly type: "failed"; readonly to: string; readonly reason: string },
-): string {
-  switch (step.type) {
-    case "switch":
-      return `Switched to ${step.to}${step.paid === true ? " (paid API account)" : ""}: ${step.cause === null ? "asked for by the agent" : `${failoverCauseLabel(step.cause)} on ${step.from}`}`;
-    case "stop":
-      return `Waiting: ${failoverCauseLabel(step.cause)} on ${step.from}, and ${step.backup === null ? "there is no backup account" : `the backup ${step.backup} is not usable either`}`;
-    case "resume":
-      return `Back on ${step.to}: usable again`;
-    case "failed":
-      return `Switch to ${step.to} failed: ${step.reason}`;
+      return { cause: "API spend limit reached", from };
   }
 }
 
