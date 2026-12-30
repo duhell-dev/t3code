@@ -16,6 +16,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -35,6 +36,8 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as CompactionDeferralService from "./CompactionDeferralService.ts";
+import * as BlockedStarts from "./BlockedStarts.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -1302,6 +1305,79 @@ describe("ProviderFailoverWorker", () => {
         yield* yield* start();
         assert.lengthOf((yield* heard).runs, 1);
       }).pipe(Effect.provide(base));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a start that waits for its full account moves once the backup is free", () =>
+    Effect.gen(function* () {
+      const { base, cwd, accounts, turns } = yield* harness();
+      // Turn start takes the service while the layer is built; the real one reads what it built.
+      const real = yield* Deferred.make<BlockedStarts.BlockedStarts["Service"]>();
+      const late = Layer.succeed(BlockedStarts.BlockedStarts, {
+        refused: (thread, run) =>
+          Effect.flatMap(Deferred.await(real), (service) => service.refused(thread, run)),
+      });
+      yield* Effect.gen(function* () {
+        const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* Deferred.succeed(
+          real,
+          yield* BlockedStarts.BlockedStarts.pipe(
+            Effect.provide(
+              Layer.fresh(BlockedStarts.layer).pipe(Layer.provide(ProviderAccountRefusals.layer)),
+            ),
+          ),
+        );
+        const { childId } = yield* delegated(cwd);
+        const pass = yield* start();
+        yield* endTurn(turns[1]!, null);
+        const now = yield* DateTime.now;
+        accounts.set(planA, { usageLimits: window(100) });
+        accounts.set(planB, { usageLimits: window(100) });
+        accounts.set(planC, { usageLimits: window(100) });
+        yield* (yield* DelegateLaunches.DelegateLaunches).observe(planA, {
+          id: TurnItemId.make("item:limit"),
+          providerThreadId: null,
+          startedAt: now,
+          updatedAt: now,
+          status: "failed",
+          failure: {
+            ...limitReached,
+            resetAt: DateTime.formatIso(DateTime.add(now, { hours: 40 })),
+          },
+        });
+        yield* (yield* dispatcher)({
+          type: "message.dispatch",
+          commandId: CommandId.make("command:follow-up"),
+          messageId: MessageId.make("message:follow-up"),
+          threadId: childId,
+          text: "look again",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        const slot = { capacity: 4, release: Effect.void };
+        const starting = yield* effects
+          .runOnce({ launchSlot: slot })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const latest = Effect.map(orchestrator.getThreadProjection(childId), ({ runs }) =>
+          runs.slice(1).map((run) => [run.providerInstanceId as string, run.status]),
+        );
+        // Every account is full: it waits, as it would for its own reset.
+        yield* TestClock.adjust("2 minutes");
+        yield* pass;
+        assert.deepEqual(yield* latest, [["planA", "starting"]]);
+        accounts.delete(planB);
+        yield* TestClock.adjust("16 seconds");
+        yield* Fiber.join(starting);
+        yield* pass;
+        yield* effects.drain();
+        assert.deepEqual(yield* latest, [
+          ["planA", "failed"],
+          ["planB", "running"],
+        ]);
+      }).pipe(Effect.provide(base.pipe(Layer.provideMerge(late))));
     }).pipe(Effect.scoped),
   );
 
