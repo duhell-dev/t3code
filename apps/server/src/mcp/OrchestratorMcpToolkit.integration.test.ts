@@ -193,16 +193,25 @@ describe("orchestrator MCP toolkit", () => {
       const threadRecordReads: Array<{
         readonly threadId: ThreadId;
         readonly fields: ReadonlyArray<string>;
+        readonly turnItemTypes?: ReadonlyArray<string> | undefined;
       }> = [];
+      // duhell: the turn state counts unread user messages, which reads no result.
+      const readsResult = (read: (typeof threadRecordReads)[number]) =>
+        read.fields.includes("turnItems") &&
+        !(read.turnItemTypes?.length === 1 && read.turnItemTypes[0] === "user_message");
       const layerThreads = Layer.effect(
         ThreadManagementService.ThreadManagementService,
         Effect.map(ThreadManagementService.ThreadManagementService, (service) =>
           ThreadManagementService.ThreadManagementService.of({
             ...service,
             getThreadRecords: (threadId, fields, filter) =>
-              Effect.sync(() => threadRecordReads.push({ threadId, fields })).pipe(
-                Effect.andThen(service.getThreadRecords(threadId, fields, filter)),
-              ),
+              Effect.sync(() =>
+                threadRecordReads.push({
+                  threadId,
+                  fields,
+                  turnItemTypes: filter?.turnItemTypes,
+                }),
+              ).pipe(Effect.andThen(service.getThreadRecords(threadId, fields, filter))),
           }),
         ),
       ).pipe(
@@ -456,11 +465,7 @@ describe("orchestrator MCP toolkit", () => {
         });
         const progressPage = yield* decodeThreadRead(progress.structuredContent);
         expect(progressPage.items.map((item) => item.runId)).toEqual([runningFollowup.runId]);
-        expect(
-          threadRecordReads
-            .slice(beforeProgress)
-            .some(({ fields }) => fields.includes("turnItems")),
-        ).toBe(false);
+        expect(threadRecordReads.slice(beforeProgress).some(readsResult)).toBe(false);
         const recordReadCountBefore = threadRecordReads.length;
         const pendingStatusCall = yield* invoke("task_status", {
           taskId: delegated.taskId,
