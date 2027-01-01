@@ -22,6 +22,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
@@ -69,6 +70,7 @@ import {
   ThreadWorktreeRestore,
 } from "../workspace/restoreMissingWorktree.ts";
 import type * as TaskFolders from "../workspace/TaskFolders.ts";
+import * as BlockedStarts from "./BlockedStarts.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
 import { withMessageReferences } from "./NotificationMailbox.ts";
@@ -428,6 +430,10 @@ const RESUME_PROMPT = "Continue where you left off.";
 const START_GAVE_UP_MESSAGE =
   "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 
+const REFUSED_BY_ACCOUNT = "refused-by-account" as const;
+type StartRefusalError = ProviderTurnStartError | ProviderTurnStartRunStateMissingError;
+const ACCOUNT_FULL_MESSAGE = "The account is at its usage limit, so this turn did not start.";
+
 const startFailureMessage = (error: Error): string => {
   const nestedCause = "cause" in error ? error.cause : undefined;
   return (
@@ -452,6 +458,7 @@ export interface ProviderTurnStartServiceV2Shape {
     readonly runId: RunId;
     readonly attemptId: RunAttemptId;
     readonly rootNodeId: NodeId;
+    readonly failure?: OrchestrationV2ProviderFailure;
     readonly message?: string;
     /** Owner of a native thread that was never released; the next start releases it again. */
     readonly unreleasedProviderThread?: OrchestrationV2ProviderThread;
@@ -502,6 +509,7 @@ export const layer: Layer.Layer<
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     // Optional so the orchestration core keeps running without the provider registry in tests.
     const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+    const blockedStarts = yield* Effect.serviceOption(BlockedStarts.BlockedStarts);
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -3966,6 +3974,36 @@ export const layer: Layer.Layer<
       },
     );
 
+    /** Waits for a launch slot, unless the account is full and the backup is not: that ends the run. */
+    const endIfAccountRefuses = <A, E, R>(
+      { threadId, runId }: { readonly threadId: ThreadId; readonly runId: RunId },
+      { rootNodeId }: OrchestrationV2Run,
+      attemptId: RunAttemptId,
+      wait: Effect.Effect<A, E, R>,
+    ): Effect.Effect<A | typeof REFUSED_BY_ACCOUNT, E | StartRefusalError, R> =>
+      Effect.gen(function* () {
+        if (Option.isNone(blockedStarts) || rootNodeId === null) return yield* wait;
+        // Decided first and written after, so a late grant cannot cut the write off.
+        const outcome = yield* Effect.raceFirst(
+          Effect.map(wait, (granted) => ({ granted })),
+          blockedStarts.value.refused(threadId, runId),
+        );
+        if ("granted" in outcome) return outcome.granted;
+        yield* service.failStartingRun({
+          threadId,
+          runId,
+          attemptId,
+          rootNodeId,
+          failure: makeProviderFailure({
+            class: "usage_limit",
+            message: ACCOUNT_FULL_MESSAGE,
+            retryable: true,
+            resetAt: outcome.resetAt,
+          }),
+        });
+        return REFUSED_BY_ACCOUNT;
+      });
+
     const startWithWorkspaceLease: ProviderTurnStartServiceV2Shape["start"] = Effect.fn(
       "ProviderTurnStartService.start",
     )(
@@ -3979,6 +4017,9 @@ export const layer: Layer.Layer<
           // holds it; the provider turn runs after it is released.
           let { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
           let admission;
+          let unlessRefused = <A, E, R>(
+            wait: Effect.Effect<A, E, R>,
+          ): Effect.Effect<A | typeof REFUSED_BY_ACCOUNT, E | StartRefusalError, R> => wait;
           if (input.launchSlot && isDelegatedAppThread(thread)) {
             const { runs, messages } = yield* projectionStore.getThreadRecords(
               input.threadId,
@@ -3997,14 +4038,20 @@ export const layer: Layer.Layer<
                 (message) => message.id === run.userMessageId && message.createdBy === "agent",
               )
             ) {
-              admission = yield* launches.acquire(
-                run.providerInstanceId,
-                thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId ?? thread.id,
-                run.activeAttemptId,
-                input.launchSlot,
-                run.modelSelection.model,
-                thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
+              const attemptId = run.activeAttemptId;
+              unlessRefused = (wait) => endIfAccountRefuses(input, run, attemptId, wait);
+              const acquired = yield* unlessRefused(
+                launches.acquire(
+                  run.providerInstanceId,
+                  thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId ?? thread.id,
+                  run.activeAttemptId,
+                  input.launchSlot,
+                  run.modelSelection.model,
+                  thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
+                ),
               );
+              if (acquired === REFUSED_BY_ACCOUNT) return;
+              admission = acquired;
             }
           }
           const admissionValid = admission?.valid;
@@ -4049,7 +4096,7 @@ export const layer: Layer.Layer<
           ) {
             if (providerTurn === RETRY_ADMISSION) {
               if (!admission) return;
-              yield* admission.retry;
+              if ((yield* unlessRefused(admission.retry)) === REFUSED_BY_ACCOUNT) return;
             } else if (providerTurn.retryCheckout !== undefined) {
               thread = providerTurn.retryCheckout.thread;
               // A policy override can name a cwd outside the project. Lease it on retry, but
@@ -4102,10 +4149,18 @@ export const layer: Layer.Layer<
           ),
         ),
     );
-    return ProviderTurnStartServiceV2.of({
+    const service = ProviderTurnStartServiceV2.of({
       start: startWithWorkspaceLease,
       failStartingRun: Effect.fn("ProviderTurnStartService.failStartingRun")(
-        function* ({ threadId, runId, attemptId, rootNodeId, message, unreleasedProviderThread }) {
+        function* ({
+          threadId,
+          runId,
+          attemptId,
+          rootNodeId,
+          failure,
+          message,
+          unreleasedProviderThread,
+        }) {
           const projection = yield* projectionStore.getTurnStartContext(threadId, runId);
           const run = projection.runs.find((candidate) => candidate.id === runId);
           if (
@@ -4152,7 +4207,8 @@ export const layer: Layer.Layer<
             item: {
               type: "error",
               title: "Turn failed to start",
-              failure: makeProviderFailure({ message: message ?? START_GAVE_UP_MESSAGE }),
+              failure:
+                failure ?? makeProviderFailure({ message: message ?? START_GAVE_UP_MESSAGE }),
             },
           });
         },
@@ -4166,5 +4222,6 @@ export const layer: Layer.Layer<
           ),
       ),
     });
+    return service;
   }),
 );

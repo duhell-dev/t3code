@@ -77,6 +77,11 @@ And for `HelperWaits.tla`:
 | `ResultFirst`   | It goes before the task can end                                   | `NeverAfterResult` |
 | `ForgetsWake`   | A call that ended with a wait lets the result wake the caller     | `ResultArrives`    |
 
+A run an agent or a schedule starts can wait for its account before it ever runs (`../DelegateLaunches.ts`).
+The models know only failed runs, so `../BlockedStarts.ts` ends such a start as refused by its account
+once that is full and the backup works; from there it is a failed run like any other. While neither
+works the run keeps waiting where it is.
+
 What it cannot see: whether a usage reading is right, how long anything takes, what the provider does
 with ended work, and whether the code follows the model. `Prepared` assumes a managing service that
 clears an account as a backup before it fills up; this repository only has the tools for one.
