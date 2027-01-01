@@ -752,7 +752,7 @@ it.effect(
         expect((yield* linkedSessions(b)).length).toBe(sessionsBeforeDowngrade);
         expect(Option.getOrUndefined(yield* a.links.get(box.environmentId))?.urls).toEqual([b.url]);
 
-        yield* TestClock.adjust(Duration.days(31));
+        yield* TestClock.adjust(Duration.days(3651));
         const refusedExpiredDowngrade = yield* a.links
           .link({
             url: lan,

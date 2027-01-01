@@ -582,13 +582,15 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
   it.effect.each([
     { before: "nothing else" },
     { before: "the provider dropping it" },
+    // duhell: a plain Stop leaves the delegated tasks their wake; only Stop with them drops it.
     { before: "Stop" },
+    { before: "Stop with its tasks" },
   ])(
-    "resends an accepted result unread at a restart once, unless stopped ($before)",
+    "resends an accepted result unread at a restart once, unless its tasks were stopped ($before)",
     ({ before }) => {
       const parent = Thread.ref("unread-parent");
       const child = Thread.ref("unread-child");
-      const stopped = before === "Stop";
+      const stopped = before === "Stop with its tasks";
       return receiptStory(
         Story.runningTurn(parent, "delegate a review"),
         Story.when(Thread.delegate(parent, "review", { as: child, completionWake: "always" })),
@@ -603,9 +605,9 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
         ...(before === "the provider dropping it"
           ? [Story.emit(Provider.noWait(Provider.steerUpdated(parent, { status: "cancelled" })))]
           : []),
-        ...(stopped
+        ...(stopped || before === "Stop"
           ? [
-              Story.when(Thread.stop(parent)),
+              Story.when(Thread.stop(parent, stopped ? { stopDelegatedTasks: true } : {})),
               Story.call(Provider.interruptTurn, { threadId: parent }),
             ]
           : []),
@@ -1702,7 +1704,8 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
         Story.turnStarts(child, /build it/),
         Story.emit(Provider.assistantMessage(child, "BUILT")),
         Story.emit(Provider.turnCompleted(child)),
-        Story.when(Thread.stop(parent)),
+        // duhell: a plain Stop leaves the delegated tasks their wake.
+        Story.when(Thread.stop(parent, { stopDelegatedTasks: true })),
         Story.call(Provider.interruptTurn, { threadId: parent }),
         Story.succeed(Provider.interruptTurn),
         Story.emit(Provider.turnCompleted(parent)),

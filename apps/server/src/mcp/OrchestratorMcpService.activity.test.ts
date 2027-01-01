@@ -1505,7 +1505,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           placeholder: "Ignored by apps that show fields",
           fields,
         });
-        expect(result).toEqual({ status: "saved", files });
+        expect(result).toEqual({ status: "saved", files, note: SECRET_FILE_NOTE });
         expect(dispatched[0]).toMatchObject({
           type: "secret_request.record",
           secretStatus: "pending",

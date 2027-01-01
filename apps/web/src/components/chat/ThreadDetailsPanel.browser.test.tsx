@@ -482,7 +482,8 @@ it("opens uncommitted changes from a pinned checkout under a plain folder", asyn
   const pins = useThreadRepositoryPinsStore.getState();
   pins.pin(threadRef, { repositoryPath, name: "tracks" });
   try {
-    await using _screen = await render(<Panel fixture={fixture} worktreePath={null} />);
+    // duhell: a started thread keeps its pins on the server; a draft reads them from this store.
+    await using _screen = await render(<Panel fixture={fixture} draftEnvMode="local" />);
     const row = page.getByRole("group", { name: "Repository tracks" });
     await row.getByRole("button", { name: "tracks five-circuits", exact: true }).click();
     const changes = row.getByRole("button", { name: /^Changes/ });

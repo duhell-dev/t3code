@@ -541,8 +541,8 @@ describe("Regressions: Delegated Results Across a Restart", () => {
     );
   });
 
-  // Neither a compaction nor a thread with continuation turned off gets a run that would release
-  // the queue when it completes.
+  // A cut compaction runs again and then releases all it held, the user's message too. A thread
+  // with continuation turned off gets no run that would release the queue when it completes.
   for (const compacting of [true, false]) {
     it.effect(
       `starts queued results and agent messages after a cut ${compacting ? "compaction" : "turn that is not continued"}`,
@@ -576,14 +576,28 @@ describe("Regressions: Delegated Results Across a Restart", () => {
           Story.when(Thread.queue(parent, "from the user")),
 
           Story.reconcile("startup"),
+          ...(compacting
+            ? [
+                Story.call(Provider.compactThread, { threadId: parent }),
+                Story.succeed(Provider.compactThread),
+                Story.emit(Provider.turnRunning(parent)),
+                Story.emit(Provider.turnCompleted(parent)),
+              ]
+            : []),
           Story.turnStarts(parent, /ONE_DONE/),
           Story.emit(Provider.turnCompleted(parent)),
           Story.turnStarts(parent, /from an agent/),
           Story.emit(Provider.turnCompleted(parent)),
+          ...(compacting
+            ? [
+                Story.turnStarts(parent, /from the user/),
+                Story.emit(Provider.turnCompleted(parent)),
+              ]
+            : []),
           Story.projection(parent, (p) => {
             assert.lengthOf(
               p.runs.filter((run) => run.status === "queued" && run.queueHeld === true),
-              1,
+              compacting ? 0 : 1,
             );
           }),
         );
