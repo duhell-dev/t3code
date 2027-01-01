@@ -70,7 +70,7 @@ export function EnvironmentFileLinkChip(props: {
     if (props.threadRef) {
       useRightPanelStore
         .getState()
-        .openFile(props.threadRef, path, position.line, undefined, environmentId);
+        .openFile(props.threadRef, path, position.line, undefined, undefined, environmentId);
       return;
     }
     toastManager.add(

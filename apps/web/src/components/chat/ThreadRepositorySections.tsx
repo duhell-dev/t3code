@@ -38,7 +38,6 @@ import { GitActionsControl } from "../GitActionsControl";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { useDiffTotalFormat } from "./DiffStatLabel";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   RepositoryOriginMarks,
@@ -71,6 +70,10 @@ interface ThreadRepositorySectionsProps {
   /** Says so when no repository is listed, instead of leaving the section blank. */
   explainsEmpty: boolean;
   showActions: boolean;
+  workspaceMutationId: string | null;
+  onOpenChanges:
+    | ((repositoryPath: string | null, scope: "branch" | "unstaged") => void)
+    | undefined;
 }
 
 const RepositorySection = memo(function RepositorySection(props: {
@@ -83,6 +86,8 @@ const RepositorySection = memo(function RepositorySection(props: {
   overflow: boolean;
   owner: { readonly threadId?: ThreadId; readonly projectId?: ProjectId };
   showActions: boolean;
+  workspaceMutationId: string | null;
+  onOpenChanges: ThreadRepositorySectionsProps["onOpenChanges"];
   onToggle: (key: string) => void;
   onRemove: (key: string) => void;
 }) {
@@ -98,12 +103,12 @@ const RepositorySection = memo(function RepositorySection(props: {
   const origin = useRepositoryOrigin(props.threadRef.environmentId, props.cwd);
   const originDescription = useRepositoryOriginDescription(origin ?? null);
   const displayName = repositoryOriginName(origin) ?? props.name;
-  const expandable = props.showActions || props.removable;
+  const showChanges = props.onOpenChanges !== undefined && summary?.isRepository === true;
+  const expandable = props.showActions || props.removable || showChanges;
   const expanded = props.expanded && expandable;
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const bodyId = `thread-repository-${props.sectionKey}`;
   const gt = useGT();
-  const formatDiffTotal = useDiffTotalFormat();
   // A kept repository whose folder is gone or no longer a repository drops out quietly.
   if (
     props.removable &&
@@ -178,27 +183,9 @@ const RepositorySection = memo(function RepositorySection(props: {
           >
             {detail}
           </span>
-          {summary?.isRepository ? (
-            <span className="ml-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums">
-              {summary.pullRequest ? (
-                <span className="font-sans font-normal text-muted-foreground">
-                  #{summary.pullRequest.number}
-                </span>
-              ) : null}
-              {summary.changedFiles > 0 ? (
-                <span
-                  role="group"
-                  aria-label={gt`${{ additions: summary.insertions }} additions, ${{ deletions: summary.deletions }} deletions`}
-                  className="flex items-baseline gap-2"
-                >
-                  <span aria-hidden="true" className="text-diff-addition-foreground">
-                    +{formatDiffTotal(summary.insertions)}
-                  </span>
-                  <span aria-hidden="true" className="text-diff-deletion-foreground">
-                    -{formatDiffTotal(summary.deletions)}
-                  </span>
-                </span>
-              ) : null}
+          {summary?.isRepository && summary.pullRequest ? (
+            <span className="ms-auto shrink-0 font-normal text-muted-foreground">
+              #{summary.pullRequest.number}
             </span>
           ) : null}
         </span>
@@ -208,12 +195,16 @@ const RepositorySection = memo(function RepositorySection(props: {
       </SharedTooltipTrigger>
       {expanded ? (
         <div id={bodyId} className="flex flex-col ps-4">
-          {props.showActions ? (
+          {props.showActions || showChanges ? (
             <GitActionsControl
               target={{ key: props.sectionKey, cwd: props.cwd, name: props.name }}
               threadRef={props.threadRef}
               owner={props.owner}
-              showChanges={false}
+              repositoryPath={props.sectionKey}
+              workspaceMutationId={props.workspaceMutationId}
+              showActions={props.showActions}
+              showChanges={showChanges}
+              {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}
             />
           ) : null}
           {props.removable ? (
@@ -368,6 +359,8 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
       overflow={index >= THREAD_REPOSITORY_SECTIONS_VISIBLE}
       owner={owner}
       showActions={props.showActions}
+      workspaceMutationId={props.workspaceMutationId}
+      onOpenChanges={props.onOpenChanges}
       onToggle={toggle}
       onRemove={remove}
     />

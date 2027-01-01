@@ -48,7 +48,7 @@ export function HostFileSurface(props: {
   const openHere = (relativePath: string) =>
     useRightPanelStore
       .getState()
-      .openFile(threadRef, relativePath, undefined, undefined, hostFile.environmentId);
+      .openFile(threadRef, relativePath, undefined, undefined, undefined, hostFile.environmentId);
   return (
     <HostFileSurfaceGate environmentId={hostFile.environmentId} path={hostFile.path}>
       {(environmentName) => (

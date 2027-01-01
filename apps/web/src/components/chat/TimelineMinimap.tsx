@@ -1,5 +1,7 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
+import { modelMentionKey, modelMentionKeysAtom } from "./ModelMentionChip";
 import {
+  use,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -10,6 +12,8 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { RegistryContext } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
@@ -26,6 +30,7 @@ import { neighbouringMinimapItem } from "./timelineMinimapSteps";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
+import { useStableCallback } from "~/hooks/useStableCallback";
 
 // A release outside the window can skip `mouseup`, so the next button-free
 // `mousemove` also counts.
@@ -52,14 +57,17 @@ const JUMP_UNDER_WAY_MS = 2_500;
 
 export function TimelineMinimap({
   ref,
+  environmentId,
   scrollNode,
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
   items,
   stripMap,
+  onMarksRegroup,
   onSelect,
   onSeekEarlier = null,
 }: {
+  environmentId: EnvironmentId;
   scrollNode: HTMLElement;
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
@@ -71,11 +79,14 @@ export function TimelineMinimap({
   }>;
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
+  /** A rail resize moved items to other strips, so their in-view state is stale. */
+  onMarksRegroup: () => void;
   onSelect: (item: TimelineMinimapItem) => void;
   /** Looks for the reader's message before `item` in history that is not loaded; null when all is. */
   onSeekEarlier?: ((item: TimelineMinimapItem) => void) | null;
 }) {
   const gt = useGT();
+  const registry = use(RegistryContext);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   // Owned here, not by the timeline, so scroll and streaming re-render only the minimap.
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
@@ -85,12 +96,19 @@ export function TimelineMinimap({
   const [railHeight, setRailHeight] = useState(0);
   const itemCount = items.length;
   const railNodeRef = useRef<HTMLDivElement>(null);
+  // A rail too short for every item groups neighbours onto one strip; the pointer and
+  // keyboard still resolve single items.
+  const markCount = resolveTimelineMinimapMarkCount(itemCount, railHeight);
+  const handleRailResize = useStableCallback((height: number) => {
+    setRailHeight(height);
+    if (resolveTimelineMinimapMarkCount(itemCount, height) !== markCount) onMarksRegroup();
+  });
   const railRef = (node: HTMLDivElement | null) => {
     if (!node) return;
     railNodeRef.current = node;
     setRailHeight(node.getBoundingClientRect().height);
     return observeResize(node, ([entry]) => {
-      if (entry) setRailHeight(entry.contentRect.height);
+      if (entry) handleRailResize(entry.contentRect.height);
     });
   };
   // The observer reports a frame late, so another thread's rail would show with this one's strips.
@@ -125,6 +143,11 @@ export function TimelineMinimap({
     activeIndex !== null && activeIndex < items.length ? activeIndex : null;
   const activeItem = resolveTimelineMinimapPreview(
     resolvedActiveIndex === null ? null : (items[resolvedActiveIndex] ?? null),
+    // Read, not subscribed: only a preview of a turn that names a model needs the catalog.
+    () => {
+      const keys = registry.get(modelMentionKeysAtom(environmentId));
+      return (instanceId, model) => keys.has(modelMentionKey(instanceId, model));
+    },
   );
   const navigationInteractive =
     resolveTimelineMinimapNavigationInteractive(hitStripWidth) && !passThrough;
@@ -189,9 +212,6 @@ export function TimelineMinimap({
     step: go,
   }));
 
-  // A rail too short for every item groups neighbours onto one strip; the pointer and
-  // keyboard still resolve single items.
-  const markCount = resolveTimelineMinimapMarkCount(items.length, railHeight);
   const marks: TimelineMinimapItem[][] = Array.from({ length: markCount }, () => []);
   for (const [index, item] of items.entries()) {
     marks[resolveTimelineMinimapMarkIndex(index, items.length, markCount)]?.push(item);

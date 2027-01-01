@@ -237,6 +237,7 @@ interface RightPanelStoreState {
     relativePath: string,
     line?: number,
     tabMode?: FileTabMode,
+    dialogRequestId?: number,
     environmentId?: EnvironmentId,
   ) => void;
   keepFile: (ref: ScopedThreadRef, relativePath: string) => void;
@@ -1379,7 +1380,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           }));
         }),
-      openFile: (ref, requestedPath, line, tabMode = "kept", requestedEnvironmentId) =>
+      openFile: (
+        ref,
+        requestedPath,
+        line,
+        tabMode = "kept",
+        dialogRequestId,
+        requestedEnvironmentId,
+      ) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             const environmentId =
@@ -1403,7 +1411,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const surface = fileSurface(
               relativePath,
               normalizeRevealLine(line),
-              nextFileRevealRequestId(),
+              dialogRequestId ?? nextFileRevealRequestId(),
               preview ? "preview" : "kept",
               environmentId,
             );
@@ -1807,7 +1815,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         })),
       removeThread: (ref) => {
         const threadKey = scopedThreadKey(ref);
-        rightPanelStorage.forget(threadKey);
+        rightPanelStorage.claim(threadKey);
         set((state) => {
           if (
             !(threadKey in state.byThreadKey) &&

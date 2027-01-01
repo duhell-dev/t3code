@@ -41,7 +41,9 @@ export const makeClaudeInstanceUsage = Effect.fn("makeClaudeInstanceUsage")(func
   readonly environment: NodeJS.ProcessEnv;
   readonly configDir: string;
   readonly modelCatalog: Effect.Effect<ClaudeModelCatalog>;
-  readonly readOrganizationId: Effect.Effect<string | undefined, never, OrganizationR>;
+  readonly readOrganizationId: (
+    capabilities: Pick<ClaudeCapabilitiesProbe, "tokenSource">,
+  ) => Effect.Effect<string | undefined, never, OrganizationR>;
   readonly probe: (
     includeStatus: true | "usageOnly" | "withoutUsage",
   ) => Effect.Effect<ClaudeCapabilitiesProbe, E, R>;
@@ -92,9 +94,10 @@ export const makeClaudeInstanceUsage = Effect.fn("makeClaudeInstanceUsage")(func
         .headerReading(accountKey, undefined)
         .pipe(Effect.map((reading) => claudeSetupTokenIdentity(reading?.organizationId)))
     : Effect.undefined;
-  const publishedWorkspaceId = setupToken
-    ? setupTokenIdentity.pipe(Effect.map((identity) => identity?.workspaceId))
-    : input.readOrganizationId;
+  const publishedWorkspaceId = (capabilities: ClaudeCapabilitiesProbe) =>
+    setupToken
+      ? setupTokenIdentity.pipe(Effect.map((identity) => identity?.workspaceId))
+      : input.readOrganizationId(capabilities);
   const withAccountIdentity = (capabilities: ClaudeCapabilitiesProbe) =>
     setupToken
       ? setupTokenIdentity.pipe(
@@ -102,11 +105,13 @@ export const makeClaudeInstanceUsage = Effect.fn("makeClaudeInstanceUsage")(func
             identity === undefined ? capabilities : { ...capabilities, ...identity },
           ),
         )
-      : input.readOrganizationId.pipe(
-          Effect.map((workspaceId): ClaudeCapabilitiesProbe =>
-            workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-          ),
-        );
+      : input
+          .readOrganizationId(capabilities)
+          .pipe(
+            Effect.map((workspaceId): ClaudeCapabilitiesProbe =>
+              workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
+            ),
+          );
   // Anthropic's usage endpoint answers 429 when asked too often, so every probe of every
   // instance on this account shares one throttled read; `fresh` is undefined when it was skipped.
   const reads = yield* accounts.usageReads(accountKey);
@@ -117,8 +122,10 @@ export const makeClaudeInstanceUsage = Effect.fn("makeClaudeInstanceUsage")(func
     const reading = yield* reads.read(
       input.probe(includeStatus).pipe(
         Effect.tap((capabilities) => Ref.set(fresh, capabilities)),
-        Effect.zipWith(input.readOrganizationId, (capabilities, workspaceId) =>
-          claudeUsageReading(capabilities, workspaceId),
+        Effect.flatMap((capabilities) =>
+          input
+            .readOrganizationId(capabilities)
+            .pipe(Effect.map((workspaceId) => claudeUsageReading(capabilities, workspaceId))),
         ),
       ),
     );
@@ -148,7 +155,7 @@ export const makeClaudeInstanceUsage = Effect.fn("makeClaudeInstanceUsage")(func
     if (reading === undefined) return yield* withHeaderUsage(capabilities);
     if (
       reading.email !== capabilities.email?.toLowerCase() ||
-      reading.workspaceId !== (yield* input.readOrganizationId)
+      reading.workspaceId !== (yield* input.readOrganizationId(capabilities))
     ) {
       yield* reads.reset;
       return (yield* probeWithUsage(true)).fresh ?? (yield* withHeaderUsage(capabilities));

@@ -292,7 +292,9 @@ jobs:
   # Ohne `secrets:` bekommt der Bau kein Secret (SYNC_SSH_KEY bleibt draußen), ohne
   # verify_runner fällt sein Windows-Prüfjob weg. `runner` ist ein einzelner
   # String (release-desktop.yml setzt ihn direkt in runs-on), daher nur das
-  # eindeutige Label des eigenen Runners.
+  # eindeutige Label des eigenen Runners. `release_channel` heißt hier nicht nightly:
+  # Für stable und nightly verlangt das Original eine Signatur und bricht sonst ab;
+  # sonst fragt der Workflow nur, ob es ein preview ist.
   desktop_win:
     name: Desktop Windows x64
     needs: [meta, bundle, cli]
@@ -303,7 +305,7 @@ jobs:
     with:
       version: ${{ needs.meta.outputs.version }}
       ref: ${{ needs.meta.outputs.sha }}
-      release_channel: nightly
+      release_channel: fork
       relay_client_tracing: false
       clerk_publishable_key: ${{ needs.bundle.outputs.clerk_publishable_key }}
       clerk_jwt_template: ${{ needs.bundle.outputs.clerk_jwt_template }}

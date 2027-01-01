@@ -70,6 +70,13 @@ export const SECRET_REQUEST_OUTDATED_CLIENT_NOTE =
 export const SECRET_REQUEST_OUTDATED_CLIENT_PLACEHOLDER =
   "Update the app to fill in this card, or answer it in the browser";
 
+/**
+ * What the agent reads with a saved file. `sudo -S` reads the file only after pam_fprintd gives up,
+ * and its prompt stays in the command's output.
+ */
+export const SECRET_FILE_NOTE =
+  "If this is for `sudo -S`: first run `grep -r pam_fprintd /etc/pam.d; fprintd-list $USER` on its own, where sudo will run. If sudo uses pam_fprintd and a finger is enrolled, call `send_to_user` before each sudo: touch the fingerprint reader, or wait 30 seconds for the password to be used.";
+
 const SECRET_REQUEST_FAILURE_MESSAGES = {
   load_failed: "Could not load the secret request.",
   not_found: "This secret request no longer exists.",

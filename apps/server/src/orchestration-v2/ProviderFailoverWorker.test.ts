@@ -36,7 +36,6 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as CompactionDeferralService from "./CompactionDeferralService.ts";
-import * as BlockedStarts from "./BlockedStarts.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
@@ -1363,26 +1362,12 @@ describe("ProviderFailoverWorker", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("a start that waits for its full account moves once the backup is free", () =>
+  it.effect("a start refused by its full account moves once the backup is free", () =>
     Effect.gen(function* () {
       const { base, cwd, accounts, turns } = yield* harness();
-      // Turn start takes the service while the layer is built; the real one reads what it built.
-      const real = yield* Deferred.make<BlockedStarts.BlockedStarts["Service"]>();
-      const late = Layer.succeed(BlockedStarts.BlockedStarts, {
-        refused: (thread, run) =>
-          Effect.flatMap(Deferred.await(real), (service) => service.refused(thread, run)),
-      });
       yield* Effect.gen(function* () {
         const effects = yield* EffectWorker.OrchestrationEffectWorkerV2;
         const orchestrator = yield* Orchestrator.OrchestratorV2;
-        yield* Deferred.succeed(
-          real,
-          yield* BlockedStarts.BlockedStarts.pipe(
-            Effect.provide(
-              Layer.fresh(BlockedStarts.layer).pipe(Layer.provide(ProviderAccountRefusals.layer)),
-            ),
-          ),
-        );
         const { childId } = yield* delegated(cwd);
         const pass = yield* start();
         yield* endTurn(turns[1]!, null);
@@ -1413,26 +1398,21 @@ describe("ProviderFailoverWorker", () => {
           creationSource: "mcp",
         });
         const slot = { capacity: 4, release: Effect.void };
-        const starting = yield* effects
-          .runOnce({ launchSlot: slot })
-          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* effects.runOnce({ launchSlot: slot });
         const latest = Effect.map(orchestrator.getThreadProjection(childId), ({ runs }) =>
           runs.slice(1).map((run) => [run.providerInstanceId as string, run.status]),
         );
-        // Every account is full: it waits, as it would for its own reset.
-        yield* TestClock.adjust("2 minutes");
+        // Every account is full: the start ends as limited and the thread waits for an account.
         yield* pass;
-        assert.deepEqual(yield* latest, [["planA", "starting"]]);
+        assert.deepEqual(yield* latest, [["planA", "failed"]]);
         accounts.delete(planB);
-        yield* TestClock.adjust("16 seconds");
-        yield* Fiber.join(starting);
         yield* pass;
         yield* effects.drain();
         assert.deepEqual(yield* latest, [
           ["planA", "failed"],
           ["planB", "running"],
         ]);
-      }).pipe(Effect.provide(base.pipe(Layer.provideMerge(late))));
+      }).pipe(Effect.provide(base));
     }).pipe(Effect.scoped),
   );
 
