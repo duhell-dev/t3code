@@ -7,6 +7,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Quiescence from "@t3tools/shared/Quiescence";
+import { QueuedMessagesShareTurn } from "../../src/orchestration-v2/QueuedTurnSharing.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -65,6 +66,8 @@ export interface StoryOptions extends Pick<
   };
   /** Effect types the story makes fail on purpose; any other failed effect fails the story. */
   readonly expectedFailedEffects?: ReadonlyArray<string>;
+  /** Messages that waited together start as one turn, as in the app; off, each starts its own. */
+  readonly queueSharesTurn?: boolean;
   /** Starts the reactor that wakes a captain, as server.ts does. */
   readonly captainReactor?: boolean;
 }
@@ -90,6 +93,7 @@ const run = Effect.fn("Story.run")(function* (
     defaultModel,
     expectedFailedEffects = [],
     captainReactor = false,
+    queueSharesTurn = false,
     providers,
     settings,
     ...harnessOptions
@@ -140,7 +144,10 @@ const run = Effect.fn("Story.run")(function* (
           },
         },
       ),
-    ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
+    ).pipe(
+      Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker)),
+      Layer.provide(Layer.succeed(QueuedMessagesShareTurn, queueSharesTurn)),
+    ),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
   const eventSink = Context.get(runtime, EventSink.EventSinkV2);

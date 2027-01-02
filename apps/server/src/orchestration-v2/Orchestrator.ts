@@ -320,6 +320,7 @@ import {
   queuedRunsInDeliveryOrder,
   steerQueuePosition,
 } from "./QueuedRunOrder.ts";
+import { QueuedMessagesShareTurn, queuedRunsSharingTurn } from "./QueuedTurnSharing.ts";
 import {
   isRuntimePolicyAboveCeilingError,
   RuntimePolicyResolveError,
@@ -3505,6 +3506,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : { ...thread, lastResultAt: previous.completedAt };
   });
 
+  const queuedMessagesShareTurn = yield* QueuedMessagesShareTurn;
   const startNextQueuedRunOnce = Effect.fn("Orchestrator.startNextQueuedRun")(
     function* (
       threadId: ThreadId,
@@ -4337,6 +4339,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               },
             ]
           : [];
+      // They stay queued until the provider takes the prompt, so a failed start loses none.
+      // Sending one message from the queue now still sends only that one.
+      const sharingRuns =
+        queuedMessagesShareTurn && options?.queuedRunId === undefined
+          ? queuedRunsSharingTurn({
+              first: queuedRun,
+              queue: queuedRunsInDeliveryOrder(projection),
+              messages: projection.messages,
+              modelSelectionOf: (run) => queuedRunModelSelection(projection, run),
+              driver: targetAdapter.driver,
+            })
+          : [];
       const detachReason = freshContext
         ? FRESH_CONTEXT_DETACH_REASON
         : "Provider or model selection changed.";
@@ -4498,6 +4512,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             occurredAt: now,
             payload: startingRun,
           },
+          ...sharingRuns.map((run) => ({
+            type: "run.updated" as const,
+            threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+            payload: { ...run, steerWhenReadyRunId: queuedRun.id },
+          })),
         ],
         [
           ...sessionsToDetach.map((session) => ({

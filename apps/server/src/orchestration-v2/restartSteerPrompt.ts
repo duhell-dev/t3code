@@ -40,7 +40,7 @@ const promptPartText = (
     : text;
 };
 
-const canJoinPrompt = (message: OrchestrationV2ConversationMessage) =>
+export const canJoinPrompt = (message: OrchestrationV2ConversationMessage) =>
   message.delegatedCompletion === undefined &&
   message.notification === undefined &&
   !isSlashCommand(message) &&
