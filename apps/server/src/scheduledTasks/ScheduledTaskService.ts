@@ -140,13 +140,12 @@ const WEBHOOK_DEDUPE_LOG_PER_MINUTE = 10;
 const WEBHOOK_FILTERED_LOG_PER_MINUTE = 10;
 const WEBHOOK_DELIVERY_LOG_BODY_LIMIT = 64 * 1024;
 const WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT = 64 * 1024;
-const loggedWebhookPrompt = (prompt: string) =>
-  prompt.slice(
-    0,
-    splitsSurrogatePair(prompt, WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT)
-      ? WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT - 1
-      : WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT,
-  );
+const loggedWebhookPrompt = (prompt: string) => {
+  if (prompt.length <= WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT) return prompt;
+  const marker = "\n\n[truncated]";
+  const end = WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT - marker.length;
+  return prompt.slice(0, splitsSurrogatePair(prompt, end) ? end - 1 : end) + marker;
+};
 const WEBHOOK_MAX_QUEUED_PER_TASK = 20;
 // Enforce the relay's per-task/minute limit here too; tunnel hostnames are public.
 const WEBHOOK_RATE_LIMIT_PER_MINUTE = 60;
@@ -1493,7 +1492,11 @@ export const layer = Layer.effect(
           if (!armed) yield* reportFailure;
           if (armed || remainingGraceMs >= 0) {
             yield* threadManagement
-              .streamStoredEventsFrom({ threadId, afterSequence: waitFromSequence })
+              .streamStoredEventsFrom({
+                threadId,
+                afterSequence: waitFromSequence,
+                lifecycleOnly: true,
+              })
               .pipe(
                 Stream.filter(
                   ({ event }) =>
@@ -1518,18 +1521,20 @@ export const layer = Layer.effect(
           (updated[0] ?? stillThisRun).retrying === 1 &&
           latestExecutedRun(runs)?.id === run.id
         ) {
-          yield* threadManagement.streamStoredEventsFrom({ threadId, afterSequence }).pipe(
-            Stream.filter(
-              ({ event }) =>
-                event.type === "thread.deleted" ||
-                event.type === "run.created" ||
-                (event.type === "run.updated" &&
-                  event.payload.id === run.id &&
-                  event.payload.status !== "failed"),
-            ),
-            Stream.runHead,
-            Effect.timeoutOption(RUN_OUTCOME_WAIT_MS),
-          );
+          yield* threadManagement
+            .streamStoredEventsFrom({ threadId, afterSequence, lifecycleOnly: true })
+            .pipe(
+              Stream.filter(
+                ({ event }) =>
+                  event.type === "thread.deleted" ||
+                  event.type === "run.created" ||
+                  (event.type === "run.updated" &&
+                    event.payload.id === run.id &&
+                    event.payload.status !== "failed"),
+              ),
+              Stream.runHead,
+              Effect.timeoutOption(RUN_OUTCOME_WAIT_MS),
+            );
           continue;
         }
         if (updated.length > 0 || failure?.class === "usage_limit") {
