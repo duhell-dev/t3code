@@ -635,8 +635,10 @@ const make = Effect.gen(function* () {
       return due ? passNow : Effect.void;
     }),
   );
+  // Subscribed before the fork: a change to the list until then would otherwise be lost for good.
+  const settingsChanges = yield* settings.subscribeChanges;
+  yield* forkParked(Stream.runForEach(settingsChanges, () => accountsChanged));
   // A reset, a sign-in or a new account shows here first.
-  yield* forkParked(Stream.runForEach(settings.streamChanges, () => accountsChanged));
   yield* forkParked(Stream.runForEach(providerRegistry.streamChanges, () => accountsChanged));
   return run;
 });

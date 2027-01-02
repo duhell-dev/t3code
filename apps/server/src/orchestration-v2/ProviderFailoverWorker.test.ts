@@ -315,6 +315,19 @@ const continued = Effect.gen(function* () {
   );
 });
 
+/** Ends once the thread has no backup any more. */
+const backupTaken = Effect.gen(function* () {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  return yield* orchestrator.streamReactorEvents("lifecycle").pipe(
+    Stream.filter(
+      (event) =>
+        event.type === "thread.metadata-updated" && event.payload.backupProviderInstanceId === null,
+    ),
+    Stream.runHead,
+    Effect.forkChild({ startImmediately: true }),
+  );
+});
+
 const dispatcher = Effect.map(
   ThreadManagement.ThreadManagementService,
   (threads) => threads.dispatch,
@@ -882,8 +895,9 @@ describe("ProviderFailoverWorker", () => {
         const pass = yield* start();
         yield* pass;
         assert.equal((yield* readThread).backup, "planB");
+        const taken = yield* backupTaken;
         yield* useList(planC);
-        yield* pass;
+        yield* Fiber.join(taken);
         assert.equal((yield* readThread).backup ?? null, null);
         // Room on the account that was taken off moves nobody.
         accounts.delete(planB);

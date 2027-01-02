@@ -13677,6 +13677,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     readonly wakes?: boolean;
     /** Who asked for a follow-up; unset for work that is no follow-up. */
     readonly followUpSender?: OrchestrationV2Subagent["followUpSender"];
+    /** What the parent asked for when it delegated the original task. */
+    readonly followUpWake?: OrchestrationV2Subagent["followUpWake"];
     readonly now: DateTime.Utc;
   }) {
     const { child, command, now, owner } = input;
@@ -13712,6 +13714,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       title: child.title,
       completionWake: input.wakes === false ? undefined : "always",
       followUpSender: input.followUpSender,
+      followUpWake: input.followUpWake,
       completionDelivery: { state: "pending", observedByRunId: null },
       status:
         run.status === "queued"
@@ -13942,6 +13945,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       prompt: command.text,
       wakes: !startedByPeer,
       followUpSender: command.senderThreadId === parentThreadId ? "parent" : "other",
+      followUpWake: original?.followUpWake,
       now: message.createdAt,
     });
   });
