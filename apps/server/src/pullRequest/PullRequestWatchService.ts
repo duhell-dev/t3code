@@ -170,7 +170,15 @@ const make = Effect.gen(function* () {
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
     if (watching && reportsToParentRun(thread)) {
-      return yield* new PullRequestWatchFromSubagentError();
+      const { parentThreadId } = thread.lineage;
+      const parent =
+        parentThreadId === null
+          ? null
+          : yield* engine
+              .getThreadShell(parentThreadId)
+              .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
+      // A captain's threads see their own pull requests through.
+      if (parent?.captain == null) return yield* new PullRequestWatchFromSubagentError();
     }
     const wasWatching = before?.watch !== undefined;
     // A watch on an ended PR could only report that it ended, so report it now instead.
