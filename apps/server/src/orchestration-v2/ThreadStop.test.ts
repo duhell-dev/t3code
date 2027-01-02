@@ -287,17 +287,8 @@ it.effect.each([
           : childState === "bound"
             ? "running"
             : "completed";
-      yield* apply({
-        type: "run.updated",
-        threadId: childThreadId,
-        occurredAt: now,
-        payload: { ...runAtStart, status: "running", delegatedTaskId: taskId },
-      });
-      assert.equal(
-        (yield* orchestrator.getThreadProjection(childThreadId)).runs[0]?.delegatedTaskId,
-        taskId,
-      );
-      // A terminal write based on the attempt's start snapshot loses a later steer binding.
+      // Except for a bound one, no run of the child names the follow-up, as in histories written
+      // while a late lifecycle write could still drop that binding.
       yield* apply({
         type: "run.updated",
         threadId: childThreadId,
@@ -1246,23 +1237,17 @@ it.effect("a delegated task that cannot be stopped fails the walk after its sibl
     const parentThreadId = ThreadId.make("thread:stop-partial");
     yield* createWatchingThread(parentThreadId, 6);
     yield* send(parentThreadId, "work", "start_immediately");
-    const childThreadId = yield* delegate(parentThreadId, "stoppable task");
-    const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
-    yield* projections.apply({
-      id: EventId.make("event:stop-partial:missing-task"),
-      type: "subagent.updated",
-      threadId: parentThreadId,
-      runId: task.runId!,
-      nodeId: NodeId.make("node:stop-partial:missing"),
-      providerInstanceId: instanceId,
-      occurredAt: yield* DateTime.now,
-      payload: {
-        ...task,
-        id: NodeId.make("node:stop-partial:missing"),
-        childThreadId: ThreadId.make("thread:stop-partial:missing"),
-        startedAt: DateTime.subtract(task.startedAt!, { hours: 1 }),
-      },
-    });
+    const children = [
+      yield* delegate(parentThreadId, "one task"),
+      yield* delegate(parentThreadId, "another task"),
+    ];
+    // The walk takes them in this order; the runs of the first cannot be read.
+    const [brokenThreadId, childThreadId] =
+      yield* projections.listAppOwnedChildThreadIds(parentThreadId);
+    assert.sameMembers([brokenThreadId, childThreadId], children);
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE orchestration_v2_projection_runs SET payload_json = '{}'
+      WHERE thread_id = ${brokenThreadId!}`;
 
     const walked = yield* Effect.exit(
       threads.stopDelegatedTasks({
@@ -1271,7 +1256,7 @@ it.effect("a delegated task that cannot be stopped fails the walk after its sibl
       }),
     );
     assert.isTrue(Exit.isFailure(walked));
-    assert.deepEqual((yield* threadState(childThreadId)).runs, ["interrupted"]);
+    assert.deepEqual((yield* threadState(childThreadId!)).runs, ["interrupted"]);
   }).pipe(Effect.provide(layerTest)),
 );
 

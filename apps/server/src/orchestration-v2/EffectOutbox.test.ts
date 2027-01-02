@@ -389,11 +389,15 @@ it.layer(layerTest)("EffectOutboxV2 and EffectWorkerV2", (it) => {
         }),
       ]);
 
-      for (const effectId of ["detach", "stop", "rewind"]) {
-        assert.equal((yield* claim("worker"))?.id, effectId);
-        assert.isUndefined(yield* claim("other"));
-        yield* outbox.succeed({ effectId, workerId: "worker" });
-      }
+      // duhell: the child stop has its own lane, so it runs beside the detach and holds up nothing.
+      assert.equal((yield* claim("worker"))?.id, "detach");
+      assert.equal((yield* claim("stopper"))?.id, "stop");
+      assert.isUndefined(yield* claim("other"));
+      yield* outbox.succeed({ effectId: "detach", workerId: "worker" });
+      assert.equal((yield* claim("worker"))?.id, "rewind");
+      assert.isUndefined(yield* claim("other"));
+      yield* outbox.succeed({ effectId: "rewind", workerId: "worker" });
+      yield* outbox.succeed({ effectId: "stop", workerId: "stopper" });
       yield* outbox.succeed({ effectId: "first", workerId: "git" });
       assert.equal((yield* claim("git"))?.id, "second");
     }).pipe(Effect.provide(layerIsolatedOutbox)),

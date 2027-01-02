@@ -166,13 +166,7 @@ export function resolveListedAncestorThreadRef(
   ref: ScopedThreadRef,
   threads: readonly Pick<
     EnvironmentThreadShell,
-    | "id"
-    | "environmentId"
-    | "lineage"
-    | "delegatedFrom"
-    | "archivedAt"
-    | "pinnedAt"
-    | "parentMoved"
+    "id" | "environmentId" | "lineage" | "delegatedFrom" | "archivedAt" | "pinnedAt" | "parentMoved"
   >[],
 ): ScopedThreadRef {
   const findThread = (target: ScopedThreadRef) =>

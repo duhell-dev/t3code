@@ -934,14 +934,14 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
         Story.when(Thread.queue(child, "Actually, do it this way")),
         ...(stopped === "parent"
           ? [
-              Story.when(Thread.stop(parent)),
+              Story.when(Thread.stop(parent, { stopDelegatedTasks: true })),
               Story.turnInterrupts(parent),
               Story.turnInterrupts(child),
             ]
           : [
               Story.when(Thread.stop(child)),
               Story.turnInterrupts(child),
-              Story.when(Thread.stop(parent)),
+              Story.when(Thread.stop(parent, { stopDelegatedTasks: true })),
               Story.turnInterrupts(parent),
             ]),
         // The user's message stays for them to send; only the parent stops waiting for it.
