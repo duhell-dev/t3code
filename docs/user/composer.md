@@ -25,7 +25,7 @@ Find queued messages below the conversation or above the mobile composer. **Edit
 
 Messages still queued when the turn ends start together as one turn, in order. Slash commands, scheduled prompts and messages for another model keep their own turn.
 
-After a stop or restart, choose **Resume** in an empty composer to release paused messages. Mobile queues offline and resumes uploads on reconnect.
+When T3 Code resumes a turn after a server restart, queued messages send once the turn succeeds. If you stopped the turn or the queue stays paused, choose **Resume** in an empty composer. Mobile queues offline and resumes uploads on reconnect.
 
 ## Prompt stash
 
