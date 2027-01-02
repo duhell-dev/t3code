@@ -826,6 +826,7 @@ it.effect("Stop leaves the turn item of a task it leaves running open", () =>
       payload: {
         ...taskItem,
         id: TurnItemId.make("item:stop-keeps-task-item:command"),
+        ordinal: taskItem.ordinal + 1,
         type: "command_execution",
         status: "running",
         input: "watch the build",

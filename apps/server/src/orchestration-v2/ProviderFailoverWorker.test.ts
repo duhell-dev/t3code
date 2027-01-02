@@ -315,13 +315,14 @@ const continued = Effect.gen(function* () {
   );
 });
 
-/** Ends once the thread has no backup any more. */
-const backupTaken = Effect.gen(function* () {
+/** Ends once the thread's backup becomes this account, or none. */
+const backupBecomes = Effect.fn("backupBecomes")(function* (backup: ProviderInstanceId | null) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   return yield* orchestrator.streamReactorEvents("lifecycle").pipe(
     Stream.filter(
       (event) =>
-        event.type === "thread.metadata-updated" && event.payload.backupProviderInstanceId === null,
+        event.type === "thread.metadata-updated" &&
+        event.payload.backupProviderInstanceId === backup,
     ),
     Stream.runHead,
     Effect.forkChild({ startImmediately: true }),
@@ -660,13 +661,15 @@ describe("ProviderFailoverWorker", () => {
       ends: "planC",
     },
     {
-      // Away and back again swaps in a backup that works, without anybody naming one.
+      // Away, the thread gets a backup that works, and takes it back with it. Nobody names one.
       by: "a person's switches",
       wake: (dispatch: Dispatch) =>
-        switchTo(dispatch, planB).pipe(
-          Effect.andThen(switchTo(dispatch, planC)),
-          Effect.andThen(switchTo(dispatch, planA)),
-        ),
+        Effect.gen(function* () {
+          const given = yield* backupBecomes(planC);
+          yield* switchTo(dispatch, planB);
+          yield* Fiber.join(given);
+          yield* switchTo(dispatch, planA);
+        }),
       ends: "planC",
     },
     { by: "the first reset", wake: () => TestClock.adjust("6 hours"), ends: "planA" },
@@ -895,7 +898,7 @@ describe("ProviderFailoverWorker", () => {
         const pass = yield* start();
         yield* pass;
         assert.equal((yield* readThread).backup, "planB");
-        const taken = yield* backupTaken;
+        const taken = yield* backupBecomes(null);
         yield* useList(planC);
         yield* Fiber.join(taken);
         assert.equal((yield* readThread).backup ?? null, null);
